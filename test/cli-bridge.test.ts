@@ -59,18 +59,18 @@ function runCli(args: string[], env: NodeJS.ProcessEnv): Promise<{ status: numbe
   });
 }
 
-test("the cli refuses a live bridge with no caps set before it quotes, and closes the signer queue", async () => {
+test("the cli refuses a live bridge over a set MAX_BRIDGE_USD before it quotes, and closes the signer queue", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "whale-cli-"));
   try {
     const keystore = path.join(dir, "keystore.json");
     writeFileSync(keystore, JSON.stringify({ evmAddress: "0x000000000000000000000000000000000000dEaD", solanaAddress: "11111111111111111111111111111111" }));
     writeFileSync(path.join(dir, "keystore.token"), "t".repeat(40));
-    const env = { WHALE_SIGNER_KEYSTORE: keystore, WHALE_SIGNER_PORT: String(await freePort()), OWNER_WITHDRAW_ADDRESSES: OWN, ENABLED_CHAINS: "base,arbitrum" };
+    const env = { WHALE_SIGNER_KEYSTORE: keystore, WHALE_SIGNER_PORT: String(await freePort()), OWNER_WITHDRAW_ADDRESSES: OWN, ENABLED_CHAINS: "base,arbitrum", MAX_BRIDGE_USD: "0.000001" };
     const live = await runCli([...ARGS, "--live", "--idempotency-key", "b1"], env);
     assert.equal(live.status, 0, live.stderr);
     const result = JSON.parse(live.stdout) as { kind: string; status: string; reason: string; broadcast: boolean };
     assert.deepEqual([result.kind, result.status, result.broadcast], ["bridge", "skipped", false]);
-    assert.match(result.reason, /^MAX_USD_PER_TRADE is not set/);
+    assert.match(result.reason, /USD bridge cap$/);
     assert.match(live.stderr, /whale-signer serve --gateway http:\/\/127\.0\.0\.1:/);
     const unsigned = await runCli([...ARGS, "--live", "--idempotency-key", "b1"], { OWNER_WITHDRAW_ADDRESSES: OWN });
     assert.deepEqual([unsigned.status, JSON.parse(unsigned.stdout)], [0, bridgeNeedsSigner]);

@@ -182,7 +182,8 @@ test("the bridge fee cap is signer policy and bounds the real routes", () => {
   sign(lifi.tx, { maxBridgeFeeBps: 50 })();
   sign(openAcross, { maxBridgeFeeBps: 50 })();
   assert.throws(sign(openAcross, { maxBridgeFeeBps: 30 }), /under the 30 bps bridge fee cap/);
-  assert.throws(sign(openAcross, { maxBridgeFeeBps: undefined }), /bridge has no fee cap in the signing policy/);
+  sign(openAcross, { maxBridgeFeeBps: undefined })();
+  sign(lifi.tx, { maxBridgeFeeBps: undefined })();
 });
 
 test("a bridge may land only on a chain the wallet enables", () => {

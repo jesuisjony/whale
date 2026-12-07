@@ -33,13 +33,12 @@ function sizeUnits(size: string): bigint {
   return BigInt(whole + fraction.padEnd(8, "0"));
 }
 
-function orderNotional(order: unknown, sold: Map<string, bigint>, maxLeverage: number | null): number {
+function orderNotional(order: unknown, sold: Map<string, bigint>): number {
   const row = exactly(order, ["a", "b", "p", "s", "r", "t"], "order");
   const limit = exactly(exactly(row.t, ["limit"], "order").limit, ["tif"], "order");
   if (limit.tif !== "Ioc") refuse("only immediate-or-cancel limit orders are signed");
   if (!Number.isSafeInteger(row.a) || (row.a as number) < 0) refuse("order asset is not an index");
   if ((row.a as number) >= BUILDER_ASSETS) refuse("builder-deployed perps are not signed");
-  if ((row.a as number) < SPOT_ASSETS && maxLeverage === null) refuse("MAX_PERP_LEVERAGE is not set");
   if (typeof row.b !== "boolean" || typeof row.r !== "boolean") refuse("order side or reduce-only is not a boolean");
   const notional = wireNumber(row.p, "order price") * wireNumber(row.s, "order size");
   if (!row.b) {
@@ -60,15 +59,13 @@ export function assertHyperliquidSigning(action: { type: string }, limits: Hyper
     if (row.grouping !== "na") refuse("order grouping is not na");
     if (!Array.isArray(row.orders) || row.orders.length === 0) refuse("order action has no orders");
     const sold = new Map<string, bigint>();
-    const notional = row.orders.reduce((sum: number, order: unknown) => sum + orderNotional(order, sold, limits.maxLeverage), 0);
+    const notional = row.orders.reduce((sum: number, order: unknown) => sum + orderNotional(order, sold), 0);
     for (const [key, units] of sold) {
       const limit = limits.sellLimits[key];
-      if (limit === undefined) refuse(`no limit is set for ${key}`);
-      if (units > limit) refuse(`${units} of ${key} is above its ${limit} limit`);
+      if (limit !== undefined && units > limit) refuse(`${units} of ${key} is above its ${limit} limit`);
     }
     if (!(notional > 0)) refuse("order notional is not positive");
-    if (limits.maxOrderUsd === null) refuse("MAX_USD_PER_TRADE is not set");
-    if (notional > limits.maxOrderUsd) refuse(`order notional ${notional} USD exceeds the ${limits.maxOrderUsd} USD signing policy`);
+    if (limits.maxOrderUsd !== null && notional > limits.maxOrderUsd) refuse(`order notional ${notional} USD exceeds the ${limits.maxOrderUsd} USD signing policy`);
     return;
   }
   if (action.type === "cancel") {
@@ -84,8 +81,7 @@ export function assertHyperliquidSigning(action: { type: string }, limits: Hyper
   if (!Number.isSafeInteger(row.asset)) refuse("leverage asset is not an index");
   if (row.isCross !== false) refuse("only isolated leverage is signed");
   if (!Number.isSafeInteger(row.leverage) || (row.leverage as number) < 1) refuse("leverage is not a whole number of at least 1");
-  if (limits.maxLeverage === null) refuse("MAX_PERP_LEVERAGE is not set");
-  if ((row.leverage as number) > limits.maxLeverage) refuse(`leverage ${row.leverage as number} exceeds the ${limits.maxLeverage}x signing policy`);
+  if (limits.maxLeverage !== null && (row.leverage as number) > limits.maxLeverage) refuse(`leverage ${row.leverage as number} exceeds the ${limits.maxLeverage}x signing policy`);
 }
 
 export function assertHyperliquidWithdraw(action: WithdrawAction, policy: HypercoreWithdrawPolicy): void {
@@ -98,7 +94,6 @@ export function assertHyperliquidWithdraw(action: WithdrawAction, policy: Hyperc
   const allowed = [policy.owner, ...policy.withdrawAllowlist].map((item) => item.toLowerCase());
   if (!allowed.includes(row.destination)) refuse("withdraw destination is not this wallet or allowlisted");
   if (typeof row.amount !== "string" || !/^(0|[1-9]\d*)(\.\d{0,5}[1-9])?$/.test(row.amount) || !(Number(row.amount) > 0)) refuse("withdraw amount is not a positive USD amount");
-  if (policy.maxWithdrawUsd === null) refuse("MAX_WITHDRAW_AMOUNT is not set, so withdrawals are refused");
-  if (Number(row.amount) > policy.maxWithdrawUsd) refuse(`withdraw amount ${row.amount} USD exceeds the ${policy.maxWithdrawUsd} USD signing policy`);
+  if (policy.maxWithdrawUsd !== null && Number(row.amount) > policy.maxWithdrawUsd) refuse(`withdraw amount ${row.amount} USD exceeds the ${policy.maxWithdrawUsd} USD signing policy`);
   if (!Number.isSafeInteger(row.time) || (row.time as number) <= 0) refuse("withdraw time is not a millisecond timestamp");
 }

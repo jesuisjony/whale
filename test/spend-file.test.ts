@@ -12,7 +12,7 @@ const scratch = () => mkdtempSync(path.join(tmpdir(), "whale-spend-"));
 test("the local daily USD total survives a restart, so a new process cannot spend the cap again", async () => {
   const file = path.join(scratch(), "keystore.spend.json");
   let day = "2026-12-03";
-  const open = () => spendJournal(null, 50, () => day, fileSpendRows(file));
+  const open = () => spendJournal(null, { dailyUsdCap: 50 }, () => day, fileSpendRows(file));
   const first = open();
   assert.equal(await first.reserve("a", 30), "reserved");
   await first.commit("a");
@@ -30,9 +30,9 @@ test("the local daily USD total survives a restart, so a new process cannot spen
 test("a spend file that is not Whale's refuses every reservation instead of starting from zero", async () => {
   const file = path.join(scratch(), "keystore.spend.json");
   writeFileSync(file, JSON.stringify({ version: 1, rows: { a: { usd: -5, day: "2026-12-03", status: "committed", strategyId: "x" } } }));
-  await assert.rejects(() => spendJournal(null, 50, () => "2026-12-03", fileSpendRows(file)).reserve("b", 1), /is not a Whale spend file/);
+  await assert.rejects(() => spendJournal(null, { dailyUsdCap: 50 }, () => "2026-12-03", fileSpendRows(file)).reserve("b", 1), /is not a Whale spend file/);
   writeFileSync(file, "{");
-  await assert.rejects(() => spendJournal(null, 50, () => "2026-12-03", fileSpendRows(file)).reserve("b", 1), SyntaxError);
+  await assert.rejects(() => spendJournal(null, { dailyUsdCap: 50 }, () => "2026-12-03", fileSpendRows(file)).reserve("b", 1), SyntaxError);
 });
 
 test("whale-signer setup keeps the spend file beside the keystore and its token", () => {

@@ -101,7 +101,7 @@ test("expected Turnkey policies follow the wallet's EVM chains and scope Whale's
   for (const id of [10, 8453, 534352]) {
     assert.match(l1Condition, new RegExp(`eth\\.tx\\.chain_id == ${id} && eth\\.tx\\.gas <= 1500000 && eth\\.tx\\.max_fee_per_gas <= 1000000000 && eth\\.tx\\.gas_price <= 1000000000 `));
   }
-  assert.doesNotMatch(l1Condition, /eth\.tx\.chain_id == 81457/);
+  assert.match(l1Condition, /\(eth\.tx\.chain_id == 81457 && \(eth\.tx\.to == /, "a chain with no fee limit renders with no fee bound");
   assert.ok(policies.every((policy) => policy.consensus === `approvers.any(user, user.id == '${delegateUserId}')`));
   assert.throws(() => delegationFromEnv({ TURNKEY_DELEGATE_API_PUBLIC_KEY: "nothex" }), /compressed P-256/);
   assert.equal(delegationFromEnv({}), null);

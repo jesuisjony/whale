@@ -198,7 +198,8 @@ export function checkBridge(input: BridgeCheck): void {
   if (!pair) throw new Error(`bridge sends ${terms.inputToken.toLowerCase()} and delivers ${terms.outputToken.toLowerCase()} on ${chainLabel(destination)}, a pair the bridge token table does not list`);
   if (terms.outputMultiplier !== null && !withinPar(pair, terms.outputMultiplier)) throw new Error(`bridge output multiplier ${terms.outputMultiplier} is above par for ${pair.symbol}`);
   const { maxFeeBps } = input;
-  if (maxFeeBps === undefined || !Number.isInteger(maxFeeBps) || maxFeeBps < 0 || maxFeeBps > 10_000) throw new Error("bridge has no fee cap in the signing policy");
+  if (maxFeeBps === undefined) return;
+  if (!Number.isInteger(maxFeeBps) || maxFeeBps < 0 || maxFeeBps > 10_000) throw new Error("bridge fee cap in the signing policy is not a whole number of bps from 0 to 10000");
   const floor = meetsBridgeFloor(pair, terms.charge.amount, terms.minOutput, maxFeeBps);
   if (floor === null) throw new Error("bridge amounts overflow the bridge fee check");
   if (!floor) {

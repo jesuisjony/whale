@@ -7,7 +7,6 @@ import type { ChainRef, TxRecord } from "../domain.js";
 import { BroadcastError } from "../executor.js";
 import type { EvmSignInput } from "../managed-signer.js";
 import type { BridgeProvider, BridgeRoute } from "../rebalance.js";
-import { BRIDGE_FEE_UNSET } from "../limits.js";
 import { guardRpc } from "../rpc-reason.js";
 import { redactError } from "../redact.js";
 import { readTransport } from "../rpc.js";
@@ -66,8 +65,6 @@ function executable(provider: BridgeProvider): ExecutableBridge | string {
 
 async function plan(deps: BridgeDeps, order: BridgeOrder): Promise<Planned | string> {
   const { route } = order;
-  const { maxBridgeFeeBps } = deps.evm.config;
-  if (maxBridgeFeeBps === null) return BRIDGE_FEE_UNSET;
   const provider = executable(order.provider);
   if (provider !== "lifi" && provider !== "across") return provider;
   const source = chainByKey(route.source.chainKey);
@@ -93,7 +90,8 @@ async function plan(deps: BridgeDeps, order: BridgeOrder): Promise<Planned | str
   if (!same(terms.outputToken, route.buy.address)) return `${provider} calldata delivers ${terms.outputToken}, not ${route.buy.symbol}`;
   const pair = bridgePair(source.chain.chainId, terms.inputToken, destination.chain.chainId, terms.outputToken);
   if (!pair) return `${provider} bridges ${route.sell.symbol} to ${route.buy.symbol}, a pair the bridge token table does not list`;
-  const floor = meetsBridgeFloor(pair, terms.charge.amount, terms.minOutput, maxBridgeFeeBps);
+  const { maxBridgeFeeBps } = deps.evm.config;
+  const floor = maxBridgeFeeBps === null ? true : meetsBridgeFloor(pair, terms.charge.amount, terms.minOutput, maxBridgeFeeBps);
   if (floor === null) return `${provider} amounts overflow the bridge fee check`;
   if (!floor) return `${provider} minimum output is under the ${maxBridgeFeeBps} bps bridge fee cap`;
   const approve = (await deps.reads.allowance(route.sell.address as Hex, deps.evm.owner, call.to)) < terms.charge.amount;

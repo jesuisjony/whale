@@ -4,6 +4,7 @@ import { run, type WalletCommand } from "./commands.js";
 import type { LocalSend, LocalSendOutcome } from "./local-sends.js";
 import { perpOrderSchema } from "./local-perps.js";
 import { bridgeNeedsSigner, bridgeRequestSchema, liveBridgeSchema } from "./schemas.js";
+import { CAPS_TOOL, capsToolRequest, runCaps } from "./caps-command.js";
 
 const bridgeToolSchema = bridgeRequestSchema.extend({ idempotencyKey: z.string().min(1).max(200).optional(), mode: z.enum(["dry_run", "live"]).optional() });
 
@@ -13,6 +14,7 @@ export type McpDeps = {
   fetchImpl?: typeof fetch;
   runCommand?: typeof run;
   localSend?: (command: LocalSend) => Promise<LocalSendOutcome>;
+  env?: NodeJS.ProcessEnv;
 };
 
 const assetSchema = {
@@ -38,6 +40,7 @@ export const TOOLS = [
   { name: "transfer", description: "Transfer to an owner address. amount is in the asset's smallest unit. The default dry_run sends nothing. mode live needs whale-signer: the destination must be in OWNER_WITHDRAW_ADDRESSES and inside Whale's USD caps, and whale-signer's refusal is final. With WHALE_BROADCAST off the signed job is reported and not sent.", inputSchema: { type: "object", properties: { idempotencyKey: { type: "string" }, asset: assetSchema, to: { type: "string" }, amount: { type: "string" }, mode: { type: "string", enum: ["dry_run", "live"] } }, required: ["idempotencyKey", "asset", "to", "amount"] } },
   { name: "bitcoin_wallet", description: "Read the native Bitcoin wallet: its P2WPKH address for BITCOIN_NETWORK, the confirmed and pending sats, and the USD value. Send BTC to this address to receive. It moves no money.", inputSchema: { type: "object", properties: {} } },
   { name: "send_bitcoin", description: "Send native BTC to an address in BITCOIN_WITHDRAW_ADDRESSES. sats is an integer number of satoshis. The default dry_run plans the coins and fee and signs nothing. mode live needs whale-signer: Whale refuses a fee rate above BITCOIN_MAX_FEE_RATE, checks its USD caps, and asks whale-signer, whose refusal is final. With WHALE_BROADCAST on, the signed transaction must pass testmempoolaccept through the indexer before it is broadcast. With WHALE_BROADCAST off the signed transaction is returned and not sent.", inputSchema: { type: "object", properties: { idempotencyKey: { type: "string" }, to: { type: "string" }, sats: { type: "string" }, mode: { type: "string", enum: ["dry_run", "live"] } }, required: ["idempotencyKey", "to", "sats"] } },
+  CAPS_TOOL,
 ] as const;
 
 const sendBitcoinArgs = z.object({ idempotencyKey: z.string().min(1).max(200), to: z.string().min(1).max(100), sats: z.string().max(20), mode: z.enum(["dry_run", "live"]).optional() });
@@ -78,6 +81,7 @@ function commandFrom(name: string, args: Record<string, unknown>, liveSigner: bo
 
 export async function callTool(deps: McpDeps, name: string, args: Record<string, unknown>): Promise<unknown> {
   if (name === "wallet_status") return callHttp(deps, "/status");
+  if (name === "caps") return runCaps(deps.env ?? process.env, capsToolRequest(args));
   if (name === "perp") {
     const order = { kind: "perp" as const, ...perpOrderSchema.parse(args) };
     if (!deps.localSend) return { kind: "perp", status: "skipped", reason: "a perp order needs whale-signer. set WHALE_SIGNER_KEYSTORE and run whale-signer serve" };

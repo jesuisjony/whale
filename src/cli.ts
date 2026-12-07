@@ -73,7 +73,7 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     if (!idempotencyKey) throw new Error("--idempotency-key is required with --live");
     return { kind, ...liveBridgeSchema.parse({ ...request, idempotencyKey, mode: "live" }) };
   }
-  throw new Error("usage: quote | swap | bridge | balance | perp-positions | transfer | login");
+  throw new Error("usage: quote | swap | bridge | balance | perp-positions | transfer | caps | login");
 }
 
 function liveSwapSkipped(command: Extract<WalletCommand, { kind: "swap"; mode: "live" }>): WalletResult {
@@ -109,7 +109,14 @@ async function depsFor(command: WalletCommand) {
 }
 
 const entry = process.argv[1] ?? "";
-if (entry.endsWith("cli.js") && process.argv[2] === "login") {
+if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
+  import("./caps-command.js")
+    .then(({ parseCapsArgs, runCaps }) => process.stdout.write(`${JSON.stringify(runCaps(process.env, parseCapsArgs(process.argv.slice(3))), null, 2)}\n`))
+    .catch((error: unknown) => {
+      console.error(`whale caps: ${error instanceof Error ? error.message : "failed"}`);
+      process.exit(1);
+    });
+} else if (entry.endsWith("cli.js") && process.argv[2] === "login") {
   import("./login.js")
     .then(({ main }) => main(process.argv.slice(3), process.env))
     .catch((error: unknown) => {

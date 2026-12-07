@@ -3,7 +3,7 @@ import type { WalletCommand } from "../commands.js";
 import { bitcoinLimits, type AppConfig, type BitcoinConfig } from "../config.js";
 import type { SignerQueue } from "../signer-queue.js";
 import { assertBitcoinSigning, type BitcoinSpend } from "../signing-policy/bitcoin.js";
-import { liveCaps } from "../limits.js";
+import { dailyCapReason, perTxRefusal, type ChainCaps } from "../caps.js";
 import type { SpendJournal } from "../spend.js";
 import { SignerRefusal, type KeystorePublic, type SignerJobRecord } from "../whale-signer.js";
 import { esploraIndexer, SimulationRefused, transactionId, type BitcoinIndexer } from "./esplora.js";
@@ -29,7 +29,7 @@ export type BitcoinOverrides = { readonly bitcoinIndexer?: BitcoinIndexer; reado
 
 export type BitcoinSendDeps = {
   readonly bitcoin: BitcoinConfig;
-  readonly caps: { readonly maxUsdPerTrade: number | null; readonly dailyUsdCap: number | null };
+  readonly caps: { readonly maxUsdPerTrade: number | null; readonly dailyUsdCap: number | null; readonly chainCaps?: ChainCaps };
   readonly wallet: BitcoinWallet;
   readonly indexer: BitcoinIndexer;
   readonly queue: SignerQueue;
@@ -90,8 +90,7 @@ async function sendOnce(deps: BitcoinSendDeps, command: SendBitcoin): Promise<Bi
   const to = destinationScript(command.to, bitcoin.network);
   if (!to) return skipped(`${command.to} is not a ${bitcoin.network} bitcoin address`);
   if (!bitcoin.destinations.some((script) => sameScript(script, to))) return skipped("destination is not in BITCOIN_WITHDRAW_ADDRESSES");
-  const limits = bitcoinLimits(bitcoin, command.mode === "live");
-  if (typeof limits === "string") return skipped(limits);
+  const limits = bitcoinLimits(bitcoin);
   const feeRate = await indexer.feeRate();
   if (feeRate > limits.maxFeeRate) return skipped(`the fee market is at ${feeRate} sat/vB, above BITCOIN_MAX_FEE_RATE ${limits.maxFeeRate}`);
   const selection = selectCoins(await indexer.utxos(wallet.address), to, BigInt(command.sats), wallet.script, feeRate, limits);
@@ -102,12 +101,11 @@ async function sendOnce(deps: BitcoinSendDeps, command: SendBitcoin): Promise<Bi
   const unit = await deps.btcUsd();
   if (unit === null) return skipped("no USD price for BTC, so the caps cannot be checked");
   const plan = { inputs: selection.plan.inputs.length, feeSats: String(spent.feeSats), feeRate, spentSats: String(spent.spentSats), usd: satsUsd(spent.spentSats, unit) };
-  if (deps.caps.maxUsdPerTrade !== null && !(plan.usd <= deps.caps.maxUsdPerTrade)) return skipped(`notional exceeds ${deps.caps.maxUsdPerTrade} USD`, plan);
+  const overTrade = perTxRefusal(deps.caps, BITCOIN_KEY, plan.usd);
+  if (overTrade) return skipped(overTrade, plan);
   if (command.mode === "dry_run") return { kind: "send_bitcoin", status: "planned", reason: "dry-run: nothing was signed", jobs: [], plan };
-  const caps = liveCaps(deps.caps);
-  if (typeof caps === "string") return skipped(caps, plan);
-  const reserved = await deps.spend.reserve(command.idempotencyKey, plan.usd);
-  if (reserved === "cap") return skipped(`daily cap ${caps.dailyUsdCap} USD`, plan);
+  const reserved = await deps.spend.reserve(command.idempotencyKey, plan.usd, undefined, BITCOIN_KEY);
+  if (reserved === "cap") return skipped(dailyCapReason(deps.caps, BITCOIN_KEY), plan);
   if (reserved === "exists") return skipped("duplicate spend", plan);
   const release = () => deps.spend.release(command.idempotencyKey).catch(() => undefined);
   const jobs: SignerJobRecord[] = [];

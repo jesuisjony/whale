@@ -50,8 +50,6 @@ const baseFee = { ...fee, chainId: 8453, maxFeePerGas: baseLimit!.maxFeePerGas, 
 type Refusal = [string, string, string, () => void];
 
 const refusals: Refusal[] = [
-  ["a chain with no fee limit", BLAST, "chain has no EVM fee limit in the signing policy", () => assertEvmFee(DEFAULT_EVM_FEE_LIMITS[81457], { ...baseFee, chainId: 81457 })],
-  ["an L1 data fee chain without an L1 fee budget", BASE, "chain charges an L1 data fee and has no L1 fee budget in the signing policy", () => assertEvmFee({ maxGas: baseLimit!.maxGas, maxFeePerGas: baseLimit!.maxFeePerGas }, baseFee)],
   ["calldata above the L1 fee budget cap", BASE, `calldata is above the ${baseLimit!.l1!.maxDataBytes}-byte cap the L1 fee budget covers`, () => assertEvmFee(baseLimit, { ...baseFee, data: `0x${"ab".repeat(baseLimit!.l1!.maxDataBytes + 1)}` })],
   ["a zero gas limit", POLYGON, "EVM fee fields are invalid", () => assertEvmFee(polygonLimit, { ...fee, gas: 0n })],
   ["a priority fee above the max fee", POLYGON, "priority fee exceeds maxFeePerGas", () => assertEvmFee(polygonLimit, { ...fee, maxPriorityFeePerGas: fee.maxFeePerGas + 1n })],
@@ -86,6 +84,8 @@ const accepted: [string, () => void][] = [
   ["a fee within the polygon limit", () => assertEvmFee(polygonLimit, fee)],
   ["a fee within the base limit and its L1 fee budget", () => assertEvmFee(baseLimit, baseFee)],
   ["a kyber swap to the hot wallet", () => assertEvmSigning(swap)],
+  [`a fee on ${BLAST}, a chain with no fee limit`, () => assertEvmFee(DEFAULT_EVM_FEE_LIMITS[81457], { ...baseFee, chainId: 81457 })],
+  [`a fee on ${BASE} with no L1 fee budget`, () => assertEvmFee({ maxGas: baseLimit!.maxGas, maxFeePerGas: baseLimit!.maxFeePerGas }, baseFee)],
   ["a 0x exec into a pinned Settler", () => assertEvmSigning({ ...swap, data: zeroExData("0x01", terms(OWNER), { token: TOKEN, amount: 1000n }) })],
   ["an opaque swap that is opted in", () => assertEvmSigning({ ...swap, data: "0x12345678", allowOpaqueSwap: true })],
   ["a native sell", () => assertEvmSigning({ ...swap, value: 1n, nativeSell: true })],

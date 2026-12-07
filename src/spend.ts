@@ -1,4 +1,8 @@
 import type { TxOutcome, TxRecord } from "./domain.js";
+import type { ChainCaps } from "./caps.js";
+import { reserveDecision, type SpendStatus } from "./spend-decision.js";
+
+export { reserveDecision, type SpendStatus };
 
 export const SPEND_SCHEMA = `
 CREATE TABLE IF NOT EXISTS spend_journal (
@@ -62,12 +66,14 @@ export const RESERVE_SUM_SQL =
   "SELECT COALESCE(SUM(usd), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed')";
 export const RESERVE_SUM_SCOPED_SQL =
   "SELECT COALESCE(SUM(usd), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed') AND strategy_id = $2";
+export const RESERVE_SUM_CHAIN_SQL =
+  "SELECT COALESCE(SUM(usd), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed') AND chain_key = $2";
 export const RESERVE_UPSERT_SQL = `
-INSERT INTO spend_journal (idempotency_key, usd, spent_on, status, reserved_at, strategy_id)
-VALUES ($1, $2, $3::date, 'reserved', now(), $4)
+INSERT INTO spend_journal (idempotency_key, usd, spent_on, status, reserved_at, strategy_id, chain_key)
+VALUES ($1, $2, $3::date, 'reserved', now(), $4, $5)
 ON CONFLICT (idempotency_key) DO UPDATE
 SET usd = EXCLUDED.usd, spent_on = EXCLUDED.spent_on, status = 'reserved', reserved_at = now(), strategy_id = EXCLUDED.strategy_id,
-  tx_hash = NULL, chain_key = NULL, outcome = NULL, note = NULL
+  tx_hash = NULL, chain_key = EXCLUDED.chain_key, outcome = NULL, note = NULL
 WHERE spend_journal.status = 'released'
 `;
 export const SIGNED_TX_SQL = `
@@ -94,7 +100,6 @@ CREATE TABLE IF NOT EXISTS control_flags (
 `;
 export const KILL_SWITCH_SQL = "SELECT enabled FROM control_flags WHERE name = 'kill_switch'";
 
-export type SpendStatus = "reserved" | "committed" | "released";
 
 // Spend that did not come through a strategy token. Config rejects it as a strategy id.
 export const LISTING_SCOPE = "listing";
@@ -133,18 +138,6 @@ export function reconcileDecision(row: ReservedRow, outcomes: readonly (TxOutcom
   return "keep";
 }
 
-export function reserveDecision(input: {
-  existing: SpendStatus | null;
-  spent: number;
-  usd: number;
-  cap: number;
-  scoped?: { spent: number; cap: number };
-}): "reserved" | "exists" | "cap" {
-  if (input.existing === "reserved" || input.existing === "committed") return "exists";
-  if (!(input.usd > 0) || input.spent + input.usd > input.cap) return "cap";
-  if (input.scoped && input.scoped.spent + input.usd > input.scoped.cap) return "cap";
-  return "reserved";
-}
 
 const dayFormats = new Map<string, Intl.DateTimeFormat>();
 
@@ -165,7 +158,8 @@ export function killSwitchOn(envOn: boolean, rowEnabled: boolean | null): boolea
   return envOn || rowEnabled === true;
 }
 
-export type SpendRow = { usd: number; day: string; status: SpendStatus; strategyId: string };
+export type SpendRow = { usd: number; day: string; status: SpendStatus; strategyId: string; chainKey?: string };
+export type ChainSpend = { chainKey: string; capUsd: number | null };
 export type SpendRowStore = { read(): Map<string, SpendRow>; write(rows: ReadonlyMap<string, SpendRow>): void };
 
 export function createMemoryJournal(store?: SpendRowStore) {
@@ -181,21 +175,24 @@ export function createMemoryJournal(store?: SpendRowStore) {
     return run;
   };
   return {
-    reserve(key: string, usd: number, day: string, cap: number, scope?: SpendScope) {
+    reserve(key: string, usd: number, day: string, cap: number, scope?: SpendScope, chain?: ChainSpend) {
       return lock(() => {
         const rows = current();
         const existing = heldStatus([key, legacyListingKey(key)].map((item) => (item === null ? undefined : rows.get(item)?.status)));
         const strategyId = scope?.strategyId ?? LISTING_SCOPE;
         let spent = 0;
         let scopedSpent = 0;
+        let chainSpent = 0;
         for (const row of rows.values()) {
           if (row.day !== day || (row.status !== "reserved" && row.status !== "committed")) continue;
           spent += row.usd;
           if (row.strategyId === strategyId) scopedSpent += row.usd;
+          if (chain && row.chainKey === chain.chainKey) chainSpent += row.usd;
         }
-        const decision = reserveDecision({ existing, spent, usd, cap, scoped: scope ? { spent: scopedSpent, cap: scope.capUsd } : undefined });
+        const chainCap = chain?.capUsd ?? null;
+        const decision = reserveDecision({ existing, spent, usd, cap, scoped: scope ? { spent: scopedSpent, cap: scope.capUsd } : undefined, chain: chainCap === null ? undefined : { spent: chainSpent, cap: chainCap } });
         if (decision === "reserved") {
-          rows.set(key, { usd, day, status: "reserved", strategyId });
+          rows.set(key, chain ? { usd, day, status: "reserved", strategyId, chainKey: chain.chainKey } : { usd, day, status: "reserved", strategyId });
           store?.write(rows);
         }
         return decision;
@@ -214,19 +211,20 @@ export function createMemoryJournal(store?: SpendRowStore) {
 }
 
 export type SpendJournal = {
-  reserve: (idempotencyKey: string, usd: number, scope?: SpendScope) => Promise<"reserved" | "exists" | "cap">;
+  reserve: (idempotencyKey: string, usd: number, scope?: SpendScope, chainKey?: string) => Promise<"reserved" | "exists" | "cap">;
   commit: (idempotencyKey: string) => Promise<void>;
   release: (idempotencyKey: string) => Promise<void>;
   record: (idempotencyKey: string, tx: TxRecord) => Promise<void>;
 };
 
-export function spendJournal(databaseUrl: string | null, dailyUsdCap: number | null, day: () => string, store?: SpendRowStore): SpendJournal {
-  if (dailyUsdCap === null) {
-    return { reserve: async () => "cap", commit: async () => undefined, release: async () => undefined, record: async () => undefined };
-  }
+export type DailyCaps = { readonly dailyUsdCap: number | null; readonly chainCaps?: ChainCaps };
+
+export function spendJournal(databaseUrl: string | null, caps: DailyCaps, day: () => string, store?: SpendRowStore): SpendJournal {
+  const cap = () => caps.dailyUsdCap ?? Number.POSITIVE_INFINITY;
+  const chain = (chainKey: string | undefined): ChainSpend | undefined => (chainKey === undefined ? undefined : { chainKey, capUsd: caps.chainCaps?.[chainKey]?.daily ?? null });
   if (databaseUrl) {
     return {
-      reserve: (key, usd, scope) => recordSpend(databaseUrl, key, usd, day(), dailyUsdCap, scope),
+      reserve: (key, usd, scope, chainKey) => recordSpend(databaseUrl, key, usd, day(), cap(), scope, chain(chainKey)),
       commit: (key) => commitSpend(databaseUrl, key),
       release: (key) => releaseSpend(databaseUrl, key),
       record: (key, tx) => recordTx(databaseUrl, key, tx),
@@ -234,7 +232,7 @@ export function spendJournal(databaseUrl: string | null, dailyUsdCap: number | n
   }
   const memory = createMemoryJournal(store);
   return {
-    reserve: (key, usd, scope) => memory.reserve(key, usd, day(), dailyUsdCap, scope),
+    reserve: (key, usd, scope, chainKey) => memory.reserve(key, usd, day(), cap(), scope, chain(chainKey)),
     commit: (key) => memory.settle(key, "committed"),
     release: (key) => memory.settle(key, "released"),
     record: async () => undefined,
@@ -297,6 +295,7 @@ export async function recordSpend(
   day = utcDay(),
   capUsd = Number.POSITIVE_INFINITY,
   scope?: SpendScope,
+  chain?: ChainSpend,
 ): Promise<"reserved" | "exists" | "cap"> {
   const pool = await poolFor(databaseUrl);
   const client = await pool.connect();
@@ -313,12 +312,14 @@ export async function recordSpend(
     const status = heldStatus(existing.rows.map((row) => row.status));
     const spent = await total(RESERVE_SUM_SQL, [day]);
     const scoped = scope ? { spent: await total(RESERVE_SUM_SCOPED_SQL, [day, scope.strategyId]), cap: scope.capUsd } : undefined;
-    const decision = reserveDecision({ existing: status, spent, usd, cap: capUsd, scoped });
+    const chainCap = chain?.capUsd ?? null;
+    const chained = chain && chainCap !== null ? { spent: await total(RESERVE_SUM_CHAIN_SQL, [day, chain.chainKey]), cap: chainCap } : undefined;
+    const decision = reserveDecision({ existing: status, spent, usd, cap: capUsd, scoped, chain: chained });
     if (decision !== "reserved") {
       await client.query("ROLLBACK");
       return decision;
     }
-    await client.query(RESERVE_UPSERT_SQL, [idempotencyKey, usd, day, scope?.strategyId ?? LISTING_SCOPE]);
+    await client.query(RESERVE_UPSERT_SQL, [idempotencyKey, usd, day, scope?.strategyId ?? LISTING_SCOPE, chain?.chainKey ?? null]);
     await client.query("COMMIT");
     return "reserved";
   } catch (error) {

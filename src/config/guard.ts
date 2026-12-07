@@ -3,7 +3,6 @@ import { isSolanaAddress } from "../signer.js";
 import { kyberSupports } from "../aggregators.js";
 import { DEFAULT_KYBER_CLIENT_ID } from "./types.js";
 import type { AppConfig } from "./types.js";
-import { liveCaps } from "../limits.js";
 
 export const OFFICIAL_HTTP = {
   zeroExBase: "https://api.0x.org",
@@ -92,11 +91,7 @@ export function assertLiveEdges(config: AppConfig, env: NodeJS.ProcessEnv): void
     }
   }
   if (!config.live) return;
-  const caps = liveCaps(config);
-  if (typeof caps === "string") throw new Error(caps);
   if (config.bitcoin?.network === "bitcoin" && !sameBase(config.bitcoin.esploraUrl, OFFICIAL_HTTP.esplora)) throw new Error(`live mode pins BITCOIN_ESPLORA_URL to ${OFFICIAL_HTTP.esplora}`);
-  const l1Fee = CHAINS.find(({ key, chain }) => config.enabledChainKeys.has(key) && chain.kind === "evm" && L1_DATA_FEE_CHAIN_IDS.has(chain.chainId) && !config.evmFeeLimits[chain.chainId]?.l1);
-  if (l1Fee) throw new Error(`live mode is closed on ${l1Fee.key} until its separate L1 data fee has a budget`);
   const fields = ["zeroExBase", "jupiterBase", "lifiBase", "oneInchBase", "kyberBase", "veloraBase", "hyperliquidUrl", "coingeckoBase", "dexscreenerBase"] as const;
   for (const field of fields) {
     if (!sameBase(config[field], OFFICIAL_HTTP[field])) throw new Error(`live mode pins ${field} to ${OFFICIAL_HTTP[field]}`);

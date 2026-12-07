@@ -1,6 +1,6 @@
 import { CHAINS, QUOTE_ASSETS, chainByKey, evmFeeLimits, type QuoteAsset, type QuoteAssets } from "../chains.js";
 import { kyberSupports } from "../aggregators.js";
-import { DEFAULT_MAX_VALUE_WEI, SOLANA_BASE_PROGRAMS, hypercoreSellKey } from "../signing-policy.js";
+import { SOLANA_BASE_PROGRAMS, hypercoreSellKey } from "../signing-policy.js";
 import { chainAddressMap, reorgDepths, routerAllowlist, spendTimezone, splitList } from "./guard.js";
 import { isSolanaAddress } from "../signer.js";
 import { DEFAULT_KYBER_CLIENT_ID, type AppConfig, type ApprovalSeed } from "./types.js";
@@ -9,6 +9,7 @@ import { supportByChain } from "../support.js";
 import { bitcoinConfig } from "./bitcoin.js";
 import { BITCOIN_KEY } from "../bitcoin/wallet.js";
 import { parsePqSchemes } from "../signature-schemes.js";
+import { capsPath, readCaps, withCaps } from "../caps.js";
 export type { AppConfig, ApprovalSeed, StrategyCap } from "./types.js";
 
 function screeningEnabled(env: NodeJS.ProcessEnv, live: boolean): boolean {
@@ -103,6 +104,10 @@ function quoteAssets(env: NodeJS.ProcessEnv): QuoteAssets {
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
+  return withCaps(loadEnvConfig(env), readCaps(capsPath(env)));
+}
+
+export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (env.AUTH_TOKEN) throw new Error("AUTH_TOKEN was split into EXECUTOR_AUTH_TOKEN and RESOLVER_AUTH_TOKEN. Set those and unset AUTH_TOKEN.");
   if (env.LISTING_TRADER_LIVE !== undefined) throw new Error("LISTING_TRADER_LIVE is closed");
   if (env.STRATEGY_CAPS_JSON !== undefined) throw new Error("STRATEGY_CAPS_JSON is closed");
@@ -112,8 +117,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   const maxLeverage = leverageEnv(env);
   const live = env.WHALE_BROADCAST === "true";
   const maxSlippageBps = intEnv(env, "MAX_SLIPPAGE_BPS", 100);
-  const slippageHardMaxBps = intEnv(env, "SLIPPAGE_HARD_MAX_BPS", 300);
-  if (maxSlippageBps > slippageHardMaxBps) {
+  const slippageHardMaxBps = env.SLIPPAGE_HARD_MAX_BPS ? intEnv(env, "SLIPPAGE_HARD_MAX_BPS", 0) : null;
+  if (slippageHardMaxBps !== null && maxSlippageBps > slippageHardMaxBps) {
     throw new Error("MAX_SLIPPAGE_BPS exceeds SLIPPAGE_HARD_MAX_BPS");
   }
   const manifest = env.WALLET_DEPLOYMENT_MANIFEST_JSON ? parseDeploymentManifest(JSON.parse(env.WALLET_DEPLOYMENT_MANIFEST_JSON) as unknown) : null;
@@ -147,6 +152,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     dailyUsdCap: capEnv(env, "DAILY_USD_CAP"),
     maxSlippageBps,
     slippageHardMaxBps,
+    chainCaps: {},
     maxLeverage,
     minLiquidityUsd: intEnv(env, "MIN_LIQUIDITY_USD", 75_000),
     enabledChainKeys: enabledKeys(env),
@@ -310,8 +316,8 @@ function approvalSeed(env: NodeJS.ProcessEnv): ApprovalSeed[] {
 
 // Worst case for one send: two legs, each waiting up to 3x CONFIRM_TIMEOUT_MS (the Solana bound; EVM is 2x),
 // plus the firm build and a few RPC round trips per leg.
-function weiEnv(raw: string | undefined): bigint {
-  if (raw === undefined || raw === "") return DEFAULT_MAX_VALUE_WEI;
+function weiEnv(raw: string | undefined): bigint | null {
+  if (raw === undefined || raw === "") return null;
   if (!/^\d+$/.test(raw)) throw new Error("invalid MAX_NATIVE_VALUE_WEI");
   return BigInt(raw);
 }

@@ -17,13 +17,13 @@ pub struct Policy {
     bridges: BTreeMap<u64, BTreeMap<String, [u8; 20]>>,
     max_bridge_fee_bps: Option<u128>,
     evm_destinations: HashSet<[u8; 20]>,
-    max_value_wei: u128,
-    max_fee_wei: u128,
+    max_value_wei: Option<u128>,
+    max_fee_wei: Option<u128>,
     allow_undecoded_router_calls: bool,
     solana_programs: HashSet<[u8; 32]>,
     solana_destinations: HashSet<[u8; 32]>,
     token_account_destinations: HashSet<[u8; 32]>,
-    max_priority_lamports: u128,
+    max_priority_lamports: Option<u128>,
     hypercore: Option<(Network, Option<u64>)>,
     bitcoin: Option<btc::BitcoinPolicy>,
     pub daily_limits: BTreeMap<String, u128>,
@@ -78,6 +78,10 @@ fn amount(value: Option<&Value>, name: &str) -> Result<u128, String> {
         .ok_or_else(|| format!("{name} must be a decimal string"))?
         .parse()
         .map_err(|_| format!("{name} is not a whole number"))
+}
+
+fn optional_amount(value: Option<&Value>, name: &str) -> Result<Option<u128>, String> {
+    value.map(|value| amount(Some(value), name)).transpose()
 }
 
 fn addresses_by_chain(
@@ -179,16 +183,8 @@ impl Policy {
                 .iter()
                 .map(|item| evm::parse_address(item))
                 .collect::<Result<_, _>>()?,
-            max_value_wei: if evm.get("maxValueWei").is_some() {
-                amount(evm.get("maxValueWei"), "evm.maxValueWei")?
-            } else {
-                0
-            },
-            max_fee_wei: if evm.get("maxFeeWei").is_some() {
-                amount(evm.get("maxFeeWei"), "evm.maxFeeWei")?
-            } else {
-                0
-            },
+            max_value_wei: optional_amount(evm.get("maxValueWei"), "evm.maxValueWei")?,
+            max_fee_wei: optional_amount(evm.get("maxFeeWei"), "evm.maxFeeWei")?,
             allow_undecoded_router_calls: evm
                 .get("allowUndecodedRouterCalls")
                 .and_then(Value::as_bool)
@@ -207,11 +203,10 @@ impl Policy {
                 .iter()
                 .map(|item| solana::key(item))
                 .collect::<Result<_, _>>()?,
-            max_priority_lamports: if sol.get("maxPriorityLamports").is_some() {
-                amount(sol.get("maxPriorityLamports"), "solana.maxPriorityLamports")?
-            } else {
-                0
-            },
+            max_priority_lamports: optional_amount(
+                sol.get("maxPriorityLamports"),
+                "solana.maxPriorityLamports",
+            )?,
             hypercore: if hyper.is_null() {
                 None
             } else {
@@ -238,14 +233,12 @@ impl Policy {
         if value == 0 {
             return;
         }
-        match self.daily_limits.get(&key) {
-            None => decision
-                .reasons
-                .push(format!("no daily limit is set for {key}")),
-            Some(limit) if value > *limit => decision.reasons.push(format!(
+        if let Some(limit) = self.daily_limits.get(&key)
+            && value > *limit
+        {
+            decision.reasons.push(format!(
                 "{value} of {key} is above its whole {limit} daily limit"
-            )),
-            Some(_) => {}
+            ));
         }
         decision.spend.push((key, value));
     }
@@ -263,13 +256,7 @@ impl Policy {
             return decision;
         }
         let l1_budget = match evm::l1_data_fee(chain) {
-            evm::L1DataFee::None => 0,
-            evm::L1DataFee::Unbounded => {
-                decision.reasons.push(format!(
-                    "chain {chain} charges a separate L1 data fee that has no budget; it is refused"
-                ));
-                return decision;
-            }
+            evm::L1DataFee::None | evm::L1DataFee::Unbounded => 0,
             evm::L1DataFee::Budget {
                 max_data_bytes,
                 max_fee_wei,
@@ -296,18 +283,24 @@ impl Policy {
             .checked_mul(tx.max_fee)
             .and_then(|fee| fee.checked_add(l1_budget))
         {
-            Some(fee) if fee <= self.max_fee_wei => self.spend(&mut decision, native.clone(), fee),
-            fee => decision.reasons.push(format!(
-                "gas times maxFeePerGas plus the L1 fee budget, {}, is above the {} wei fee cap",
-                fee.map_or("more than 2^128".to_string(), |fee| fee.to_string()),
-                self.max_fee_wei
+            Some(fee) if self.max_fee_wei.is_none_or(|cap| fee <= cap) => {
+                self.spend(&mut decision, native.clone(), fee)
+            }
+            Some(fee) => decision.reasons.push(format!(
+                "gas times maxFeePerGas plus the L1 fee budget, {fee}, is above the {} wei fee cap",
+                self.max_fee_wei.unwrap_or_default()
             )),
+            None => decision
+                .reasons
+                .push("gas times maxFeePerGas plus the L1 fee budget is more than 2^128".into()),
         }
         let contract_value = |decision: &mut Decision| {
-            if tx.value > self.max_value_wei {
+            if let Some(cap) = self.max_value_wei
+                && tx.value > cap
+            {
                 decision.reasons.push(format!(
-                    "native value {} is above the {} wei cap",
-                    tx.value, self.max_value_wei
+                    "native value {} is above the {cap} wei cap",
+                    tx.value
                 ));
             }
         };
@@ -516,7 +509,6 @@ impl Policy {
             ));
         }
         let Some(bps) = self.max_bridge_fee_bps else {
-            refuse("evm.maxBridgeFeeBps is not set, so bridges are refused".into());
             return;
         };
         match bridge_tokens::meets_floor(sent, delivered, terms.charge.1, terms.min_output, bps) {
@@ -703,10 +695,11 @@ impl Policy {
             .saturating_mul(unit_limit)
             .div_ceil(1_000_000)
             .saturating_add(tipped);
-        if priority > self.max_priority_lamports {
+        if let Some(cap) = self.max_priority_lamports
+            && priority > cap
+        {
             decision.reasons.push(format!(
-                "priority fees and tips of {priority} lamports are above the {} cap",
-                self.max_priority_lamports
+                "priority fees and tips of {priority} lamports are above the {cap} cap"
             ));
         }
         self.spend(
@@ -748,10 +741,6 @@ impl Policy {
                         );
                     }
                     let spot = match order.asset {
-                        0..PERP_ASSETS if max_leverage.is_none() => {
-                            refuse(&mut decision, NO_LEVERAGE.into());
-                            continue;
-                        }
                         0..PERP_ASSETS => false,
                         PERP_ASSETS..BUILDER_ASSETS => true,
                         _ => {
@@ -802,11 +791,13 @@ impl Policy {
                         .push("only isolated leverage is signed".into());
                 }
                 match max_leverage {
-                    None => decision.reasons.push(NO_LEVERAGE.into()),
                     Some(max) if *leverage < 1 || *leverage > max => decision
                         .reasons
                         .push(format!("leverage {leverage} is outside 1 to {max}")),
-                    Some(_) => {}
+                    None if *leverage < 1 => decision
+                        .reasons
+                        .push(format!("leverage {leverage} is below 1")),
+                    _ => {}
                 }
             }
             Action::Withdraw {
@@ -834,8 +825,6 @@ impl Policy {
 }
 
 const PERP_ASSETS: u64 = 10_000;
-const NO_LEVERAGE: &str =
-    "hypercore.maxLeverage is not set, so perp orders and leverage are refused";
 const BUILDER_ASSETS: u64 = 100_000;
 
 fn scaled(text: &str, places: usize) -> Option<u128> {

@@ -10,7 +10,7 @@ for (const [name, databaseUrl] of [["memory", null], ["Postgres", process.env.TE
   test(`the ${name} bridge reservation holds both the bridge cap and the shared daily cap, and a release frees it`, { skip: name === "Postgres" && !databaseUrl }, async () => {
     const run = randomUUID();
     const day = freshDay();
-    const spend = bridgeSpend(spendJournal(databaseUrl, 100, () => day), 10);
+    const spend = bridgeSpend(spendJournal(databaseUrl, { dailyUsdCap: 100 }, () => day), 10);
     assert.equal(await spend.reserve(`bridge:${run}:a`, 6), "reserved");
     assert.equal(await spend.reserve(`bridge:${run}:a`, 6), "exists");
     assert.equal(await spend.reserve(`bridge:${run}:b`, 6), "cap");
@@ -22,7 +22,7 @@ for (const [name, databaseUrl] of [["memory", null], ["Postgres", process.env.TE
 
   test(`a bridge counts against the ${name} daily cap that swaps reserve on`, { skip: name === "Postgres" && !databaseUrl }, async () => {
     const day = freshDay();
-    const journal = spendJournal(databaseUrl, 10, () => day);
+    const journal = spendJournal(databaseUrl, { dailyUsdCap: 10 }, () => day);
     const run = randomUUID();
     assert.equal(await journal.reserve(`${run}:swap`, 8), "reserved");
     assert.equal(await bridgeSpend(journal, 10).reserve(`bridge:${run}`, 3), "cap");

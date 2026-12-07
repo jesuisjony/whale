@@ -53,7 +53,9 @@ test("live mode is off unless the flag is the exact string true", () => {
   assert.equal(loadConfig({ WHALE_BROADCAST: "false" } as NodeJS.ProcessEnv).live, false);
   const live = loadConfig({ WHALE_BROADCAST: "true" } as NodeJS.ProcessEnv);
   assert.equal(live.live, true);
-  assert.throws(() => loadConfig({ MAX_SLIPPAGE_BPS: "400" } as NodeJS.ProcessEnv));
+  assert.equal(dry.slippageHardMaxBps, null);
+  assert.equal(loadConfig({ MAX_SLIPPAGE_BPS: "400" } as NodeJS.ProcessEnv).maxSlippageBps, 400);
+  assert.throws(() => loadConfig({ MAX_SLIPPAGE_BPS: "400", SLIPPAGE_HARD_MAX_BPS: "300" } as NodeJS.ProcessEnv), /MAX_SLIPPAGE_BPS exceeds SLIPPAGE_HARD_MAX_BPS/);
 });
 
 test("every EVM chain id matches its RPC variable, router allowlist, fee limit, and Turnkey policy clause", () => {
@@ -78,5 +80,7 @@ test("every EVM chain id matches its RPC variable, router allowlist, fee limit, 
     maxValueWei: 1n,
   });
   const clauses = [...JSON.stringify(policy).matchAll(/eth\.tx\.chain_id == (\d+) &&/g)].map((match) => match[1] ?? "");
-  assert.deepEqual(sorted(clauses), signable.filter((id) => !TURNKEY_EXCLUDED_CHAIN_IDS.has(id)), "the Turnkey policy renders every signable chain but zkSync, and an L1 data fee chain only with its budget");
+  const eip1559 = sorted(evm.filter((chain) => chain.liveSend === "eip1559").map((chain) => chain.id));
+  assert.deepEqual(sorted(clauses), eip1559.filter((id) => !TURNKEY_EXCLUDED_CHAIN_IDS.has(id)), "the Turnkey policy renders every eip1559 chain but zkSync, and a chain with no fee limit renders with no fee bound");
+  assert.match(JSON.stringify(policy), /\(eth\.tx\.chain_id == 81457 && \(eth\.tx\.to == /);
 });

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { configuredBitcoinSender, HELD, type BitcoinOverrides, type BitcoinSendResult, type SendBitcoin } from "./bitcoin/send.js";
 import { addressKey, chainByKey, dexscreenerSlugMap } from "./chains.js";
-import { liveCaps } from "./limits.js";
+import { capFields, dailyCapReason, perTxRefusal } from "./caps.js";
 import { swapIntent, type Asset, type WalletCommand } from "./commands.js";
 import { configSecrets, loadConfig, type AppConfig } from "./config.js";
 import type { Holding, TxRecord } from "./domain.js";
@@ -87,7 +87,7 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
   const signerFor = (jobs: SignerJobRecord[]): TransactionSigner => withPolicy(whaleSigner(queue, addresses, jobs), config);
   const reader = signerFor([]);
   const database = config.live ? config.databaseUrl : null;
-  const spend = !database && setup.spendFile ? spendJournal(null, config.dailyUsdCap, () => spendDay(new Date(), config.spendTimezone), fileSpendRows(setup.spendFile)) : undefined;
+  const spend = !database && setup.spendFile ? spendJournal(null, config, () => spendDay(new Date(), config.spendTimezone), fileSpendRows(setup.spendFile)) : undefined;
   const executor = createExecutor(config, reader, database, {
     spend,
     priceOf: () => null,
@@ -141,11 +141,10 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     const unit = (await usdPrices(config, [asset]))(holdingOf({ ...asset, decimals }));
     if (unit === null) return skip(`no USD price for ${asset.symbol}, so the caps cannot be checked`);
     const usd = (Number(command.amount) / 10 ** decimals) * unit;
-    const caps = liveCaps(config);
-    if (typeof caps === "string") return skip(caps);
-    if (!(usd <= caps.maxUsdPerTrade)) return skip(`notional exceeds ${caps.maxUsdPerTrade} USD`);
-    const reserved = await executor.spend.reserve(command.idempotencyKey, usd);
-    if (reserved === "cap") return skip(`daily cap ${caps.dailyUsdCap} USD`);
+    const overTrade = perTxRefusal(config, spec.key, usd);
+    if (overTrade) return skip(overTrade);
+    const reserved = await executor.spend.reserve(command.idempotencyKey, usd, undefined, spec.key);
+    if (reserved === "cap") return skip(dailyCapReason(config, spec.key));
     if (reserved === "exists") return skip("duplicate spend");
     const jobs: SignerJobRecord[] = [];
     const txs: TxRecord[] = [];
@@ -198,6 +197,7 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
 
   const seen = new Map<string, { fingerprint: string; result: Promise<LocalSendOutcome> }>();
   return <C extends LocalSend>(command: C): Promise<LocalSendOutcome<C>> => {
+    Object.assign(config, capFields(loadConfig(env)));
     const plain: LocalSend = command;
     if (plain.kind === "send_bitcoin" && plain.mode === "dry_run") return sendBitcoin(plain) as Promise<LocalSendOutcome<C>>;
     const fingerprint = JSON.stringify(plain);

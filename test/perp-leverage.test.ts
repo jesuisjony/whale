@@ -157,7 +157,7 @@ test("leverage above min(MAX_PERP_LEVERAGE, the asset's maxLeverage from meta) i
   assert.deepEqual(sent[0]!.hyperliquidActions[0], { type: "updateLeverage", asset: 23, isCross: false, leverage: 3 });
 });
 
-test("with MAX_PERP_LEVERAGE unset a dry run still plans a perp order, and live refuses it before anything is reserved or signed", async () => {
+test("with MAX_PERP_LEVERAGE unset a dry run plans a perp order and live sends it", async () => {
   resetHyperMeta();
   resetExecutorState();
   const unset = { MAX_PERP_LEVERAGE: "" };
@@ -166,14 +166,15 @@ test("with MAX_PERP_LEVERAGE unset a dry run still plans a perp order, and live 
   const sent: SendRequest[] = [];
   const reserved: string[] = [];
   const report = await execute(perpIntent("ETH", undefined), { ...perpDeps("live", unset, sent), recordSpend: async (key) => (reserved.push(key), "reserved") });
-  assert.deepEqual([report.decision, report.reason, sent.length, reserved.length], ["skipped", "MAX_PERP_LEVERAGE is not set, so live perp orders are refused", 0, 0]);
+  assert.deepEqual([report.decision, sent.length, reserved.length], ["sent", 1, 1]);
 });
 
-test("with MAX_PERP_LEVERAGE unset the app signing policy refuses leverage and perp orders and still signs a spot order", async () => {
+test("with MAX_PERP_LEVERAGE unset the app signing policy signs leverage, perp orders and a spot order", async () => {
   const signer = signerFor({ MAX_PERP_LEVERAGE: "" });
   const order = (a: number): HyperliquidAction => ({ type: "order", orders: [{ a, b: true, p: "1", s: "1", r: false, t: { limit: { tif: "Ioc" } } }], grouping: "na" });
-  await assert.rejects(() => signer.signHyperliquid(buildLeverage(4, 1), 1, false), /^Error: hypercore: MAX_PERP_LEVERAGE is not set$/);
-  await assert.rejects(() => signer.signHyperliquid(order(4), 1, false), /^Error: hypercore: MAX_PERP_LEVERAGE is not set$/);
+  await signer.signHyperliquid(buildLeverage(4, 40), 1, false);
+  await signer.signHyperliquid(order(4), 1, false);
+  await assert.rejects(() => signerFor({ MAX_PERP_LEVERAGE: "3" }).signHyperliquid(buildLeverage(4, 4), 1, false), /^Error: hypercore: leverage 4 exceeds the 3x signing policy$/);
   await signer.signHyperliquid(order(10_107), 1, false);
 });
 
