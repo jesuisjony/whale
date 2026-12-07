@@ -364,9 +364,9 @@
       }
     },
     {
-      "name": "a perp short with no size limit",
+      "name": "a perp short with no size limit signs uncapped",
       "job": {
-        "id": "a perp short with no size limit",
+        "id": "a perp short with no size limit signs uncapped",
         "kind": "hypercore",
         "network": "testnet",
         "nonce": 1793664000000,
@@ -389,8 +389,12 @@
           "grouping": "na"
         }
       },
-      "expect": "refused",
-      "reason": "no daily limit is set for hypercore:perp:5:sold"
+      "expect": "signed",
+      "signature": {
+        "r": "0xcc75eea501dae652df446b47d003c0c0c08e8b8874b60786facead83a644ff7d",
+        "s": "0x69189f3cf6fae6495703ba763d32ecdf944b61860060191dacfc210250b04f5f",
+        "v": 28
+      }
     },
     {
       "name": "a reduce-only perp dump at a near-zero price",

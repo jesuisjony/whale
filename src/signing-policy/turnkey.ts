@@ -1,5 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
-import { DEFAULT_EVM_FEE_LIMITS, L1_DATA_FEE_CHAIN_IDS, TURNKEY_EXCLUDED_CHAIN_IDS, type EvmFeeLimit } from "../chains.js";
+import { DEFAULT_EVM_FEE_LIMITS, TURNKEY_EXCLUDED_CHAIN_IDS, type EvmFeeLimit } from "../chains.js";
 import { DEFAULT_MAX_VALUE_WEI, JITO_TIP_ACCOUNTS, SOLANA_BASE_PROGRAMS, evmChainIds, wrappedSolAccount } from "./constants.js";
 
 export { DEFAULT_MAX_VALUE_WEI };
@@ -10,7 +10,7 @@ export type TurnkeyPolicyInput = {
   solanaAddress: string;
   routers: Readonly<Record<number, readonly string[]>>;
   selectors?: readonly string[];
-  maxValueWei: bigint;
+  maxValueWei: bigint | null;
   feeLimits?: Readonly<Record<number, EvmFeeLimit>>;
   solanaPrograms?: readonly string[];
 };
@@ -38,7 +38,7 @@ export function turnkeyPolicyDocument(input: TurnkeyPolicyInput): unknown[] {
   }
   const selectors = (input.selectors ?? []).map((item) => item.toLowerCase());
   if (selectors.some((item) => !/^0x[0-9a-f]{8}$/.test(item))) throw new Error("router selector is invalid");
-  if (input.maxValueWei < 0n) throw new Error("max native value is negative");
+  if (input.maxValueWei !== null && input.maxValueWei < 0n) throw new Error("max native value is negative");
   const solanaPrograms = [...new Set([...SOLANA_BASE_PROGRAMS, ...(input.solanaPrograms ?? [])])];
   for (const program of solanaPrograms) new PublicKey(program);
   return renderTurnkeyPolicy({
@@ -62,7 +62,7 @@ export function turnkeyPolicyTemplate(): unknown[] {
     wrappedSol: "<TURNKEY_SOLANA_WSOL_ACCOUNT>",
     routers: {},
     selectors: [],
-    maxValueWei: DEFAULT_MAX_VALUE_WEI,
+    maxValueWei: null,
     feeLimits: DEFAULT_EVM_FEE_LIMITS,
   });
 }
@@ -74,16 +74,17 @@ function renderTurnkeyPolicy(input: {
   wrappedSol: string;
   routers: Readonly<Record<number, readonly string[]>>;
   selectors: readonly string[];
-  maxValueWei: bigint;
+  maxValueWei: bigint | null;
   feeLimits: Readonly<Record<number, EvmFeeLimit>>;
   solanaPrograms?: readonly string[];
 }): unknown[] {
   const clauses = Object.entries(input.routers).flatMap(([id, list]) => {
+    if (TURNKEY_EXCLUDED_CHAIN_IDS.has(Number(id))) return [];
     const limit = input.feeLimits[Number(id)];
-    if (!limit || (L1_DATA_FEE_CHAIN_IDS.has(Number(id)) && !limit.l1) || TURNKEY_EXCLUDED_CHAIN_IDS.has(Number(id))) return [];
-    const fee = `eth.tx.gas <= ${limit.maxGas} && eth.tx.max_fee_per_gas <= ${limit.maxFeePerGas} && eth.tx.gas_price <= ${limit.maxFeePerGas}`;
-    return [`(eth.tx.chain_id == ${id} && ${fee} && (${list.map((item) => `eth.tx.to == '${item}'`).join(" || ")}))`];
+    const fee = limit ? ` && eth.tx.gas <= ${limit.maxGas} && eth.tx.max_fee_per_gas <= ${limit.maxFeePerGas} && eth.tx.gas_price <= ${limit.maxFeePerGas}` : "";
+    return [`(eth.tx.chain_id == ${id}${fee} && (${list.map((item) => `eth.tx.to == '${item}'`).join(" || ")}))`];
   });
+  const value = input.maxValueWei === null ? "" : ` && eth.tx.value <= ${input.maxValueWei}`;
   const evmMatch = clauses.length === 0 ? "eth.tx.chain_id == 0" : clauses.join(" || ");
   const selector = input.selectors.length === 0 ? "" : ` && (${input.selectors.map((item) => `eth.tx.data[0..10] == '${item}'`).join(" || ")})`;
   const programs = [...new Set([...SOLANA_BASE_PROGRAMS, ...(input.solanaPrograms ?? [])])].map((id) => `p == '${id}'`).join(" || ");
@@ -92,10 +93,10 @@ function renderTurnkeyPolicy(input: {
   const policies = [
     {
       policyName: "EVM swaps on allowlisted chains and routers",
-      notes: `Scoped to the EVM wallet. Routers, selectors, per-chain gas and fee-per-gas limits, and the ${input.maxValueWei} wei native cap come from turnkeyPolicyDocument. A chain without a fee limit matches nothing. An empty router map matches no chain. Withdrawals and token approvals are a root-quorum ceremony, not this policy.`,
+      notes: `Scoped to the EVM wallet. Routers, selectors, per-chain gas and fee-per-gas limits, and the native value cap come from turnkeyPolicyDocument. A chain without a fee limit has no fee clause, and with no native value cap the policy has no value clause. An empty router map matches no chain. Withdrawals and token approvals are a root-quorum ceremony, not this policy.`,
       effect: "EFFECT_ALLOW",
       consensus,
-      condition: `activity.action == 'SIGN' && wallet.id == '${input.wallets.evm}' && (${evmMatch}) && eth.tx.value <= ${input.maxValueWei}${selector}`,
+      condition: `activity.action == 'SIGN' && wallet.id == '${input.wallets.evm}' && (${evmMatch})${value}${selector}`,
     },
     {
       policyName: "Solana swaps through Jupiter and the base programs",

@@ -5,7 +5,7 @@ import { bridgeStatus } from "./bridge/status.js";
 import { defaultIo, evmContext, rpcsFor } from "./broadcast/shared.js";
 import type { AppConfig } from "./config.js";
 import type { TxRecord } from "./domain.js";
-import { liveBridgeCaps } from "./limits.js";
+import { perTxRefusal } from "./caps.js";
 import type { TransactionSigner } from "./managed-signer.js";
 import { bridgeRoute, chainAddresses, planRebalance, type BridgeQuote, type BridgeRoute } from "./rebalance.js";
 import { bridgeNeedsSigner, liveBridgeSchema, type LiveBridge } from "./schemas.js";
@@ -44,8 +44,6 @@ const EXECUTABLE = new Set(["lifi", "across"]);
 export async function liveBridge(env: LiveBridgeEnv, command: LiveBridge): Promise<LiveBridgeResult> {
   const { config, jobs } = env;
   const skip = (reason: string): LiveBridgeResult => ({ kind: "bridge", status: "skipped", reason, provider: null, broadcast: false, jobs, txs: [] });
-  const caps = liveBridgeCaps(config);
-  if (typeof caps === "string") return skip(caps);
   for (const chainKey of [command.fromChainKey, command.destination.chainKey]) {
     const blocked = sendBlock("live", env.tierFor, chainKey, config.enabledChainKeys, false);
     if (blocked) return skip(blocked);
@@ -56,16 +54,17 @@ export async function liveBridge(env: LiveBridgeEnv, command: LiveBridge): Promi
     allowlist,
     senders: chainAddresses(config.enabledChainKeys, [env.owner]),
     assets: config.quoteAssets,
-    maxBridgeUsd: caps.maxBridgeUsd,
-    maxFeeBps: caps.maxBridgeFeeBps,
-    dailyBridgeCap: caps.dailyBridgeUsdCap,
+    maxBridgeUsd: config.maxBridgeUsd,
+    maxFeeBps: config.maxBridgeFeeBps,
+    dailyBridgeCap: config.dailyBridgeUsdCap,
   };
   const resolved = bridgeRoute(command, policy);
   if (resolved.kind === "refused") return skip(resolved.reason);
   const { route } = resolved;
-  if (route.amountInUsd > caps.maxUsdPerTrade) return skip(`notional exceeds ${caps.maxUsdPerTrade} USD`);
+  const overTrade = perTxRefusal(config, command.fromChainKey, route.amountInUsd);
+  if (overTrade) return skip(overTrade);
   const quotes = (await env.runner.quotes(route)).filter((quote) => EXECUTABLE.has(quote.provider));
-  const plan = planRebalance({ quotes, maxBridgeUsd: caps.maxBridgeUsd, maxFeeBps: caps.maxBridgeFeeBps, spentBridgeUsd: 0, dailyBridgeCap: caps.dailyBridgeUsdCap, ownAddresses: allowlist, allowlist });
+  const plan = planRebalance({ quotes, maxBridgeUsd: config.maxBridgeUsd, maxFeeBps: config.maxBridgeFeeBps, spentBridgeUsd: 0, dailyBridgeCap: config.dailyBridgeUsdCap, ownAddresses: allowlist, allowlist });
   if (plan.kind === "skip") return skip(quotes.length === 0 ? "no LI.FI or Across route. Relay is quote-only" : plan.reason);
   const result = await env.runner.execute({ idempotencyKey: command.idempotencyKey, route, provider: plan.quote.provider });
   if (result.status === "skipped") return skip(result.reason);
@@ -85,8 +84,6 @@ export function bridgeRunner(input: BridgeRunnerInput): BridgeRunner {
   return {
     quotes: (route) => fetchBridgeQuotes(config, route),
     async execute(order) {
-      const caps = liveBridgeCaps(config);
-      if (typeof caps === "string") return { status: "skipped", reason: caps };
       const chainKey = order.route.source.chainKey;
       const rpcs = rpcsFor(config, chainKey);
       if (rpcs.length === 0) return { status: "skipped", reason: `no RPC is configured for ${chainKey}` };
@@ -98,7 +95,7 @@ export function bridgeRunner(input: BridgeRunnerInput): BridgeRunner {
           reads: viemBridgeReads(evm.chainId, rpcs),
           firm: (provider, route) => firmBridgeCall(config, provider, route),
           screen: (token) => screenToken(config, token),
-          spend: bridgeSpend(input.journal, caps.dailyBridgeUsdCap),
+          spend: bridgeSpend(input.journal, config.dailyBridgeUsdCap, chainKey),
           status: (lookup) => bridgeStatus(config, lookup),
           broadcast: config.live,
           trackTimeoutMs: 0,

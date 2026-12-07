@@ -1,5 +1,6 @@
 import { CHAINS, QUOTE_ASSETS, chainByKey, type EvmFeeLimit, type QuoteAsset, type QuoteAssets } from "../chains.js";
 import type { LimitConfig } from "../limits.js";
+import type { ChainCaps } from "../caps.js";
 import { kyberSupports } from "../aggregators.js";
 import { isSolanaAddress } from "../signer.js";
 import { DEFAULT_MAX_VALUE_WEI, SOLANA_BASE_PROGRAMS } from "../signing-policy.js";
@@ -14,6 +15,7 @@ export type StrategyCap = { dailyUsdCap: number; maxUsdPerTrade: number; tokens:
 export type ApprovalSeed = { chainId: number; token: string; spender: string; owner: string; amount: string };
 
 export type AppConfig = LimitConfig & {
+  chainCaps: ChainCaps;
   live: boolean;
   host: string;
   port: number;
@@ -90,7 +92,7 @@ export type AppConfig = LimitConfig & {
   supportByChain: Record<string, SupportTier>;
   solanaProgramAllowlist: string[];
   pqSchemes: PqSchemes;
-  maxValueWei: bigint;
+  maxValueWei: bigint | null;
   evmFeeLimits: Readonly<Record<number, EvmFeeLimit>>;
   mevRpcByChainId: Record<number, string>;
   jitoUrl: string | null;

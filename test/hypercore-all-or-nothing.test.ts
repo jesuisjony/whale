@@ -39,11 +39,11 @@ function wallet(env: Record<string, string>, refuse: (action: HyperliquidAction)
 }
 
 test("a perp sell the sell limit refuses signs and sends no updateLeverage", async () => {
-  const { send, signedTypes, posted } = wallet({});
-  await assert.rejects(send(), /^Error: hypercore: no limit is set for hypercore:perp:1:sold$/);
+  const { send, signedTypes, posted } = wallet({ HYPERCORE_SELL_LIMITS: '{"hypercore:perp:1:sold":"1"}' });
+  await assert.rejects(send(), /^Error: hypercore: \d+ of hypercore:perp:1:sold is above its 1 limit$/);
   assert.deepEqual(signedTypes, []);
   assert.deepEqual(posted, []);
-  await assert.rejects(send(true), /no limit is set/);
+  await assert.rejects(send(true), /is above its 1 limit/);
   assert.deepEqual(signedTypes, []);
 });
 

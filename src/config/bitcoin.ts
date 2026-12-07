@@ -60,12 +60,7 @@ export function bitcoinConfig(env: NodeJS.ProcessEnv): BitcoinConfig | null {
 export type BitcoinLimits = { readonly maxFeeSats: bigint; readonly maxFeeRate: number; readonly maxInputs: number };
 
 
-export function bitcoinLimits(bitcoin: BitcoinConfig, live: boolean): BitcoinLimits | string {
+export function bitcoinLimits(bitcoin: BitcoinConfig): BitcoinLimits {
   const { maxFeeSats, maxFeeRate, maxInputs } = bitcoin;
-  if (live) {
-    if (maxFeeSats === null) return "BITCOIN_MAX_FEE_SATS is not set, so live bitcoin sends are refused";
-    if (maxFeeRate === null) return "BITCOIN_MAX_FEE_RATE is not set, so live bitcoin sends are refused";
-    if (maxInputs === null) return "BITCOIN_MAX_INPUTS is not set, so live bitcoin sends are refused";
-  }
   return { maxFeeSats: maxFeeSats ?? ALL_SATS, maxFeeRate: maxFeeRate ?? Number.POSITIVE_INFINITY, maxInputs: maxInputs ?? INPUT_CEILING };
 }

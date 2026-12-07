@@ -35,7 +35,7 @@ async function hyperliquidInfo(): Promise<{ url: string; close: () => Promise<vo
   return { url: `http://127.0.0.1:${(server.address() as AddressInfo).port}`, close: () => new Promise((resolve) => server.close(() => resolve())) };
 }
 
-test("with no caps set, a local perp order below the 10 USD venue minimum is refused in dry run and never reaches whale-signer live", async () => {
+test("with no caps set, a local perp order below the 10 USD venue minimum is refused in dry run and live and never reaches whale-signer", async () => {
   const info = await hyperliquidInfo();
   const queue = await startSignerQueue({ token: TOKEN, port: 0, answerTimeoutMs: 1_000 });
   try {
@@ -49,7 +49,7 @@ test("with no caps set, a local perp order below the 10 USD venue minimum is ref
     assert.equal(leased.status, 204, "no signing job was queued");
     const result = await live;
     assert.ok(!(result instanceof Error), String(result));
-    assert.deepEqual([result.status, result.reason, result.jobs.length], ["skipped", "MAX_USD_PER_TRADE is not set, so live sends are refused", 0]);
+    assert.deepEqual([result.status, result.reason, result.jobs.length], ["skipped", "hyperliquid perp orders need at least 10 USD notional", 0]);
   } finally {
     await queue.close();
     await info.close();

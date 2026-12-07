@@ -35,7 +35,7 @@ type EvmSigningInput = {
   routers: readonly string[];
   settlers: readonly string[];
   withdrawAllowlist: readonly string[];
-  maxValueWei: bigint;
+  maxValueWei: bigint | null;
   allowHotApproval: boolean;
   owner: string;
   allowOpaqueSwap: boolean;
@@ -66,13 +66,12 @@ export function assertEvmFee(limit: EvmFeeLimit | undefined, tx: EvmFeeFields): 
 }
 
 function checkEvmFee(limit: EvmFeeLimit | undefined, tx: EvmFeeFields): void {
-  if (!limit) throw new Error("chain has no EVM fee limit in the signing policy");
   if (tx.gas <= 0n || tx.maxPriorityFeePerGas < 0n) throw new Error("EVM fee fields are invalid");
   if (tx.maxPriorityFeePerGas > tx.maxFeePerGas) throw new Error("priority fee exceeds maxFeePerGas");
+  if (!limit) return;
   if (tx.gas > limit.maxGas) throw new Error("EVM gas limit exceeds the signing policy");
   if (tx.maxFeePerGas > limit.maxFeePerGas) throw new Error("EVM maxFeePerGas exceeds the signing policy");
-  if (!L1_DATA_FEE_CHAIN_IDS.has(tx.chainId)) return;
-  if (!limit.l1) throw new Error("chain charges an L1 data fee and has no L1 fee budget in the signing policy");
+  if (!L1_DATA_FEE_CHAIN_IDS.has(tx.chainId) || !limit.l1) return;
   if ((tx.data.length - 2) / 2 > limit.l1.maxDataBytes) throw new Error(`calldata is above the ${limit.l1.maxDataBytes}-byte cap the L1 fee budget covers`);
 }
 
@@ -82,7 +81,7 @@ export function assertEvmSigning(input: EvmSigningInput): void {
 
 function checkEvmSigning(input: EvmSigningInput): void {
   if (!evmChainIds().includes(input.chainId)) throw new Error("chain is not in the signing policy");
-  if (input.value < 0n || input.value > input.maxValueWei) throw new Error("native value exceeds the signing policy");
+  if (input.value < 0n || (input.maxValueWei !== null && input.value > input.maxValueWei)) throw new Error("native value exceeds the signing policy");
   const to = input.to.toLowerCase();
   const allowlisted = (address: string) => input.withdrawAllowlist.some((item) => item.toLowerCase() === address.toLowerCase());
   if (input.purpose === "withdraw") {

@@ -143,7 +143,7 @@ impl Ledger {
             .iter()
             .filter_map(|(key, _)| {
                 let total = totals.get(key).copied().unwrap_or(0);
-                let limit = limits.get(key).copied().unwrap_or(0);
+                let limit = *limits.get(key)?;
                 (total > limit).then(|| {
                     format!("today's total for {key} would be {total}, above the {limit} limit")
                 })

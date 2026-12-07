@@ -45,6 +45,7 @@ test("the signing policy bounds every HyperCore action Whale builds and refuses 
   assertHyperliquidSigning(buildOrder({ asset: 4, isBuy: false, limitPx: 0.2, size: 250, reduceOnly: true }), limits);
   assertHyperliquidSigning(buildOrder({ asset: 4, isBuy: false, limitPx: 0.2, size: 250 }), limits);
   assertHyperliquidSigning({ type: "cancel", cancels: [{ a: 4, o: 9 }] } as { type: string }, limits);
+  assertHyperliquidSigning(perpSell(5, "0.2", "250", false), limits);
   const refusals: [string, unknown, string][] = [
     ["a resting order", sdkOrder("Gtc", "1", "1", 4), "only immediate-or-cancel limit orders are signed"],
     ["an order above the per-trade cap", sdkOrder("Ioc", "101", "1", 4), "order notional 101 USD exceeds the 100 USD signing policy"],
@@ -53,7 +54,6 @@ test("the signing policy bounds every HyperCore action Whale builds and refuses 
     ["an order paying a builder fee", { ...sdkOrder("Ioc", "1", "1", 4), builder: { b: ATTACKER, f: 10 } }, "order action has fields the signer does not decode"],
     ["a reduce-only perp dump at a near-zero price", perpSell(4, "0.00000001", "99999999999", true), "9999999999900000000 of hypercore:perp:4:sold is above its 50000000000 limit"],
     ["a reduce-only perp dump below the per-trade notional", perpSell(4, "0.0000000001", "99999999999", true), "9999999999900000000 of hypercore:perp:4:sold is above its 50000000000 limit"],
-    ["a perp short with no size limit", perpSell(5, "0.2", "250", false), "no limit is set for hypercore:perp:5:sold"],
     ["two perp sells past the size limit together", { type: "order", orders: [...perpSell(4, "0.2", "250", false).orders, ...perpSell(4, "0.2", "251", true).orders], grouping: "na" }, "50100000000 of hypercore:perp:4:sold is above its 50000000000 limit"],
     ["cross leverage", { type: "updateLeverage", asset: 4, isCross: true, leverage: 1 }, "only isolated leverage is signed"],
     ["leverage above the cap", buildLeverage(4, 2), "leverage 2 exceeds the 1x signing policy"],
@@ -67,13 +67,13 @@ test("the signing policy bounds every HyperCore action Whale builds and refuses 
 
 test("the signing policy charges every spot sell by its size, as whale-signer does", () => {
   const spotDump = { type: "order", orders: [{ a: 10107, b: false, p: "0.00000001", s: "5000000000", r: false, t: { limit: { tif: "Ioc" } } }], grouping: "na" };
-  assert.throws(() => assertHyperliquidSigning(spotDump, { maxLeverage: 1, maxOrderUsd: 50.5, sellLimits: {} }), /^Error: hypercore: no limit is set for hypercore:spot:10107:sold$/);
+  assert.doesNotThrow(() => assertHyperliquidSigning(spotDump, { maxLeverage: 1, maxOrderUsd: 50.5, sellLimits: {} }));
   const spotLimits = { maxLeverage: 1, maxOrderUsd: 50.5, sellLimits: { "hypercore:spot:10107:sold": 100_000_000_000n } };
   assert.throws(() => assertHyperliquidSigning(spotDump, spotLimits), /^Error: hypercore: 500000000000000000 of hypercore:spot:10107:sold is above its 100000000000 limit$/);
   const split = { type: "order", orders: [...perpSell(10107, "0.01", "600", false).orders, ...perpSell(10107, "0.01", "500", false).orders], grouping: "na" };
   assert.throws(() => assertHyperliquidSigning(split, spotLimits), /^Error: hypercore: 110000000000 of hypercore:spot:10107:sold is above its 100000000000 limit$/);
   assertHyperliquidSigning(perpSell(10107, "0.01", "1000", false), spotLimits);
-  assert.throws(() => assertHyperliquidSigning(perpSell(10107, "0.01", "1000", false), { ...spotLimits, sellLimits: { "hypercore:perp:10107:sold": 100_000_000_000n } }), /^Error: hypercore: no limit is set for hypercore:spot:10107:sold$/);
+  assert.doesNotThrow(() => assertHyperliquidSigning(perpSell(10107, "0.01", "1000", false), { ...spotLimits, sellLimits: { "hypercore:perp:10107:sold": 100_000_000_000n } }));
 });
 
 test("the withdraw policy pays only this wallet or the allowlist, within the cap", () => {
@@ -129,16 +129,13 @@ test("a HyperCore withdrawal to this wallet's Arbitrum address is signed by it a
   assert.equal(posts.length, 5);
 });
 
-test("a HyperCore withdrawal is refused before any post while MAX_WITHDRAW_AMOUNT or MAX_WITHDRAW_DAILY_AMOUNT is unset", async () => {
+test("a HyperCore withdrawal posts with MAX_WITHDRAW_AMOUNT or MAX_WITHDRAW_DAILY_AMOUNT unset", async () => {
   assert.deepEqual([loadConfig(CAPS).maxWithdrawAmount, loadConfig(CAPS).maxWithdrawDailyAmount], [null, null], "neither withdraw cap has a default");
-  const cases: [Record<string, string>, RegExp][] = [
-    [{ MAX_WITHDRAW_DAILY_AMOUNT: "30" }, /^Error: hypercore: MAX_WITHDRAW_AMOUNT is not set, so withdrawals are refused$/],
-    [{ MAX_WITHDRAW_AMOUNT: "25" }, /^Error: hypercore: MAX_WITHDRAW_DAILY_AMOUNT is not set, so withdrawals are refused$/],
-  ];
-  for (const [caps, refusal] of cases) {
+  const unset: Record<string, string>[] = [{ MAX_WITHDRAW_DAILY_AMOUNT: "30" }, { MAX_WITHDRAW_AMOUNT: "25" }, {}];
+  for (const caps of unset) {
     const { config, signer, posts, fetchImpl, journal } = wallet(caps);
-    await assert.rejects(() => withdrawHypercore({ config, signer, to: OWN, amount: 1, key: "unset", day: "2026-11-19", journal, fetchImpl }), refusal);
-    assert.equal(posts.length, 0);
+    await withdrawHypercore({ config, signer, to: OWN, amount: 1, key: "unset", day: "2026-11-19", journal, fetchImpl });
+    assert.equal(posts.length, 1, JSON.stringify(caps));
   }
 });
 
@@ -179,10 +176,11 @@ test("a HyperCore perp sell with no long opens a short, as on main, and the sign
   const orders = sent.map((request) => request.hyperliquidActions.find((action) => action.type === "order"));
   assert.deepEqual(orders.map((order) => order?.type === "order" && [order.orders[0]?.b, order.orders[0]?.r, order.orders[0]?.s]), [[true, false, "12"], [false, false, "12"]]);
   for (const request of sent) for (const action of request.hyperliquidActions) assertHyperliquidSigning(action, { maxLeverage: 1, maxOrderUsd: 12.36, sellLimits: { "hypercore:perp:4:sold": 1_200_000_000n } });
-  assert.throws(() => assertHyperliquidSigning(orders[1]!, { maxLeverage: 1, maxOrderUsd: 12.36, sellLimits: {} }), /^Error: hypercore: no limit is set for hypercore:perp:4:sold$/);
+  assert.throws(() => assertHyperliquidSigning(orders[1]!, { maxLeverage: 1, maxOrderUsd: 12.36, sellLimits: { "hypercore:perp:4:sold": 1n } }), /^Error: hypercore: 1200000000 of hypercore:perp:4:sold is above its 1 limit$/);
+  assert.doesNotThrow(() => assertHyperliquidSigning(orders[1]!, { maxLeverage: 1, maxOrderUsd: 12.36, sellLimits: {} }));
 });
 
-test("HYPERCORE_SELL_LIMITS sets each perp and spot sell size limit in 1e-8 units, refuses keys no sell would use, and the policy refuses a sell without one", async () => {
+test("HYPERCORE_SELL_LIMITS sets each perp and spot sell size limit in 1e-8 units, refuses keys no sell would use, and the policy signs a sell without one", async () => {
   assert.deepEqual(loadConfig({ ...CAPS }).hypercoreSellLimits, {});
   assert.deepEqual(loadConfig({ ...CAPS, HYPERCORE_SELL_LIMITS: '{"hypercore:perp:4:sold":"500000000"}' }).hypercoreSellLimits, { "hypercore:perp:4:sold": 500_000_000n });
   assert.throws(() => loadConfig({ ...CAPS, HYPERCORE_SELL_LIMITS: '{"hypercore:perp:4:sold":"5.5"}' }), /^Error: HYPERCORE_SELL_LIMITS/);
@@ -193,7 +191,8 @@ test("HYPERCORE_SELL_LIMITS sets each perp and spot sell size limit in 1e-8 unit
   }
   const material = { evm: null, solana: null, hyperliquid: new Secret(WALLET_KEY), evmAddress: null, solanaAddress: null };
   const short = buildOrder({ asset: 4, isBuy: false, limitPx: 1, size: 5 });
-  await assert.rejects(() => withPolicy(keystoreSigner(material), loadConfig({ ...CAPS })).signHyperliquid(short, 1, false), /^Error: hypercore: no limit is set for hypercore:perp:4:sold$/);
+  assert.deepEqual(await withPolicy(keystoreSigner(material), loadConfig({ ...CAPS })).signHyperliquid(short, 1, false), await signL1Action(new Secret(WALLET_KEY), short, 1, false));
+  await assert.rejects(() => withPolicy(keystoreSigner(material), loadConfig({ ...CAPS, HYPERCORE_SELL_LIMITS: '{"hypercore:perp:4:sold":"1"}' })).signHyperliquid(short, 1, false), /^Error: hypercore: 500000000 of hypercore:perp:4:sold is above its 1 limit$/);
   const signed = await withPolicy(keystoreSigner(material), loadConfig({ ...CAPS, HYPERCORE_SELL_LIMITS: '{"hypercore:perp:4:sold":"500000000"}' })).signHyperliquid(short, 1, false);
   assert.deepEqual(signed, await signL1Action(new Secret(WALLET_KEY), short, 1, false));
 });

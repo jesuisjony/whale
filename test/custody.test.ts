@@ -172,7 +172,7 @@ test("swap calldata must pay the hot wallet unless opaque swaps are opted in", (
   assert.throws(() => assertEvmSigning({ ...base, data: kyberData("0x01", terms("0x9999999999999999999999999999999999999999")), allowOpaqueSwap: true }), /recipient/);
 });
 
-test("the EVM fee policy bounds gas and fee per gas on each chain and refuses a chain without limits", () => {
+test("the EVM fee policy bounds gas and fee per gas on each chain and leaves a chain without limits uncapped", () => {
   const polygon = DEFAULT_EVM_FEE_LIMITS[137];
   const swap = { chainId: 137, gas: 300_000n, maxFeePerGas: 100n * 10n ** 9n, maxPriorityFeePerGas: 30n * 10n ** 9n, data: "0x" as Hex };
   assert.doesNotThrow(() => assertEvmFee(polygon, swap));
@@ -180,7 +180,8 @@ test("the EVM fee policy bounds gas and fee per gas on each chain and refuses a 
   assert.throws(() => assertEvmFee(polygon, { ...swap, gas: polygon!.maxGas + 1n }), /gas limit exceeds/);
   assert.throws(() => assertEvmFee(polygon, { ...swap, maxFeePerGas: polygon!.maxFeePerGas + 1n }), /maxFeePerGas exceeds/);
   assert.throws(() => assertEvmFee(polygon, { ...swap, maxPriorityFeePerGas: swap.maxFeePerGas + 1n }), /priority fee exceeds/);
-  assert.throws(() => assertEvmFee(DEFAULT_EVM_FEE_LIMITS[81457], { ...swap, chainId: 81457 }), /no EVM fee limit/);
+  assert.doesNotThrow(() => assertEvmFee(DEFAULT_EVM_FEE_LIMITS[81457], { ...swap, chainId: 81457, gas: 10n ** 9n, maxFeePerGas: 10n ** 15n }));
+  assert.throws(() => assertEvmFee(undefined, { ...swap, chainId: 81457, maxPriorityFeePerGas: swap.maxFeePerGas + 1n }), /priority fee exceeds/);
 });
 
 test("an L1 data fee chain signs only calldata its L1 fee budget covers", () => {
@@ -191,7 +192,7 @@ test("an L1 data fee chain signs only calldata its L1 fee budget covers", () => 
     assert.doesNotThrow(() => assertEvmFee(limit, { ...swap, data: `0x${"ab".repeat(cap)}` }), `chain ${chainId} signs calldata at the cap`);
     assert.throws(() => assertEvmFee(limit, { ...swap, data: `0x${"ab".repeat(cap + 1)}` }), new RegExp(`calldata is above the ${cap}-byte cap`));
     const { maxGas, maxFeePerGas } = limit;
-    assert.throws(() => assertEvmFee({ maxGas, maxFeePerGas }, { ...swap, data: "0x" }), /charges an L1 data fee and has no L1 fee budget/);
+    assert.doesNotThrow(() => assertEvmFee({ maxGas, maxFeePerGas }, { ...swap, data: `0x${"ab".repeat(cap + 1)}` }), `chain ${chainId} with no L1 budget has no calldata cap`);
   }
 });
 
@@ -385,9 +386,9 @@ test("the signing wrapper applies the chain's fee limit before the inner signer 
   const policy = withPolicy(inner, loadConfig({ OWNER_WITHDRAW_ADDRESSES: destination }));
   const send = { to: destination as Hex, data: "0x" as Hex, value: 1n, gas: 21_000n, nonce: 0, maxFeePerGas: 100n * 10n ** 9n, maxPriorityFeePerGas: 30n * 10n ** 9n, purpose: "withdraw" as const };
   await policy.signEvm({ ...send, chainId: 137 });
-  await assert.rejects(policy.signEvm({ ...send, chainId: 81457 }), /no EVM fee limit/);
+  await policy.signEvm({ ...send, chainId: 81457 });
   await assert.rejects(policy.signEvm({ ...send, chainId: 1 }), /maxFeePerGas exceeds/);
-  assert.deepEqual(signed, [137]);
+  assert.deepEqual(signed, [137, 81457]);
 });
 
 test("a fee bump stops at the chain's fee limit when that still replaces the stuck transaction", () => {

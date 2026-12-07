@@ -262,11 +262,7 @@ fn hypercore_charges_the_daily_usd_limit_and_refuses_past_it() {
         ioc(10107, "20.5", "1"),
         "above its whole 20000000 daily limit",
     );
-    signer.refused(
-        "unlisted spot",
-        ioc(10200, "1", "1"),
-        "no daily limit is set for hypercore:spot:10200",
-    );
+    signer.signed("unlisted spot", NONCE, ioc(10200, "1", "1"));
 }
 
 #[test]
@@ -355,10 +351,10 @@ fn a_perp_sell_is_charged_by_size_whether_it_closes_a_long_or_opens_a_short() {
         sell(4, "0.00000001", "99999999999", true),
         "9999999999900000000 of hypercore:perp:4:sold is above its whole 50000000000 daily limit",
     );
-    signer.refused(
+    signer.signed(
         "short without a size limit",
+        NONCE,
         sell(5, "0.2", "250", false),
-        "no daily limit is set for hypercore:perp:5:sold",
     );
     signer.signed("short", NONCE, sell(4, "0.2", "250", false));
     signer.signed("close a long", NONCE + 1, sell(4, "0.2", "250", true));
@@ -373,10 +369,10 @@ fn a_perp_sell_is_charged_by_size_whether_it_closes_a_long_or_opens_a_short() {
 #[test]
 fn a_spot_sell_is_never_charged_at_its_own_limit_price() {
     let signer = Signer::fixture("spot sells");
-    signer.refused(
+    signer.signed(
         "spot sell without a size limit",
+        NONCE,
         sell(10107, "0.01", "1", false),
-        "no daily limit is set for hypercore:spot:10107:sold",
     );
     let mut file = load("policy.json");
     file["hypercore"]["dailyLimits"]["hypercore:spot:10107:sold"] = "300000000".into();
@@ -394,18 +390,25 @@ fn leverage(asset: u64, leverage: u64) -> Value {
 }
 
 #[test]
-fn with_no_max_leverage_perp_orders_and_leverage_are_refused_and_spot_still_signs() {
+fn with_no_max_leverage_perp_orders_and_any_leverage_from_1_sign() {
     let mut file = load("policy.json");
     file["hypercore"]
         .as_object_mut()
         .unwrap()
         .remove("maxLeverage");
     let signer = Signer::new("no leverage ceiling", file);
-    let unset = "hypercore.maxLeverage is not set";
-    signer.refused("1x", leverage(4, 1), unset);
-    signer.refused("perp buy", ioc(4, "10", "1"), unset);
-    signer.refused("perp sell", sell(4, "50", "0.1", false), unset);
-    signer.signed("spot buy", NONCE, ioc(10107, "12.5", "1"));
+    signer.signed("1x", NONCE, leverage(4, 1));
+    signer.signed("40x", NONCE + 1, leverage(4, 40));
+    signer.refused("0x", leverage(4, 0), "leverage 0 is below 1");
+    signer.signed("perp buy", NONCE + 2, ioc(4, "10", "1"));
+    signer.signed("perp sell", NONCE + 3, sell(4, "50", "0.1", false));
+    signer.signed("spot buy", NONCE + 4, ioc(10107, "12.5", "1"));
+}
+
+#[test]
+fn a_set_max_leverage_still_refuses_above_it() {
+    let signer = Signer::fixture("leverage ceiling");
+    signer.refused("4x", leverage(4, 4), "leverage 4 is outside 1 to 3");
 }
 
 #[test]

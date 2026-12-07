@@ -188,11 +188,11 @@ test("a dry run plans the send and signs nothing, and its key stays free for the
   }));
 
 for (const name of ["BITCOIN_MAX_FEE_SATS", "BITCOIN_MAX_FEE_RATE", "BITCOIN_MAX_INPUTS"]) {
-  test(`a live send is refused before any signer job while ${name} is unset, and a dry run still plans`, () =>
-    withBitcoin({ [name]: "" }, [100_000n], async ({ send, jobs, calls }) => {
+  test(`a live send signs with ${name} unset, and a dry run still plans`, () =>
+    withBitcoin({ [name]: "" }, [100_000n], async ({ send, jobs }) => {
       const live = await send(btc(`unset-${name}`, "6000"));
-      assert.deepEqual([live.status, live.reason], ["skipped", `${name} is not set, so live bitcoin sends are refused`]);
-      assert.deepEqual([jobs.length, calls.length], [0, 0]);
+      assert.equal(live.status, "signed", JSON.stringify(live));
+      assert.equal(jobs.length, 1);
       const planned = await send(btc(`unset-dry-${name}`, "6000", OWNER, "dry_run"));
       assert.equal(planned.status, "planned", JSON.stringify(planned));
     }));
@@ -446,6 +446,6 @@ test("a live send whose txid cannot be recorded is released and never reaches th
     await withBitcoin({ WHALE_BROADCAST: "true", DATABASE_URL: databaseUrl }, [100_000n], async ({ send, world }) => {
       await assert.rejects(send(btc("unrecorded", "6000")), /journal is down/);
       assert.deepEqual([world.simulated, world.broadcasts], [[], []]);
-      assert.deepEqual(await row("unrecorded"), { status: "released", tx_hash: null, chain_key: null });
+      assert.deepEqual(await row("unrecorded"), { status: "released", tx_hash: null, chain_key: "bitcoin" });
     });
   }));

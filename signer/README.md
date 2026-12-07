@@ -68,6 +68,8 @@ The signer needs whole previous transactions because the BIP143 digest commits o
 
 Everything not listed is refused. See `vectors/policy.json` for a full example.
 
+Every limit in the policy is optional, and a missing one is unlimited: a `dailyLimits` key, `evm.maxFeeWei`, `evm.maxValueWei`, `evm.maxBridgeFeeBps`, `solana.maxPriorityLamports`, `hypercore.maxLeverage`, `bitcoin.maxFeeSats`, and `bitcoin.maxInputs`. A limit that is set refuses as below. Spend still goes to the ledger with no limit, so a limit added later counts the whole day. The allowlists, destinations, chains, programs, and decoding rules are not limits and stay required.
+
 | EVM call | Rule |
 | --- | --- |
 | Native transfer | `to` is in `evm.destinations`, and the value fits the `<chainId>:native` daily limit |
@@ -78,7 +80,7 @@ Everything not listed is refused. See `vectors/policy.json` for a full example.
 | LI.FI GenericSwapFacetV3 `swapTokens*` | The diamond is listed. The decoded `_receiver` is this wallet. Every swap step's `callTo` is a listed target in the built-in LI.FI step table for the chain, and its `approveTo` is a listed target or spender. `node scripts/lifi-step-targets.mjs` generates the table into `src/lifi_targets.rs` and the app's `src/signing-policy/lifi-targets.ts` from the diamond's on-chain allowlist on chains 1, 10, 324, 8453, and 42161. It lists only the contracts whose allowlisted selectors match a reviewed swap router, and an approve-only contract only as a spender. A step to the chain's LI.FI FeeForwarder must be `forwardERC20Fees` of the deposited token, or `forwardNativeFees` when the swap sells native, and all fee steps together may forward at most 50 bps of the deposit (the native value for a native sale). The deposited token and amount count against the daily limit |
 | Anything else | Refused, unless `allowUndecodedRouterCalls` is true and the target is a listed router |
 
-A bridge may land only on a chain in `evm.chains`. List there the same EVM chains the app enables through `ENABLED_CHAINS` and `DISABLED_CHAINS`, and set `evm.maxBridgeFeeBps` to the app's `MAX_BRIDGE_FEE_BPS`. It has no default. While it is unset, whale-signer refuses every bridge. Ethereum (1) is off in the app until `ENABLED_CHAINS` names it, so leave 1 out of `evm.chains` until then. The signer cannot read the app's config, so the two must be kept in step by hand.
+A bridge may land only on a chain in `evm.chains`. List there the same EVM chains the app enables through `ENABLED_CHAINS` and `DISABLED_CHAINS`, and set `evm.maxBridgeFeeBps` to the app's `MAX_BRIDGE_FEE_BPS`. It has no default. While it is unset, whale-signer checks no bridge fee floor. Ethereum (1) is off in the app until `ENABLED_CHAINS` names it, so leave 1 out of `evm.chains` until then. The signer cannot read the app's config, so the two must be kept in step by hand.
 
 Direct `Settler.execute` is refused while its `actions` are not decoded: a recipient field alone cannot prove which token or amount the call spends, especially when an allowance already exists.
 
@@ -97,7 +99,7 @@ Every EVM transaction also pays its fee from the native balance. `gas` times `ma
 | Base (8453) | 20,480 bytes | 60,000,000,000,000 wei |
 | Scroll (534352) | 4,096 bytes | 5,000,000,000,000,000 wei |
 
-The network still charges the real L1 fee. The budget is bookkeeping, so the native daily limit fills faster than the real spend. Each budget covers a transaction at the cap with random calldata at an L1 base fee of 20 gwei and a blob base fee of 2 gwei, measured with `node scripts/l1-fee-budget.mjs`. Above those prices the real fee can pass the budget. Blast is refused and has no budget, because the chain is winding down. The table lives in `l1_data_fee` in `src/evm.rs`. `tests/l1_fee.rs` checks it against `vectors/chains.json`, which `generate.mjs` writes from the app's `DEFAULT_EVM_FEE_LIMITS`.
+The network still charges the real L1 fee. The budget is bookkeeping, so the native daily limit fills faster than the real spend. Each budget covers a transaction at the cap with random calldata at an L1 base fee of 20 gwei and a blob base fee of 2 gwei, measured with `node scripts/l1-fee-budget.mjs`. Above those prices the real fee can pass the budget. Blast has no budget, so the signer charges it no L1 fee and its L1 fee and calldata are unlimited. The table lives in `l1_data_fee` in `src/evm.rs`. `tests/l1_fee.rs` checks it against `vectors/chains.json`, which `generate.mjs` writes from the app's `DEFAULT_EVM_FEE_LIMITS`.
 
 On Solana, every program must be one of these:
 - System, Compute Budget, Token, Token-2022, or Associated Token Account;
@@ -146,7 +148,7 @@ On HyperCore, the policy needs a `hypercore` section. The signer signs only for 
 | Action | Rule |
 | --- | --- |
 | `order` | Every order is an immediate-or-cancel limit order. A builder-deployed perp (asset 100000 and up) is refused. What is charged depends on the side, because a sell's limit price is only a floor and can sit far below where it fills. A perp buy (asset below 10000) charges price times size, rounded up to micro-USD, against `hypercore:usdc`. A spot buy (asset 10000 to 99999) charges the same product against `hypercore:spot:<asset>` in micro-units of its quote token, because the action does not prove that the quote is USDC. A spot sell charges its size, in 1e-8 units of the sold token, against `hypercore:spot:<asset>:sold`. A perp sell charges its size, in 1e-8 units of the asset, against `hypercore:perp:<asset>:sold`, whether it is reduce-only or opens a short. A sell is refused when the policy sets no limit for its key |
-| `updateLeverage` | Isolated only, from 1 to `hypercore.maxLeverage` (no default, like the app's `MAX_PERP_LEVERAGE`; while it is unset every perp order and leverage change is refused, and a value above 50 is refused at load) |
+| `updateLeverage` | Isolated only, from 1 to `hypercore.maxLeverage` (no default, like the app's `MAX_PERP_LEVERAGE`; while it is unset any leverage from 1 is signed, and a value above 50 is refused at load) |
 | `cancel` | Allowed, with no charge |
 | `withdraw3` | `destination` is this wallet's EVM address or in `evm.destinations`, written as lowercase hex. `hyperliquidChain` matches the network, `signatureChainId` is `0x66eee`, and `time` equals the job nonce. The amount, at most 6 decimals, counts against `hypercore:usdc` |
 
@@ -159,10 +161,10 @@ Hyperliquid pays every `withdraw3` on Arbitrum. Before you list an address in `e
 On Bitcoin, the policy needs a `bitcoin` section:
 
 ```json
-"bitcoin": { "network": "bitcoin", "destinations": ["bc1q..."], "maxFeeSats": "10000", "maxInputs": 20, "dailyLimits": { "bitcoin:native": "1000000" } }
+"bitcoin": { "network": "bitcoin", "destinations": ["bc1q..."], "maxFeeSats": "<sats>", "maxInputs": <n>, "dailyLimits": { "bitcoin:native": "<sats>" } }
 ```
 
-`network` is `bitcoin`, `testnet`, `signet` or `regtest`. Each destination must be a P2PKH, P2SH, P2WPKH, P2WSH or P2TR address for that network, or the policy does not load. `maxFeeSats` and `maxInputs` are required, with no default. Without the section, every bitcoin job is refused. The signer checks the rules below in this order and refuses with the first one that fails. The app's `assertBitcoinSigning` checks the same rules in the same order with the same text, and `vectors/bitcoin.json` holds both to it.
+`network` is `bitcoin`, `testnet`, `signet` or `regtest`. Each destination must be a P2PKH, P2SH, P2WPKH, P2WSH or P2TR address for that network, or the policy does not load. `maxFeeSats` and `maxInputs` are optional, and a missing one is unlimited. Without the section, every bitcoin job is refused. The signer checks the rules below in this order and refuses with the first one that fails. The app's `assertBitcoinSigning` checks the same rules in the same order with the same text, and `vectors/bitcoin.json` holds both to it.
 
 | Rule | Refusal |
 | --- | --- |

@@ -43,6 +43,8 @@ export type TurnkeyApi = {
   signEip712(payload: string, address: string): Promise<{ r: string; s: string; v: string }>;
 };
 
+const SIGNING_SLIPPAGE_HEADROOM_BPS = 300;
+
 function policyConfig(config: AppConfig) {
   return {
     withdrawAllowlist: config.withdrawAllowlist,
@@ -50,7 +52,7 @@ function policyConfig(config: AppConfig) {
     allowHotApproval: config.allowHotApproval,
     solanaPrograms: config.solanaProgramAllowlist,
     maxLeverage: config.maxLeverage,
-    maxOrderUsd: config.maxUsdPerTrade === null ? null : config.maxUsdPerTrade * (1 + config.slippageHardMaxBps / 10_000),
+    maxOrderUsd: config.maxUsdPerTrade === null ? null : config.maxUsdPerTrade * (1 + (config.slippageHardMaxBps ?? SIGNING_SLIPPAGE_HEADROOM_BPS) / 10_000),
     sellLimits: config.hypercoreSellLimits,
     recoveryTokens: config.tokenRecoveryAllowlist,
     allowOpaqueSwap: config.lifiLive,

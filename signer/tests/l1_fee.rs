@@ -77,14 +77,20 @@ fn every_chain_charges_the_l1_fee_budget_the_app_table_gives_it() {
                     ]
                 );
             }
-            Some(Value::Null) => assert!(
-                decision
-                    .reasons
-                    .iter()
-                    .any(|reason| reason.contains("separate L1 data fee")),
-                "{id} has no budget and must be refused: {:?}",
-                decision.reasons
-            ),
+            Some(Value::Null) => {
+                assert!(
+                    decision.allowed(),
+                    "{id} has no L1 budget, so nothing caps it: {:?}",
+                    decision.reasons
+                );
+                assert_eq!(
+                    decision.spend,
+                    [
+                        (format!("{id}:native"), GAS * MAX_FEE),
+                        (format!("{id}:native"), 1)
+                    ]
+                );
+            }
             Some(budget) => {
                 let wei: u128 = budget["maxFeeWei"].as_str().unwrap().parse().unwrap();
                 assert!(decision.allowed(), "{id}: {:?}", decision.reasons);

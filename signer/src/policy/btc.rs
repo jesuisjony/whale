@@ -1,4 +1,4 @@
-use super::{Decision, Policy, amount, text_list};
+use super::{Decision, Policy, optional_amount, text_list};
 use crate::btc::{self, Job};
 use bitcoin::absolute::LockTime;
 use bitcoin::transaction::Version;
@@ -10,8 +10,8 @@ use std::str::FromStr;
 pub struct BitcoinPolicy {
     network: Network,
     destinations: HashSet<ScriptBuf>,
-    max_fee_sats: u128,
-    max_inputs: usize,
+    max_fee_sats: Option<u128>,
+    max_inputs: Option<usize>,
 }
 
 const SPEND_KEY: &str = "bitcoin:native";
@@ -48,14 +48,18 @@ impl BitcoinPolicy {
             .collect::<Result<_, _>>()?;
         let max_inputs = section
             .get("maxInputs")
-            .and_then(Value::as_u64)
-            .filter(|count| *count >= 1)
-            .and_then(|count| usize::try_from(count).ok())
-            .ok_or("bitcoin.maxInputs must be a whole number of at least 1")?;
+            .map(|value| {
+                value
+                    .as_u64()
+                    .filter(|count| *count >= 1)
+                    .and_then(|count| usize::try_from(count).ok())
+                    .ok_or("bitcoin.maxInputs must be a whole number of at least 1")
+            })
+            .transpose()?;
         Ok(Some(BitcoinPolicy {
             network,
             destinations,
-            max_fee_sats: amount(section.get("maxFeeSats"), "bitcoin.maxFeeSats")?,
+            max_fee_sats: optional_amount(section.get("maxFeeSats"), "bitcoin.maxFeeSats")?,
             max_inputs,
         }))
     }
@@ -81,11 +85,12 @@ impl BitcoinPolicy {
         if tx.input.is_empty() {
             return Err("the transaction has no inputs".into());
         }
-        if tx.input.len() > self.max_inputs {
+        if let Some(max) = self.max_inputs
+            && tx.input.len() > max
+        {
             return Err(format!(
-                "{} inputs is above the {} input limit",
-                tx.input.len(),
-                self.max_inputs
+                "{} inputs is above the {max} input limit",
+                tx.input.len()
             ));
         }
         let mut seen = HashSet::new();
@@ -146,11 +151,10 @@ impl BitcoinPolicy {
             return Err("outputs spend more than the inputs hold".into());
         }
         let fee = inputs - outputs;
-        if fee > self.max_fee_sats {
-            return Err(format!(
-                "the fee {fee} sats is above the {} sats cap",
-                self.max_fee_sats
-            ));
+        if let Some(cap) = self.max_fee_sats
+            && fee > cap
+        {
+            return Err(format!("the fee {fee} sats is above the {cap} sats cap"));
         }
         Ok(inputs - change)
     }

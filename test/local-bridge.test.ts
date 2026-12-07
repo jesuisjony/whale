@@ -41,14 +41,13 @@ async function bridgeWith(env: NodeJS.ProcessEnv, item: LiveBridge, quotes = [qu
   return { result, calls: spy.calls };
 }
 
-test("a live bridge is refused while any of its five caps is unset, before any quote is fetched", async () => {
-  for (const name of Object.keys(CAPS)) {
+test("a live bridge with any of its five caps unset goes on to quote and run", async () => {
+  for (const name of [...Object.keys(CAPS), "all"]) {
     const env: NodeJS.ProcessEnv = { ...ENV };
-    delete env[name];
+    for (const cap of name === "all" ? Object.keys(CAPS) : [name]) delete env[cap];
     const { result, calls } = await bridgeWith(env, command());
-    assert.equal(result.status, "skipped", name);
-    assert.match(result.reason, new RegExp(`^${name} is not set`));
-    assert.deepEqual(calls, []);
+    assert.doesNotMatch(result.reason, /is not set/, name);
+    assert.ok(calls.length > 0, name);
   }
 });
 
@@ -86,7 +85,7 @@ test("a live bridge signs only through LI.FI or Across, the cheapest inside the 
 test("the bridge runner refuses a source chain with no RPC before it builds a transaction", async () => {
   const config = loadConfig({ ...ENV, RPC_URL_8453: "" });
   const signer = { backend: "keystore", evmAddress: () => OWN, solanaAddress: () => null } as never;
-  const runner = bridgeRunner({ config, signer, journal: spendJournal(null, 50, () => "d"), secrets: [], recordTx: async () => undefined });
+  const runner = bridgeRunner({ config, signer, journal: spendJournal(null, { dailyUsdCap: 50 }, () => "d"), secrets: [], recordTx: async () => undefined });
   const route = { source: { chainKey: "base", address: OWN }, destination: { chainKey: "arbitrum", address: OWN }, sell: { symbol: "USDC", address: OWN, decimals: 6 }, buy: { symbol: "USDC", address: OWN, decimals: 6 }, amount: "1", amountInUsd: 1 };
   const result = await runner.execute({ idempotencyKey: "b1", route, provider: "lifi" });
   assert.equal(result.status, "skipped");

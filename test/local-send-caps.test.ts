@@ -2,6 +2,9 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import test from "node:test";
 import { Keypair } from "@solana/web3.js";
 import { decodeFunctionData, erc20Abi, type Hex } from "viem";
@@ -13,6 +16,7 @@ import type { SwapIntent } from "../src/domain.js";
 import { execute, resetExecutorState, type ExecutorDeps } from "../src/executor.js";
 import { createExecutor } from "../src/executor-server.js";
 import { localSender } from "../src/local-sends.js";
+import { runCaps } from "../src/caps-command.js";
 import { closeSpendPools, reconcileReserved } from "../src/spend.js";
 import { startSignerQueue, type SignerQueue } from "../src/signer-queue.js";
 import { resetTokenDecimals, resolveTokenDecimals } from "../src/token-decimals.js";
@@ -153,18 +157,20 @@ test("concurrent live transfers reserve the daily cap before signing, so four 4.
     assert.equal((await one("c5")).reason, "daily cap 10 USD");
   }));
 
-test("a live transfer with no caps set is refused before any signer job", () =>
+test("a live transfer with no caps set is signed uncapped and, with WHALE_BROADCAST off, not sent", () =>
   withLocalSender({}, async (send, chain, jobs) => {
     const result = await send({ kind: "transfer", idempotencyKey: "no-caps", mode: "live", asset: onBase(ETH, "ETH", 18), to: DEST, amount: "1000000000000000" });
-    assert.deepEqual([result.status, result.reason], ["skipped", "MAX_USD_PER_TRADE is not set, so live sends are refused"]);
-    assert.deepEqual([jobs.length, chain.sent.length], [0, 0]);
+    assert.deepEqual([result.status, result.broadcast], ["signed", false]);
+    assert.deepEqual([jobs.length, chain.sent.length], [1, 0]);
   }));
 
-test("a live transfer with MAX_USD_PER_TRADE but no DAILY_USD_CAP is refused before any signer job", () =>
+test("a live transfer with MAX_USD_PER_TRADE but no DAILY_USD_CAP has no daily limit", () =>
   withLocalSender({ MAX_USD_PER_TRADE: "5" }, async (send, chain, jobs) => {
-    const result = await send({ kind: "transfer", idempotencyKey: "no-daily", mode: "live", asset: onBase(ETH, "ETH", 18), to: DEST, amount: "1000000000000000" });
-    assert.deepEqual([result.status, result.reason], ["skipped", "DAILY_USD_CAP is not set, so live sends are refused"]);
-    assert.deepEqual([jobs.length, chain.sent.length], [0, 0]);
+    for (const key of ["d1", "d2", "d3"]) {
+      const result = await send({ kind: "transfer", idempotencyKey: key, mode: "live", asset: onBase(ETH, "ETH", 18), to: DEST, amount: "1000000000000000" });
+      assert.equal(result.status, "signed", key);
+    }
+    assert.deepEqual([jobs.length, chain.sent.length], [3, 0]);
   }));
 
 test("a refused or held transfer gives its reservation back", () =>
@@ -385,5 +391,28 @@ test("solana mint decimals are read from the parsed mint account", async () => {
   } finally {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("caps an agent sets apply to the next live transfer of a running sender on a fake chain, and clearing them makes it uncapped again", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "whale-caps-"));
+  const env = { WHALE_CAPS_FILE: path.join(dir, "caps.json"), WHALE_BROADCAST: "true" };
+  try {
+    await withLocalSender(env, async (send, chain, jobs) => {
+      const transfer = (key: string) => send({ kind: "transfer", idempotencyKey: key, mode: "live", asset: onBase(ETH, "ETH", 18), to: DEST, amount: "1000000000000000" });
+      runCaps(env, { action: "set", chain: "base", values: { perTx: 1 } });
+      assert.deepEqual([(await transfer("chain-cap")).reason, jobs.length], ["notional exceeds 1 USD on base", 0]);
+      runCaps(env, { action: "clear", chain: "base", all: false });
+      runCaps(env, { action: "set", chain: null, values: { perTx: 2 } });
+      assert.deepEqual([(await transfer("global-cap")).reason, jobs.length], ["notional exceeds 2 USD", 0]);
+      runCaps(env, { action: "set", chain: null, values: { perTx: 5, daily: 4 } });
+      assert.equal((await transfer("first")).status, "sent");
+      assert.equal((await transfer("second")).reason, "daily cap 4 USD");
+      runCaps(env, { action: "clear", chain: null, all: true });
+      assert.equal((await transfer("uncapped")).status, "sent");
+      assert.deepEqual([jobs.length, chain.sent.length], [2, 2]);
+    });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
   }
 });

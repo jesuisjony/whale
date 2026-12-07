@@ -26,7 +26,7 @@ function deps(): McpDeps {
 test("tools/list names the wallet commands", async () => {
   const handle = createHandler(deps());
   const reply = (await handle({ jsonrpc: "2.0", id: 1, method: "tools/list" })) as { result: { tools: { name: string }[] } };
-  assert.deepEqual(reply.result.tools.map((tool) => tool.name), ["wallet_status", "quote", "swap", "bridge", "balance", "perp", "perp_positions", "transfer", "bitcoin_wallet", "send_bitcoin"]);
+  assert.deepEqual(reply.result.tools.map((tool) => tool.name), ["wallet_status", "quote", "swap", "bridge", "balance", "perp", "perp_positions", "transfer", "bitcoin_wallet", "send_bitcoin", "caps"]);
 });
 
 test("send_bitcoin goes to whale-signer in both modes, and without it skips with the setup it needs", async () => {
@@ -183,9 +183,9 @@ test("perp tool text matches its flat vs open-position leverage rules and HYPERC
       assert.match(openDry.reason, /open position leverage .* actions order$/);
     }
 
-    const noLimit = await callPerp({}, { idempotencyKey: "live-no-limit", coin: "ETH", side: "sell", notionalUsd: 12, slippageBps: 50, mode: "live" });
-    assert.equal(noLimit.status, "skipped");
-    assert.equal(noLimit.reason, "hypercore: no limit is set for hypercore:perp:1:sold");
+    const overLimit = await callPerp({ HYPERCORE_SELL_LIMITS: JSON.stringify({ "hypercore:perp:1:sold": "1" }) }, { idempotencyKey: "live-over-limit", coin: "ETH", side: "sell", notionalUsd: 12, slippageBps: 50, mode: "live" });
+    assert.equal(overLimit.status, "skipped");
+    assert.match(overLimit.reason, /^hypercore: \d+ of hypercore:perp:1:sold is above its 1 limit$/);
 
     const signedPromise = callPerp({ HYPERCORE_SELL_LIMITS: JSON.stringify({ "hypercore:perp:1:sold": "1000000" }) }, { idempotencyKey: "live-with-limit", coin: "ETH", side: "sell", notionalUsd: 12, slippageBps: 50, mode: "live" });
     const leased = await fetch(`${queue.url}/signer/v1/jobs?wait=5`, { headers: { authorization: `Bearer ${token}` } });

@@ -1,7 +1,7 @@
 import type { SwapIntent } from "../domain.js";
 import type { HyperMarket, HyperMarketQuery } from "../hyperliquid-markets.js";
 import { buildOrder, cappedLimitPx, orderSize, wirePrice, type OrderAction } from "../hyperliquid.js";
-import { belowPerpMinimum, HYPERLIQUID_MIN_ORDER_USD, PERP_LEVERAGE_UNSET, type LimitConfig } from "../limits.js";
+import { belowPerpMinimum, HYPERLIQUID_MIN_ORDER_USD, type LimitConfig } from "../limits.js";
 
 export type HyperMarketOf = (query: HyperMarketQuery) => Promise<HyperMarket | null>;
 
@@ -15,7 +15,6 @@ export async function tokenHyperMarket(intent: SwapIntent, deps: { hyperMarket?:
   const claim = intent.hyperliquid;
   const belowMinimum = claim?.market === "perp" ? belowPerpMinimum(deps.config, intent.notionalUsd) : null;
   if (belowMinimum) return belowMinimum;
-  if (deps.mode === "live" && claim?.market === "perp" && deps.config.maxLeverage === null) return PERP_LEVERAGE_UNSET;
   const marketOf = deps.hyperMarket;
   if (!claim || !marketOf) return "hyperliquid market unverifiable";
   const query = marketQuery(intent.token, claim.market);

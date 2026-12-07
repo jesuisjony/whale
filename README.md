@@ -37,9 +37,9 @@ The layout follows the Binah rules at <https://github.com/jesuisjony/binah> (rul
 
 ## How an agent calls Whale
 
-MCP. `pnpm run start:mcp` speaks stdio. The tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, and `send_bitcoin`. Each tool parses its arguments into a `WalletCommand`, except `wallet_status` (`GET /status`) and `perp` (`PerpOrder`). Host manifests live in `.grok-plugin`, `.claude-plugin`, `.codex-plugin`, `.muse-plugin`, and the root `plugin.json` for Hermes. Each starts `scripts/mcp-server.mjs`, which builds a fresh clone on its first start, so an install straight from GitHub lists the tools. The skill is `skills/whale-wallet/SKILL.md`.
+MCP. `pnpm run start:mcp` speaks stdio. The tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `send_bitcoin`, and `caps`. Each tool parses its arguments into a `WalletCommand`, except `wallet_status` (`GET /status`), `perp` (`PerpOrder`), and `caps` ([Caps](#caps)). Host manifests live in `.grok-plugin`, `.claude-plugin`, `.codex-plugin`, `.muse-plugin`, and the root `plugin.json` for Hermes. Each starts `scripts/mcp-server.mjs`, which builds a fresh clone on its first start, so an install straight from GitHub lists the tools. The skill is `skills/whale-wallet/SKILL.md`.
 
-CLI. After `pnpm run build`, `node dist/src/cli.js quote` takes `--sell-chain`, `--sell-address`, `--sell-symbol`, `--buy-chain`, `--buy-address`, `--buy-symbol`, `--sell-amount`, and `--slippage-bps`. `swap`, `bridge`, `balance`, `perp-positions`, and `transfer` are the other commands. `bridge` takes `--from-chain`, `--to-chain`, `--asset` (USDC or USDT), `--amount` in the smallest unit, and `--to`. `bridge --live --idempotency-key <key>` signs it through whale-signer, as [Live bridges](#live-bridges) describes. `login` signs a machine with no browser in to a hosted gateway by device code. See [Hosted gateway](docs/agent-integrations.md#hosted-gateway).
+CLI. After `pnpm run build`, `node dist/src/cli.js quote` takes `--sell-chain`, `--sell-address`, `--sell-symbol`, `--buy-chain`, `--buy-address`, `--buy-symbol`, `--sell-amount`, and `--slippage-bps`. `swap`, `bridge`, `balance`, `perp-positions`, `transfer`, and `caps` are the other commands. `bridge` takes `--from-chain`, `--to-chain`, `--asset` (USDC or USDT), `--amount` in the smallest unit, and `--to`. `bridge --live --idempotency-key <key>` signs it through whale-signer, as [Live bridges](#live-bridges) describes. `login` signs a machine with no browser in to a hosted gateway by device code. See [Hosted gateway](docs/agent-integrations.md#hosted-gateway).
 
 HTTP. `pnpm run start:executor` serves `/health`, `/status`, `/execute`, `/rebalance`, and `/withdraw`. `/execute` with the executor token forces dry-run. A strategy bearer can ask the engine to run under that strategy's cap. This service does not accept listing alerts.
 
@@ -72,20 +72,40 @@ Set `WHALE_SIGNER_KEYSTORE` to a whale-signer keystore and the stdio MCP server 
 
 The daily USD total for local sends is kept in `<keystore name>.spend.json` beside `WHALE_SIGNER_KEYSTORE`, so a restarted MCP server counts what was already spent today. With `WHALE_BROADCAST` and `DATABASE_URL` set, it is kept in Postgres instead. Whale refuses every live local send while that file is not a Whale spend file. whale-signer's own ledger is a second limit, and it also survives a restart.
 
+## Caps
+
+Whale has no caps or limits by default. An unset cap is unlimited, so with no caps a live send signs whatever the other checks allow. A cap you set refuses anything over it, with the same refusal text as before. `WHALE_BROADCAST` stays off by default and dry run stays the default mode, so nothing is broadcast until you turn that on.
+
+Ask your agent to set limits. It calls the MCP tool `caps`, or runs the CLI:
+
+```sh
+node dist/src/cli.js caps set --chain <chain> --per-tx <usd> --daily <usd>
+node dist/src/cli.js caps set --per-tx <usd> --daily <usd> --bridge-per-tx <usd> --bridge-daily <usd> --bridge-fee-bps <bps> --perp-leverage <x>
+node dist/src/cli.js caps show
+node dist/src/cli.js caps clear --chain <chain>
+node dist/src/cli.js caps clear --all
+```
+
+`set` also takes `--withdraw-per-tx <usd>`, `--withdraw-daily <usd>`, `--slippage-max-bps <bps>`, `--bitcoin-fee-sats <sats>`, `--bitcoin-fee-rate <sat/vB>`, and `--bitcoin-inputs <n>`. With `--chain`, `set` takes only `--per-tx` and `--daily`, and those apply to that chain on top of any cap for every chain. `clear` with no flag removes the caps for every chain and keeps the per-chain ones. Each value must be a positive finite number, and a bps or leverage value a whole number in its range. `show` prints every cap with its value or `unlimited` and its source.
+
+Caps are saved in `$XDG_CONFIG_HOME/whale/caps.json`, or `~/.config/whale/caps.json`, or the file `WHALE_CAPS_FILE` names. The file is written to a fresh 0600 file and renamed into place. A file that does not parse refuses to load, so a broken file never reads as unlimited. The CLI, the MCP server, the local signer path, and the executor read it at start, and the MCP server reads it again before each live send, so a change applies to the next send without a restart. The environment variables below still set caps. When both set the same cap, the stricter one wins, and `caps clear` cannot lift a cap the environment sets.
+
+whale-signer keeps its own policy file in token units. Any limit missing from it is unlimited too. The hosted gateway keeps its per-wallet policy, which the owner edits on the dashboard.
+
 ## Live bridges
 
 With whale-signer set up as in [Local live sends with whale-signer](#local-live-sends-with-whale-signer), the MCP `bridge` tool takes `mode: "live"` and an `idempotencyKey`. The CLI takes the same order as `bridge --live --idempotency-key <key>` with the dry-run flags. It listens on `WHALE_SIGNER_PORT` for `whale-signer serve` until the bridge ends, so it cannot run while the MCP server holds that port. Without `--live` the CLI plans and signs nothing. Either way, it moves USDC or USDT from whale-signer's EVM address to an `OWNER_WITHDRAW_ADDRESSES` entry on another enabled EVM chain. Whale runs these steps in order:
-1. Whale refuses the bridge while any of `MAX_USD_PER_TRADE`, `DAILY_USD_CAP`, `MAX_BRIDGE_USD`, `DAILY_BRIDGE_USD_CAP`, or `MAX_BRIDGE_FEE_BPS` is unset. It also refuses a chain whose support tier is not `live`.
-2. Whale refuses an amount above `MAX_USD_PER_TRADE` or `MAX_BRIDGE_USD` before it fetches a quote.
-3. Whale takes the cheapest LI.FI or Across quote whose fee is within `MAX_BRIDGE_FEE_BPS`. Relay stays quote-only.
+1. Whale refuses a chain whose support tier is not `live`.
+2. Whale refuses an amount above `MAX_USD_PER_TRADE` or `MAX_BRIDGE_USD`, when set, before it fetches a quote.
+3. Whale takes the cheapest LI.FI or Across quote whose fee is within `MAX_BRIDGE_FEE_BPS`, when set. Relay stays quote-only.
 4. `executeBridge` screens both tokens, reserves the spend on the daily caps, simulates the approval and the bridge, and applies the app signing policy. whale-signer then signs or refuses. A refusal is a tool error, and on the CLI it exits 1 with the job and the reasons.
 5. With `WHALE_BROADCAST` unset, the result is `signed` with the transaction hashes, and nothing is sent.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `MAX_BRIDGE_USD` | unset | The most one bridge may move, in USD. It has no default. While it is unset, every live bridge is refused. A dry-run plan still ranks routes, with no amount limit |
-| `DAILY_BRIDGE_USD_CAP` | unset | The most all live bridges may total in one spend day, in USD. Bridges also count against `DAILY_USD_CAP`. It has no default and refuses live bridges the same way |
-| `MAX_BRIDGE_FEE_BPS` | unset | The most a bridge may keep, in bps of the amount sent, from 0 to 10000. It has no default. While it is unset, every live bridge is refused and the app signing policy signs no bridge. whale-signer refuses every bridge while its own `evm.maxBridgeFeeBps` is unset |
+| `MAX_BRIDGE_USD` | unset | The most one bridge may move, in USD. Unset is unlimited |
+| `DAILY_BRIDGE_USD_CAP` | unset | The most all live bridges may total in one spend day, in USD. Bridges also count against `DAILY_USD_CAP`. Unset is unlimited |
+| `MAX_BRIDGE_FEE_BPS` | unset | The most a bridge may keep, in bps of the amount sent, from 0 to 10000. Unset is unlimited, so the app signing policy checks no fee floor. whale-signer checks no fee floor while its own `evm.maxBridgeFeeBps` is unset |
 
 ## Hyperliquid perps
 
@@ -96,15 +116,15 @@ The `perp` tool trades a perp on the account that whale-signer's keystore key si
 
 Hyperliquid refuses an order under 10 USD. Whale refuses a perp order with `notionalUsd` under 10 before it reserves or signs anything, a dry run included. While `MAX_USD_PER_TRADE` is under 10, every perp order is refused. With it set to 5, an order at or under the cap reads `hyperliquid perp orders need at least 10 USD notional, and MAX_USD_PER_TRADE is 5`, and an order above the cap reads `notional exceeds 5 USD`. Either way, raise `MAX_USD_PER_TRADE`. Whale also refuses an order whose size, rounded down to the coin's lot size, is worth under 10 USD at the mark price or at its slippage-capped limit price, with `hyperliquid perp order rounds to <x> USD, under the 10 USD minimum`. A 10 USD order usually rounds under 10, so as guidance, not a guarantee, set `MAX_USD_PER_TRADE` to 11 or more and send a `notionalUsd` of 11 or more. A coin with a coarse lot size needs more room: one BTC lot is about 0.91 USD at a BTC price of 91,000 USD, so a BTC order needs roughly 11 USD.
 
-In `mode: "live"`, Whale refuses the order while `MAX_USD_PER_TRADE`, `DAILY_USD_CAP` or `MAX_PERP_LEVERAGE` is unset. With all three set, it checks them and its signing policy, then asks whale-signer; with `WHALE_BROADCAST` unset the result is `signed` and nothing is sent. The `perp` tool takes no leverage. A signal sent to the executor can set `leverage` on a buy, from 1 to `MAX_PERP_LEVERAGE`, capped by the coin's `maxLeverage` in Hyperliquid's `meta`. It applies when the account has no position, or on an open isolated long. On an open cross long it is refused, and on an open short it is ignored. A signal that sets `leverage` on a sell is refused. [docs/threat-model.md](docs/threat-model.md) has the full rules.
+In `mode: "live"`, Whale checks whichever of `MAX_USD_PER_TRADE`, `DAILY_USD_CAP` and `MAX_PERP_LEVERAGE` are set, and an unset one is unlimited. It then checks its signing policy and asks whale-signer; with `WHALE_BROADCAST` unset the result is `signed` and nothing is sent. The `perp` tool takes no leverage. A signal sent to the executor can set `leverage` on a buy, from 1 to `MAX_PERP_LEVERAGE`, capped by the coin's `maxLeverage` in Hyperliquid's `meta`. It applies when the account has no position, or on an open isolated long. On an open cross long it is refused, and on an open short it is ignored. A signal that sets `leverage` on a sell is refused. [docs/threat-model.md](docs/threat-model.md) has the full rules.
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `HYPERLIQUID_ACCOUNT_ADDRESS` | unset | The account Whale reads positions from. Orders are signed by the keystore key and trade on the account that key signs for. Locally, set it only when the keystore key is an approved agent of another master account: Whale checks that approval before it reads the position, a dry run included, and refuses with `hyperliquid agent is not approved` otherwise. Without it, Whale reads the agent's own account. On the executor (`executor-server.ts`) there is no keystore fallback: without it, every perp order is skipped as `hyperliquid position unreadable`, a sell included, and live boot with `TURNKEY_HYPERLIQUID_ADDRESS` set refuses to start |
-| `HYPERCORE_SELL_LIMITS` | empty | A JSON object of sell limits, keyed `hypercore:perp:<asset>:sold` (or `hypercore:spot:<asset>:sold` for a spot sell) with a whole number of 1e-8 units of the sold asset, such as `{"hypercore:perp:1:sold":"1000000"}` for 0.01 ETH. A live sell, a close included, is refused with `no limit is set for hypercore:perp:<asset>:sold` when its key has no limit. This holds with `WHALE_BROADCAST` off. whale-signer keeps its own limit for the same key in its policy file |
-| `MAX_USD_PER_TRADE` | unset | The most one send may be worth, in USD. It has no default. While it is unset, every live send is refused and live boot refuses to start. A dry run still plans |
-| `DAILY_USD_CAP` | unset | The most all live sends may total in one spend day, in USD. It has no default and refuses live sends the same way while unset |
-| `MAX_PERP_LEVERAGE` | unset | The highest isolated leverage the app's signing policy signs, from 1 to 50. It has no default. While it is unset, every live perp order is refused and the signing policy signs no perp order or leverage change. A dry run still plans, and spot orders are not affected |
+| `HYPERCORE_SELL_LIMITS` | empty | A JSON object of sell limits, keyed `hypercore:perp:<asset>:sold` (or `hypercore:spot:<asset>:sold` for a spot sell) with a whole number of 1e-8 units of the sold asset, such as `{"hypercore:perp:1:sold":"1000000"}` for 0.01 ETH. A live sell, a close included, is refused when it is above its key's limit. A key with no limit is unlimited. whale-signer keeps its own limit for the same key in its policy file |
+| `MAX_USD_PER_TRADE` | unset | The most one send may be worth, in USD. Unset is unlimited |
+| `DAILY_USD_CAP` | unset | The most all live sends may total in one spend day, in USD. Unset is unlimited |
+| `MAX_PERP_LEVERAGE` | unset | The highest isolated leverage the app's signing policy signs, from 1 to 50. Unset is unlimited, though Hyperliquid still caps each coin at its own `maxLeverage` |
 
 A dry run plans the order and checks none of the signing limits, so a dry-run sell returns `would_send` with `HYPERCORE_SELL_LIMITS` unset.
 
@@ -125,11 +145,11 @@ Set `BITCOIN_NETWORK` to `bitcoin`, `testnet`, `signet`, or `regtest` to turn it
 | `BITCOIN_NETWORK` | unset | The one network Whale uses. Unset turns Bitcoin off |
 | `BITCOIN_ESPLORA_URL` | `https://mempool.space/api` on mainnet, `/testnet/api` and `/signet/api` beside it; required on regtest | The Esplora indexer. Live mainnet pins mempool.space |
 | `BITCOIN_WITHDRAW_ADDRESSES` | empty | Comma-separated destinations. Each must decode for `BITCOIN_NETWORK`, or the config fails to load |
-| `BITCOIN_MAX_FEE_SATS` | unset | The highest fee in sats one send may pay. While it is unset, every live send is refused |
-| `BITCOIN_MAX_FEE_RATE` | unset | A fee market above this rate in sat/vB refuses the send. Whale never lowers the rate to fit. While it is unset, every live send is refused |
-| `BITCOIN_MAX_INPUTS` | unset | The most coins one send may spend, at most 100. While it is unset, every live send is refused |
+| `BITCOIN_MAX_FEE_SATS` | unset | The highest fee in sats one send may pay. Unset is unlimited |
+| `BITCOIN_MAX_FEE_RATE` | unset | A fee market above this rate in sat/vB refuses the send. Whale never lowers the rate to fit. Unset is unlimited |
+| `BITCOIN_MAX_INPUTS` | unset | The most coins one send may spend, at most 100. Unset selects up to 100 |
 
-None of the three has a default. A dry run with one unset still plans, with no fee or rate limit and up to 100 inputs. whale-signer's `bitcoin` section also needs `maxFeeSats` and `maxInputs`, or the policy does not load.
+None of the three has a default. With one unset, a send plans and signs with no fee or rate limit and up to 100 inputs. whale-signer's `bitcoin` section treats a missing `maxFeeSats` or `maxInputs` as unlimited.
 
 `bitcoin_wallet` reads the address, the confirmed and pending sats, and the USD value. `balance` with `chainKey` `bitcoin` reads any address on the network. `send_bitcoin` takes `idempotencyKey`, `to`, `sats`, and `mode`:
 

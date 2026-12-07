@@ -130,15 +130,11 @@ function harness(options: { config?: typeof config; call?: BridgeCall | null; al
 
 const order = (provider: BridgeProvider = "lifi") => ({ idempotencyKey: "k1", route, provider });
 
-test("with MAX_BRIDGE_FEE_BPS unset a bridge is refused before anything is screened, reserved, or signed", async () => {
-  let asked = 0;
+test("with MAX_BRIDGE_FEE_BPS unset a bridge has no fee floor and signs", async () => {
   const run = harness({ config: loadConfig({ RPC_URL_8453: "http://base.invalid", ENABLED_CHAINS: "base,arbitrum", ALLOW_HOT_APPROVAL: "true" }) });
-  const deps = { ...run.deps, screen: async () => ((asked += 1), "allow" as const), firm: async () => ((asked += 1), null) };
-  const result = await executeBridge(deps, order());
-  assert.deepEqual(result, { status: "skipped", reason: "MAX_BRIDGE_FEE_BPS is not set, so live bridges are refused" });
-  assert.equal(asked, 0);
-  assert.deepEqual(run.spend, []);
-  assert.deepEqual(run.raw, []);
+  const result = await executeBridge(run.deps, order());
+  assert.equal(result.status, "signed", JSON.stringify(result));
+  assert.ok(run.raw.length > 0);
 });
 
 test("a local live bridge takes the cheapest LI.FI or Across quote, skips Relay, and ends signed and unsent", async () => {
@@ -337,7 +333,7 @@ test("reconcile keeps a sent bridge reserved until its source tx lands, after a 
   try {
     for (const failure of ["confirm timeout", "commit failed"] as const) {
       const run = harness({ broadcast: true, allowance: 2_000_000n, mine: failure === "commit failed" });
-      const spend = bridgeSpend(spendJournal(databaseUrl, 100, () => day), 10);
+      const spend = bridgeSpend(spendJournal(databaseUrl, { dailyUsdCap: 100 }, () => day), 10);
       run.deps.spend = failure === "commit failed" ? { ...spend, commit: async () => Promise.reject(new Error("db connection reset")) } : spend;
       const id = randomUUID();
       const key = `bridge:${id}`;
@@ -356,7 +352,7 @@ test("reconcile keeps a sent bridge reserved until its source tx lands, after a 
       assert.equal(await settle("landed"), "committed", `${failure}: a landed source tx commits the bridge`);
     }
     const approvalOnly = harness({ broadcast: true, allowance: 0n, mine: false });
-    approvalOnly.deps.spend = bridgeSpend(spendJournal(databaseUrl, 100, () => day), 10);
+    approvalOnly.deps.spend = bridgeSpend(spendJournal(databaseUrl, { dailyUsdCap: 100 }, () => day), 10);
     const approvalId = randomUUID();
     const approvalKey = `bridge:${approvalId}`;
     keys.push(approvalKey);

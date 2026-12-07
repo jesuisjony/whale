@@ -67,7 +67,7 @@ export function txJournal(config: AppConfig, log: (entry: { idempotencyKey: stri
 }
 
 function executorJournal(config: AppConfig, databaseUrl: string | null | undefined): SpendJournal {
-  return spendJournal(config.live && databaseUrl ? databaseUrl : null, config.dailyUsdCap, () => spendDay(new Date(), config.spendTimezone));
+  return spendJournal(config.live && databaseUrl ? databaseUrl : null, config, () => spendDay(new Date(), config.spendTimezone));
 }
 
 function deps(

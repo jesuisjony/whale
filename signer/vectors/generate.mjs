@@ -297,12 +297,12 @@ const evmCases = [
   ["a Base kyber swap charged its gas plus the L1 fee budget", baseSwap, "signed", null, own, { [`${BASE}:native`]: String(baseSwap.gas * baseSwap.maxFeePerGas + BASE_L1.maxFeeWei), [`${BASE}:${USDC.toLowerCase()}`]: "5000000" }],
   ["a Base swap whose calldata is above the L1 fee budget cap", tx(KYBER, kyberSwap(desc(own, 1n), { targetData: `0x${"ab".repeat(BASE_L1.maxDataBytes)}` }), 0n, BASE), "refused", `above the ${BASE_L1.maxDataBytes}-byte cap the L1 fee budget covers`, own],
   ["a Scroll swap whose L1 fee budget lifts the fee over the cap", tx(KYBER, encodeFunctionData({ abi: kyberAbi, functionName: "swapSimpleMode", args: [EXECUTOR, desc(own, 1n), "0x", "0x"] }), 0n, 534352), "refused", "above the 1000000000000000 wei fee cap"],
-  ["a Blast transaction whose L1 data fee has no budget", tx(KYBER, encodeFunctionData({ abi: kyberAbi, functionName: "swapSimpleMode", args: [EXECUTOR, desc(own, 1n), "0x", "0x"] }), 0n, 81457), "refused", "separate L1 data fee"],
+  ["a Blast transfer whose L1 data fee has no budget signs uncapped", tx(DESTINATION, "0x", 1n, 81457), "signed", null],
   ["a swap with native value above the cap", tx(KYBER, encodeFunctionData({ abi: kyberAbi, functionName: "swapSimpleMode", args: [EXECUTOR, desc(own, 1n), "0x", "0x"] }), 10n ** 18n), "refused", "above the"],
   ["a usdc transfer that sends native value", tx(USDC, encodeFunctionData({ abi: erc20, functionName: "transfer", args: [DESTINATION, 1_000_000n] }), 1n), "refused", "must send no native value"],
   ["an approval naming a pinned Settler", tx(USDC, encodeFunctionData({ abi: erc20, functionName: "approve", args: [SETTLER, 5_000_000n] })), "refused", "a pinned Settler, whose actions can spend it"],
   ["a kyber swap sent to an unlisted router", tx(DESTINATION, encodeFunctionData({ abi: kyberAbi, functionName: "swapSimpleMode", args: [EXECUTOR, desc(own, 1n), "0x", "0x"] })), "refused", "not listed for this chain"],
-  ["an approval of a token with no daily limit", tx(WETH, encodeFunctionData({ abi: erc20, functionName: "approve", args: [ALLOWANCE_HOLDER, 1n] })), "refused", "no daily limit is set for"],
+  ["an approval of a token with no daily limit signs uncapped", tx(WETH, encodeFunctionData({ abi: erc20, functionName: "approve", args: [ALLOWANCE_HOLDER, 1n] })), "signed", null],
 ];
 
 const account = privateKeyToAccount(EVM_KEY);
@@ -436,7 +436,7 @@ const hypercoreCases = [
   ["a resting order", hlOrder(4, "1", "1", "Gtc"), "refused", "only immediate-or-cancel"],
   ["a reduce-only perp sell", { type: "order", orders: [{ a: 4, b: false, p: "0.995", s: "5", r: true, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "signed"],
   ["a perp short", { type: "order", orders: [{ a: 4, b: false, p: "0.2", s: "250", r: false, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "signed"],
-  ["a perp short with no size limit", { type: "order", orders: [{ a: 5, b: false, p: "0.2", s: "250", r: false, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "refused", "no daily limit is set for hypercore:perp:5:sold"],
+  ["a perp short with no size limit signs uncapped", { type: "order", orders: [{ a: 5, b: false, p: "0.2", s: "250", r: false, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "signed", null],
   ["a reduce-only perp dump at a near-zero price", { type: "order", orders: [{ a: 4, b: false, p: "0.00000001", s: "99999999999", r: true, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "refused", "above its whole 50000000000 daily limit"],
 ];
 const hypercore = [];

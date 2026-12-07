@@ -454,7 +454,7 @@ fn a_solana_signature_over_other_bytes_is_refused() {
 }
 
 #[test]
-fn a_policy_without_a_bridge_fee_cap_signs_no_bridge() {
+fn a_policy_without_a_bridge_fee_cap_signs_every_real_bridge() {
     let mut file = load("policy.json");
     file["evm"]
         .as_object_mut()
@@ -481,13 +481,7 @@ fn a_policy_without_a_bridge_fee_cap_signs_no_bridge() {
         let name = case["name"].as_str().unwrap();
         let ledger = fresh_ledger(&format!("no-fee-cap-{name}"));
         let outcome = run_job(&case["job"], &policy, &keys, &ledger, DAY);
-        assert_eq!(outcome["decision"], "refused", "{name}: {outcome}");
-        assert!(
-            outcome["reasons"]
-                .to_string()
-                .contains("evm.maxBridgeFeeBps is not set"),
-            "{name}: {outcome}"
-        );
+        assert_eq!(outcome["decision"], "signed", "{name}: {outcome}");
         let _ = std::fs::remove_file(ledger);
     }
 }

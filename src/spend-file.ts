@@ -4,7 +4,7 @@ import type { SpendRow, SpendRowStore } from "./spend.js";
 
 const rowsFile = z.object({
   version: z.literal(1),
-  rows: z.record(z.string(), z.object({ usd: z.number().finite().nonnegative(), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), status: z.enum(["reserved", "committed", "released"]), strategyId: z.string() })),
+  rows: z.record(z.string(), z.object({ usd: z.number().finite().nonnegative(), day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/), status: z.enum(["reserved", "committed", "released"]), strategyId: z.string(), chainKey: z.string().optional() })),
 });
 
 export function fileSpendRows(file: string): SpendRowStore {

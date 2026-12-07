@@ -1,7 +1,8 @@
 import type { BalanceReader } from "./balances.js";
 import type { ChainRef, ExecutionReport, Latency, PricedRoute, RouteLeg, RouteQuote, SendResult, SwapIntent, TxRecord } from "./domain.js";
 import { addressKey } from "./chains.js";
-import { checkLimits, liveCaps, type LimitConfig, type Liquidity } from "./limits.js";
+import { checkLimits, type LimitConfig, type Liquidity } from "./limits.js";
+import { dailyCapReason } from "./caps.js";
 import { stamp } from "./latency.js";
 import type { PriceOf } from "./prices.js";
 import { spendDay, type SpendScope } from "./spend.js";
@@ -58,7 +59,7 @@ export type ExecutorDeps = {
   recordTx?: (idempotencyKey: string | null, tx: TxRecord) => Promise<void>;
   hyperMarket?: HyperMarketOf;
   perpPosition?: (coin: string) => Promise<PerpPosition>;
-  recordSpend?: (idempotencyKey: string, usd: number, scope?: SpendScope) => Promise<"inserted" | "exists" | "reserved" | "cap">;
+  recordSpend?: (idempotencyKey: string, usd: number, scope?: SpendScope, chainKey?: string) => Promise<"inserted" | "exists" | "reserved" | "cap">;
   commitSpend?: (idempotencyKey: string) => Promise<void>;
   releaseSpend?: (idempotencyKey: string) => Promise<void>;
   now?: () => number;
@@ -162,11 +163,11 @@ async function commitLive(
   reportsOf(deps).set(intent.idempotencyKey, skipped(intent, latency, "send in progress", venueKey, deps.mode));
   if (deps.recordSpend) {
     try {
-      const status = await deps.recordSpend(intent.idempotencyKey, intent.notionalUsd, deps.spendScope);
+      const status = await deps.recordSpend(intent.idempotencyKey, intent.notionalUsd, deps.spendScope, venueKey);
       if (status === "cap") {
         reportsOf(deps).delete(intent.idempotencyKey);
         const scope = deps.spendScope ? ` or strategy ${deps.spendScope.strategyId} cap ${deps.spendScope.capUsd} USD` : "";
-        return skipped(intent, latency, `daily cap ${deps.config.dailyUsdCap} USD${scope}`, venueKey, deps.mode);
+        return skipped(intent, latency, `${dailyCapReason(deps.config, venueKey)}${scope}`, venueKey, deps.mode);
       }
       if (status === "exists") {
         const report = skipped(intent, latency, "duplicate spend", venueKey, deps.mode);
@@ -291,8 +292,6 @@ export async function execute(intent: SwapIntent, deps: ExecutorDeps): Promise<E
     reportsOf(deps).set(intent.idempotencyKey, report);
     return report;
   }
-  const unset = deps.mode === "live" ? liveCaps(deps.config) : null;
-  if (typeof unset === "string") return blockReport(intent, deps, { alertReceivedMs: intent.receivedAtMs }, intent.token.chainKey, unset);
   if (flagged(deps, intent.token.chainKey, intent.token.address)) {
     const report = skipped(intent, { alertReceivedMs: intent.receivedAtMs }, "token flagged for a transfer shortfall", intent.token.chainKey, deps.mode);
     reportsOf(deps).set(intent.idempotencyKey, report);
