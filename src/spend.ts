@@ -162,6 +162,17 @@ export type SpendRow = { usd: number; day: string; status: SpendStatus; strategy
 export type ChainSpend = { chainKey: string; capUsd: number | null };
 export type SpendRowStore = { read(): Map<string, SpendRow>; write(rows: ReadonlyMap<string, SpendRow>): void };
 
+export function spendTotals(rows: ReadonlyMap<string, SpendRow>, day: string, strategyId: string, chainKey: string | undefined): { total: number; scoped: number; chain: number } {
+  const spent = { total: 0, scoped: 0, chain: 0 };
+  for (const row of rows.values()) {
+    if (row.day !== day || (row.status !== "reserved" && row.status !== "committed")) continue;
+    spent.total += row.usd;
+    if (row.strategyId === strategyId) spent.scoped += row.usd;
+    if (chainKey !== undefined && row.chainKey === chainKey) spent.chain += row.usd;
+  }
+  return spent;
+}
+
 export function createMemoryJournal(store?: SpendRowStore) {
   const held = new Map<string, SpendRow>();
   const current = () => store?.read() ?? held;
@@ -180,17 +191,9 @@ export function createMemoryJournal(store?: SpendRowStore) {
         const rows = current();
         const existing = heldStatus([key, legacyListingKey(key)].map((item) => (item === null ? undefined : rows.get(item)?.status)));
         const strategyId = scope?.strategyId ?? LISTING_SCOPE;
-        let spent = 0;
-        let scopedSpent = 0;
-        let chainSpent = 0;
-        for (const row of rows.values()) {
-          if (row.day !== day || (row.status !== "reserved" && row.status !== "committed")) continue;
-          spent += row.usd;
-          if (row.strategyId === strategyId) scopedSpent += row.usd;
-          if (chain && row.chainKey === chain.chainKey) chainSpent += row.usd;
-        }
+        const spent = spendTotals(rows, day, strategyId, chain?.chainKey);
         const chainCap = chain?.capUsd ?? null;
-        const decision = reserveDecision({ existing, spent, usd, cap, scoped: scope ? { spent: scopedSpent, cap: scope.capUsd } : undefined, chain: chainCap === null ? undefined : { spent: chainSpent, cap: chainCap } });
+        const decision = reserveDecision({ existing, spent: spent.total, usd, cap, scoped: scope ? { spent: spent.scoped, cap: scope.capUsd } : undefined, chain: chainCap === null ? undefined : { spent: spent.chain, cap: chainCap } });
         if (decision === "reserved") {
           rows.set(key, chain ? { usd, day, status: "reserved", strategyId, chainKey: chain.chainKey } : { usd, day, status: "reserved", strategyId });
           store?.write(rows);

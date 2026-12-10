@@ -2,7 +2,7 @@ import { configuredBitcoinSender, HELD, type BitcoinOverrides, type BitcoinSendR
 import { chainByKey } from "./chains.js";
 import { capFields, dailyCapReason, perTxRefusal } from "./caps.js";
 import { swapIntent, type WalletCommand } from "./commands.js";
-import { configSecrets, loadConfig, type AppConfig } from "./config.js";
+import { configSecrets, loadConfig, withdrawListed, type AppConfig } from "./config.js";
 import type { TxRecord } from "./domain.js";
 import { broadcastRoute, recoverToken, withdrawNative } from "./broadcast.js";
 import { createBalanceCache } from "./balances.js";
@@ -95,7 +95,7 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     if (!spec) return skip(`chain ${asset.chainKey} is disabled`);
     const blocked = sendBlock("live", tierFor, spec.key, config.enabledChainKeys, false);
     if (blocked) return skip(blocked);
-    if (!config.withdrawAllowlist.some((item) => item.toLowerCase() === command.to.toLowerCase())) return skip("destination is not in OWNER_WITHDRAW_ADDRESSES");
+    if (!withdrawListed(config, command.to)) return skip("destination is not in OWNER_WITHDRAW_ADDRESSES");
     const native = isNativeAsset(asset);
     const read = async () => (await executor.deps.readTokenDecimals?.({ chainKey: spec.key, chain: spec.chain, address: asset.address })) ?? null;
     const decimals = native ? (spec.chain.kind === "solana" ? 9 : 18) : await checkedDecimals(asset.symbol, asset.decimals, read);

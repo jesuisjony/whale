@@ -35,7 +35,7 @@ export type BridgeRoute = {
   amountInUsd: number;
 };
 
-const USD_STABLES: ReadonlySet<string> = new Set(["USDC", "USDT"]);
+export const USD_STABLES: ReadonlySet<string> = new Set(["USDC", "USDT"]);
 
 export function chainAddresses(enabledChainKeys: ReadonlySet<string>, addresses: readonly string[]): ChainAddress[] {
   return CHAINS.filter((chain) => enabledChainKeys.has(chain.key)).flatMap((chain) =>
@@ -96,7 +96,7 @@ export function planRebalance(input: {
   };
 }
 
-function listed(list: readonly ChainAddress[], target: ChainAddress): boolean {
+export function listed(list: readonly ChainAddress[], target: ChainAddress): boolean {
   const key = addressKey(target.chainKey, target.address);
   return list.some((item) => item.chainKey === target.chainKey && addressKey(item.chainKey, item.address) === key);
 }
