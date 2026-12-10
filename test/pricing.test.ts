@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import { QUOTE_ASSETS, chainByKey } from "../src/chains.js";
 import { loadConfig } from "../src/config.js";
 import type { Holding, Pool, SwapIntent } from "../src/domain.js";
 import { execute, resetExecutorState, spentToday, type ExecutorDeps } from "../src/executor.js";
 import { buildPairMap } from "../src/pairs.js";
+import { depositPaper, paperSwap } from "../src/paper.js";
 import { coingeckoLoader, createPriceCache } from "../src/prices.js";
 import { planRoutes } from "../src/routing.js";
 import { screenToken } from "../src/screening.js";
@@ -247,4 +251,33 @@ test("the CoinGecko loader prices natives in one call and each contract in its o
   assert.deepEqual(urls.sort(), ["/api/v3/simple/price?ethereum", `/api/v3/simple/token_price/base?${BASE_USDC}`]);
   assert.equal(prices.get("native:ETH"), 2500);
   assert.equal(prices.get(`base:${BASE_USDC.toLowerCase()}`), 0.9998);
+});
+
+test("a paper swap report has the live report's shape except for its mode and the transaction hash", async () => {
+  resetExecutorState();
+  const live = await execute(liveIntent("shape"), liveDeps({ priceOf: () => 1, send: async () => ({ ...landedSend(), held: { token: TOKEN, amount: "995" } }) }, []));
+  assert.equal(live.decision, "sent");
+  assert.ok(live.txs?.every((tx) => tx.txHash.length > 0));
+  const ledger = join(mkdtempSync(join(tmpdir(), "whale-paper-")), "ledger.jsonl");
+  const usdc = { chain: { kind: "evm" as const, chainId: 8453 }, chainKey: "base", address: BASE_USDC, symbol: "USDC", decimals: 6 };
+  depositPaper(ledger, usdc, "5000000", 0);
+  const result = await paperSwap(
+    { kind: "swap", idempotencyKey: "shape", sell: usdc, buy: { ...usdc, address: TOKEN, symbol: "TKN" }, sellAmount: "5000000", slippageBps: 100, mode: "paper", notionalUsd: 5 },
+    {
+      ledger,
+      caps: { maxUsdPerTrade: null, dailyUsdCap: null, spendTimezone: "UTC" },
+      swapLimits: { enabledChainKeys: new Set(["base"]), maxSlippageBps: 300, executionReserveBps: 0 },
+      quote: async () => ({ planId: "0x", kind: "aggregator", hops: ["USDC->TKN"], priceImpactPct: 0, feeUsd: 0, buyAmount: "10000000", provider: "0x", signable: true }),
+      screen: async () => "allow",
+      prices: async () => () => 1,
+    },
+  );
+  assert.ok("report" in result);
+  const paper = result.report;
+  assert.equal(live.mode, "live");
+  assert.equal(paper.mode, "paper");
+  assert.equal(paper.decision, live.decision);
+  assert.deepEqual(Object.keys(paper).sort(), Object.keys(live).filter((key) => key !== "txs").sort());
+  assert.deepEqual(Object.keys(paper.held ?? {}).sort(), Object.keys(live.held ?? {}).sort());
+  assert.deepEqual(Object.keys(paper.latency).filter((key) => !(key in live.latency)), []);
 });

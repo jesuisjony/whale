@@ -75,7 +75,7 @@ To use an agent API key instead of OAuth, replace `auth: oauth` with `headers: {
 
 ## Security
 
-No host integration adds a money path. Every host reaches the same executor. `swap` and `transfer` stay dry-run in the MCP server. A live executor still requires `WHALE_BROADCAST` set to `true`, plus Turnkey, screening, simulation, the spend reservation, and the signing policy. No integration asks for a seed phrase or a key.
+No host integration adds a money path. Every host reaches the same executor. `swap` and `transfer` stay dry-run in the MCP server. A `swap` in `mode: "paper"` records a simulated fill in the local paper ledger and signs and sends nothing, even with `WHALE_BROADCAST` on. A live executor still requires `WHALE_BROADCAST` set to `true`, plus Turnkey, screening, simulation, the spend reservation, and the signing policy. No integration asks for a seed phrase or a key.
 
 ## Hosted gateway
 
