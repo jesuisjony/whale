@@ -22,7 +22,7 @@ The public shape is `WalletCommand` in `src/commands.ts`. An `Asset` names a cha
 | Command | Result |
 | --- | --- |
 | `quote` | A route quote, or `skipped` when no provider is injected. |
-| `swap` | `would_swap` with the best signable route a dry run quotes, or `skipped` with the reason. Nothing is signed or broadcast. With whale-signer, `mode: "live"` and `notionalUsd` run the live path below. `mode: "paper"` records a simulated fill, as [Paper swaps](#paper-swaps) describes. |
+| `swap` | `would_swap` with the best signable route a dry run quotes, or `skipped` with the reason. Nothing is signed or broadcast. With whale-signer, `mode: "live"` and `notionalUsd` run the live path below. `mode: "paper"` returns a simulated fill, as [Paper swaps](#paper-swaps) describes. |
 | `bridge` | Routes fetched from LI.FI, Across, and Relay, ranked by fee, and a plan. `broadcast` stays false. With whale-signer, the MCP `bridge` tool's `mode: "live"` and the CLI's `bridge --live` run the path in [Live bridges](#live-bridges). |
 | `balance` | Holdings for one chain and address. |
 | `perp` | An immediate-or-cancel Hyperliquid perp order sized from `notionalUsd` at the mark price. It needs whale-signer. A dry run returns `would_send` with the planned actions and signs nothing. `mode: "live"` runs the path in [Hyperliquid perps](#hyperliquid-perps). |
@@ -39,7 +39,7 @@ The layout follows the Binah rules at <https://github.com/jesuisjony/binah> (rul
 
 MCP. `pnpm run start:mcp` speaks stdio. The tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `send_bitcoin`, `caps`, and `ready`. Each tool parses its arguments into a `WalletCommand`, except `wallet_status` (`GET /status`), `perp` (`PerpOrder`), `caps` ([Caps](#caps)), and `ready` ([Readiness](#readiness)). Host manifests live in `.grok-plugin`, `.claude-plugin`, `.codex-plugin`, `.muse-plugin`, and the root `plugin.json` for Hermes. Each starts `scripts/mcp-server.mjs`, which builds a fresh clone on its first start, so an install straight from GitHub lists the tools. The skill is `skills/whale-wallet/SKILL.md`.
 
-CLI. After `pnpm run build`, `node dist/src/cli.js quote` takes `--sell-chain`, `--sell-address`, `--sell-symbol`, `--buy-chain`, `--buy-address`, `--buy-symbol`, `--sell-amount`, and `--slippage-bps`. `swap`, `bridge`, `balance`, `perp-positions`, `transfer`, `caps`, `paper`, and `ready` are the other commands. `swap --paper --notional-usd <usd>` runs a [paper swap](#paper-swaps). `bridge` takes `--from-chain`, `--to-chain`, `--asset` (USDC or USDT), `--amount` in the smallest unit, and `--to`. `bridge --live --idempotency-key <key>` signs it through whale-signer, as [Live bridges](#live-bridges) describes. `login` signs a machine with no browser in to a hosted gateway by device code. See [Hosted gateway](docs/agent-integrations.md#hosted-gateway).
+CLI. After `pnpm run build`, `node dist/src/cli.js quote` takes `--sell-chain`, `--sell-address`, `--sell-symbol`, `--buy-chain`, `--buy-address`, `--buy-symbol`, `--sell-amount`, and `--slippage-bps`. `swap`, `bridge`, `balance`, `perp-positions`, `transfer`, `caps`, and `ready` are the other commands. `swap --paper` runs a [paper swap](#paper-swaps). `bridge` takes `--from-chain`, `--to-chain`, `--asset` (USDC or USDT), `--amount` in the smallest unit, and `--to`. `bridge --live --idempotency-key <key>` signs it through whale-signer, as [Live bridges](#live-bridges) describes. `login` signs a machine with no browser in to a hosted gateway by device code. See [Hosted gateway](docs/agent-integrations.md#hosted-gateway).
 
 HTTP. `pnpm run start:executor` serves `/health`, `/status`, `/execute`, `/rebalance`, and `/withdraw`. `/execute` with the executor token forces dry-run. A strategy bearer can ask the engine to run under that strategy's cap. This service does not accept listing alerts.
 
@@ -130,20 +130,18 @@ The answer holds `ready` and a list of `blockers`. Each blocker has a `type`, a 
 
 ## Paper swaps
 
-A paper swap lets a strategy trade on paper before it risks money, and moving it to live changes one argument. The MCP `swap` tool takes `mode: "paper"` with the same arguments as `mode: "live"`, `notionalUsd` included. The CLI takes `swap --paper --notional-usd <usd>` with the dry-run flags. Whale quotes the best signable route the live path would take, takes `slippageBps` off the quoted output, and records the fill. It makes no signing call, no RPC write, and no broadcast, even with `WHALE_BROADCAST=true`, and it needs no whale-signer.
+A paper swap shows what a swap would fill at now. The MCP `swap` tool takes `mode: "paper"` with the dry-run arguments. The CLI takes `swap --paper` with the dry-run flags. Whale quotes the best signable route as a dry run does, takes `slippageBps` off the quoted output, and returns `status: "paper_fill"` with a `fill`:
 
-A paper swap refuses what the live path refuses apart from the signer: a disabled chain, slippage over `MAX_SLIPPAGE_BPS`, a bought token that fails screening, and a token with no USD price. Caps apply only when the user set them, and they count the day's paper fills, not live spend. A paper swap sells `sellAmount` from the paper balance and is refused when `sellAmount` is over it. The paper balance starts from deposits:
+| Field | Value |
+| --- | --- |
+| `chainKey` | The chain of the swap. |
+| `sell` | The sold token's address, symbol, and `sellAmount`. |
+| `buy` | The bought token's address and symbol, `quotedAmount` from the quote, and `amount`, which is `quotedAmount` less `slippageBps`. |
+| `route` | The quote's hops. |
+| `quoteSource` | The aggregator that quoted the route. |
+| `slippageBps` | The slippage taken off the quoted output. |
 
-```sh
-node dist/src/cli.js paper deposit --chain base --address <token> --symbol USDC --amount <smallest unit>
-node dist/src/cli.js paper show
-```
-
-`paper show` prints each paper holding in its smallest unit. A fill subtracts `sellAmount` from the sold token and adds the output to the bought token.
-
-The result is the live report with `mode: "paper"` and no `txs`, so there is no transaction hash. `decision` is `sent`, and `held` names the bought token and the simulated output. The same `idempotencyKey` returns the same fill and writes no second row.
-
-Fills and deposits go to `$XDG_DATA_HOME/whale/paper-ledger.jsonl`, or `~/.local/share/whale/paper-ledger.jsonl`, or the file `WHALE_PAPER_LEDGER` names. Each fill row holds the quote source, the route, the input, the quoted and filled output, the slippage, `notionalUsd`, the full quote, and the time. Each write goes to a fresh 0600 file that is renamed into place.
+The fill depends only on the command and the quote. Whale writes nothing, keeps no balance, and checks no caps, so the same command and quote return the same fill. It skips where a dry run skips, such as a disabled chain or slippage over `MAX_SLIPPAGE_BPS`. It makes no signing call, no RPC write, and no broadcast, even with `WHALE_BROADCAST=true`, and it needs no whale-signer. A strategy that paper trades keeps its own fills, balances, and PnL.
 
 ## Live bridges
 

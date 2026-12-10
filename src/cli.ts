@@ -41,11 +41,11 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     const live = rest.includes("--live");
     const paper = rest.includes("--paper");
     if (live && paper) throw new Error("pass --live or --paper, not both");
-    if (!live && !paper) return { kind, ...shared, idempotencyKey, mode: "dry_run" };
+    if (!live) return { kind, ...shared, idempotencyKey, mode: paper ? "paper" : "dry_run" };
     const notional = flag(rest, "--notional-usd");
     const notionalUsd = notional === null ? Number.NaN : Number(notional);
     if (!(notionalUsd > 0) || !Number.isFinite(notionalUsd)) throw new Error("--notional-usd must be a positive number");
-    return { kind, ...shared, idempotencyKey, mode: live ? "live" : "paper", notionalUsd };
+    return { kind, ...shared, idempotencyKey, mode: "live", notionalUsd };
   }
   if (kind === "balance") {
     const chainKey = flag(rest, "--chain");
@@ -77,7 +77,7 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     if (!idempotencyKey) throw new Error("--idempotency-key is required with --live");
     return { kind, ...liveBridgeSchema.parse({ ...request, idempotencyKey, mode: "live" }) };
   }
-  throw new Error("usage: quote | swap | bridge | balance | perp-positions | transfer | caps | paper | ready | login");
+  throw new Error("usage: quote | swap | bridge | balance | perp-positions | transfer | caps | ready | login");
 }
 
 export function readyArgs(argv: readonly string[]) {
@@ -125,13 +125,6 @@ if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
     .then(({ parseCapsArgs, runCaps }) => process.stdout.write(`${JSON.stringify(runCaps(process.env, parseCapsArgs(process.argv.slice(3))), null, 2)}\n`))
     .catch((error: unknown) => {
       console.error(`whale caps: ${error instanceof Error ? error.message : "failed"}`);
-      process.exit(1);
-    });
-} else if (entry.endsWith("cli.js") && process.argv[2] === "paper") {
-  import("./paper.js")
-    .then(({ runPaper }) => process.stdout.write(`${JSON.stringify(runPaper(process.env, process.argv.slice(3)), null, 2)}\n`))
-    .catch((error: unknown) => {
-      console.error(`whale paper: ${error instanceof Error ? error.message : "failed"}`);
       process.exit(1);
     });
 } else if (entry.endsWith("cli.js") && process.argv[2] === "ready") {

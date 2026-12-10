@@ -16,8 +16,8 @@ export type Asset = {
 export type WalletCommand =
   | { kind: "quote"; sell: Asset; buy: Asset; sellAmount: string; taker: string | null; slippageBps: number; purpose?: "price" }
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "dry_run" }
+  | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "paper" }
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "live"; notionalUsd: number }
-  | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "paper"; notionalUsd: number }
   | ({ kind: "bridge" } & BridgeRequest)
   | { kind: "balance"; chainKey: string; address: string }
   | { kind: "perp_positions" }
@@ -27,12 +27,22 @@ export type WalletCommand =
 
 export type BitcoinWalletView = { kind: "bitcoin_wallet"; status: "read"; network: string; address: string; confirmedSats: string; pendingSats: string; usd: number | null };
 
+export type PaperFill = {
+  chainKey: string;
+  sell: { address: string; symbol: string; amount: string };
+  buy: { address: string; symbol: string; amount: string; quotedAmount: string };
+  route: string[];
+  quoteSource: string;
+  slippageBps: number;
+};
+
 export type WalletResult =
   | { kind: "quote"; status: "quoted"; quote: RouteQuote }
   | { kind: "quote"; status: "skipped"; quote: null; reason: string }
   | { kind: "swap"; report: ExecutionReport }
   | { kind: "swap"; status: "would_swap"; quote: RouteQuote; reason: string }
   | { kind: "swap"; status: "skipped"; quote: null; reason: string }
+  | { kind: "swap"; status: "paper_fill"; fill: PaperFill; reason: string }
   | { kind: "bridge"; plan: RebalancePlan; quotes: BridgeQuote[] }
   | { kind: "balance"; holdings: Holding[]; reason?: string }
   | { kind: "perp_positions"; account: PerpAccount }
@@ -44,7 +54,6 @@ export type WalletResult =
 export type CommandDeps = {
   quote?: (command: Extract<WalletCommand, { kind: "quote" }>) => Promise<RouteQuote | null>;
   execute?: (intent: SwapIntent) => Promise<ExecutionReport>;
-  paperSwap?: (command: Extract<WalletCommand, { kind: "swap"; mode: "paper" }>) => Promise<WalletResult>;
   swapLimits?: { enabledChainKeys: ReadonlySet<string>; maxSlippageBps: number; executionReserveBps: number };
   bridge?: { policy: BridgePolicy; quotes: (route: BridgeRoute) => Promise<BridgeQuote[]> };
   readBalance?: (chainKey: string, address: string) => Promise<{ holdings: Holding[]; reason?: string }>;
@@ -71,8 +80,9 @@ function liveSwapNotPosted(command: Extract<WalletCommand, { kind: "swap"; mode:
 export const DRY_RUN_SWAP_REASON = "dry-run: this is the best signable route Whale quotes now. a live swap quotes again with a price check, so it can take another route or refuse. nothing was signed";
 
 type DryRunSwapResult = Extract<WalletResult, { kind: "swap"; status: "would_swap" | "skipped" }>;
+type QuotedSwap = Extract<WalletCommand, { kind: "swap"; mode: "dry_run" | "paper" }>;
 
-export async function dryRunSwap(command: Extract<WalletCommand, { kind: "swap"; mode: "dry_run" }>, deps: CommandDeps): Promise<DryRunSwapResult> {
+async function dryRunSwap(command: QuotedSwap, deps: CommandDeps): Promise<DryRunSwapResult> {
   const skip = (reason: string): DryRunSwapResult => ({ kind: "swap", status: "skipped", quote: null, reason });
   const spec = chainByKey(command.sell.chainKey);
   if (!spec) return skip(`unknown chain ${command.sell.chainKey}`);
@@ -98,6 +108,29 @@ export async function dryRunSwap(command: Extract<WalletCommand, { kind: "swap";
   const route = pickRoute([quote], command.slippageBps, executionReserveBps);
   if (route.kind === "none") return skip(route.reason);
   return { kind: "swap", status: "would_swap", quote: route, reason: DRY_RUN_SWAP_REASON };
+}
+
+export const PAPER_SWAP_REASON = "paper: a simulated fill from the best signable route Whale quotes now, less slippageBps. nothing was signed or sent";
+
+export function paperFill(command: QuotedSwap, quote: RouteQuote): PaperFill | null {
+  if (!/^\d+$/.test(quote.buyAmount)) return null;
+  const quotedAmount = BigInt(quote.buyAmount);
+  return {
+    chainKey: command.sell.chainKey,
+    sell: { address: command.sell.address, symbol: command.sell.symbol, amount: command.sellAmount },
+    buy: { address: command.buy.address, symbol: command.buy.symbol, amount: ((quotedAmount * BigInt(10_000 - command.slippageBps)) / 10_000n).toString(), quotedAmount: quotedAmount.toString() },
+    route: quote.hops,
+    quoteSource: quote.provider ?? quote.planId,
+    slippageBps: command.slippageBps,
+  };
+}
+
+async function paperSwap(command: QuotedSwap, deps: CommandDeps): Promise<WalletResult> {
+  const quoted = await dryRunSwap(command, deps);
+  if (quoted.status !== "would_swap") return quoted;
+  const fill = paperFill(command, quoted.quote);
+  if (!fill) return { kind: "swap", status: "skipped", quote: null, reason: "the quote has no whole-number output" };
+  return { kind: "swap", status: "paper_fill", fill, reason: PAPER_SWAP_REASON };
 }
 
 export function swapIntent(command: Extract<WalletCommand, { kind: "swap"; mode: "live" }>, now: number): SwapIntent {
@@ -141,10 +174,7 @@ export async function run(command: WalletCommand, deps: CommandDeps = {}): Promi
   }
   if (command.kind === "swap") {
     if (command.mode === "dry_run") return dryRunSwap(command, deps);
-    if (command.mode === "paper") {
-      if (deps.paperSwap) return deps.paperSwap(command);
-      return { kind: "swap", report: { idempotencyKey: command.idempotencyKey, mode: "paper", decision: "skipped", reason: "set HOME, XDG_DATA_HOME or WHALE_PAPER_LEDGER so whale knows where to keep the paper ledger", venue: command.buy.chainKey, route: null, latency: { alertReceivedMs: now } } };
-    }
+    if (command.mode === "paper") return paperSwap(command, deps);
     if (!deps.execute) return liveSwapNotPosted(command, now);
     return { kind: "swap", report: await deps.execute(swapIntent(command, now)) };
   }
