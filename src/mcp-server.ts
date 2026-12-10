@@ -5,6 +5,7 @@ import type { LocalSend, LocalSendOutcome } from "./local-sends.js";
 import { perpOrderSchema } from "./local-perps.js";
 import { bridgeNeedsSigner, bridgeRequestSchema, liveBridgeSchema } from "./schemas.js";
 import { CAPS_TOOL, capsToolRequest, runCaps } from "./caps-command.js";
+import { READY_TOOL, parseReadiness } from "./readiness.js";
 
 const bridgeToolSchema = bridgeRequestSchema.extend({ idempotencyKey: z.string().min(1).max(200).optional(), mode: z.enum(["dry_run", "live"]).optional() });
 
@@ -41,6 +42,7 @@ export const TOOLS = [
   { name: "bitcoin_wallet", description: "Read the native Bitcoin wallet: its P2WPKH address for BITCOIN_NETWORK, the confirmed and pending sats, and the USD value. Send BTC to this address to receive. It moves no money.", inputSchema: { type: "object", properties: {} } },
   { name: "send_bitcoin", description: "Send native BTC to an address in BITCOIN_WITHDRAW_ADDRESSES. sats is an integer number of satoshis. The default dry_run plans the coins and fee and signs nothing. mode live needs whale-signer: Whale refuses a fee rate above BITCOIN_MAX_FEE_RATE, checks its USD caps, and asks whale-signer, whose refusal is final. With WHALE_BROADCAST on, the signed transaction must pass testmempoolaccept through the indexer before it is broadcast. With WHALE_BROADCAST off the signed transaction is returned and not sent.", inputSchema: { type: "object", properties: { idempotencyKey: { type: "string" }, to: { type: "string" }, sats: { type: "string" }, mode: { type: "string", enum: ["dry_run", "live"] } }, required: ["idempotencyKey", "to", "sats"] } },
   CAPS_TOOL,
+  READY_TOOL,
 ] as const;
 
 const sendBitcoinArgs = z.object({ idempotencyKey: z.string().min(1).max(200), to: z.string().min(1).max(100), sats: z.string().max(20), mode: z.enum(["dry_run", "live"]).optional() });
@@ -86,6 +88,11 @@ function commandFrom(name: string, args: Record<string, unknown>, liveSigner: bo
 export async function callTool(deps: McpDeps, name: string, args: Record<string, unknown>): Promise<unknown> {
   if (name === "wallet_status") return callHttp(deps, "/status");
   if (name === "caps") return runCaps(deps.env ?? process.env, capsToolRequest(args));
+  if (name === "ready") {
+    const request = parseReadiness(args);
+    const { readiness } = await import("./readiness-facts.js");
+    return readiness(deps.env ?? process.env, request);
+  }
   if (name === "perp") {
     const order = { kind: "perp" as const, ...perpOrderSchema.parse(args) };
     if (!deps.localSend) return { kind: "perp", status: "skipped", reason: "a perp order needs whale-signer. set WHALE_SIGNER_KEYSTORE and run whale-signer serve" };

@@ -77,7 +77,20 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     if (!idempotencyKey) throw new Error("--idempotency-key is required with --live");
     return { kind, ...liveBridgeSchema.parse({ ...request, idempotencyKey, mode: "live" }) };
   }
-  throw new Error("usage: quote | swap | bridge | balance | perp-positions | transfer | caps | paper | login");
+  throw new Error("usage: quote | swap | bridge | balance | perp-positions | transfer | caps | paper | ready | login");
+}
+
+export function readyArgs(argv: readonly string[]) {
+  const decimals = flag(argv, "--asset-decimals");
+  const optional = (name: string) => flag(argv, name) ?? undefined;
+  return {
+    operation: flag(argv, "--operation"),
+    chainKey: flag(argv, "--chain"),
+    asset: { address: flag(argv, "--asset-address"), symbol: flag(argv, "--asset-symbol"), decimals: decimals === null ? null : Number(decimals) },
+    amount: flag(argv, "--amount"),
+    to: optional("--to"),
+    toChainKey: optional("--to-chain"),
+  };
 }
 
 type CliLiveSend = Exclude<LocalSend, { kind: "send_bitcoin" | "perp" }>;
@@ -119,6 +132,15 @@ if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
     .then(({ runPaper }) => process.stdout.write(`${JSON.stringify(runPaper(process.env, process.argv.slice(3)), null, 2)}\n`))
     .catch((error: unknown) => {
       console.error(`whale paper: ${error instanceof Error ? error.message : "failed"}`);
+      process.exit(1);
+    });
+} else if (entry.endsWith("cli.js") && process.argv[2] === "ready") {
+  Promise.all([import("./readiness.js"), import("./readiness-facts.js")])
+    .then(([{ parseReadiness }, { readiness }]) => readiness(process.env, parseReadiness(readyArgs(process.argv.slice(3)))))
+    .then((result) => process.stdout.write(`${JSON.stringify(result, null, 2)}\n`))
+    .catch(async (error: unknown) => {
+      const { commandErrorText } = await import("./command-callers.js");
+      console.error(`whale ready: ${commandErrorText(process.env, error)}. usage: ready --operation swap|transfer|bridge --chain <chain> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --amount <smallest unit> [--to <address>] [--to-chain <chain>]`);
       process.exit(1);
     });
 } else if (entry.endsWith("cli.js") && process.argv[2] === "login") {
