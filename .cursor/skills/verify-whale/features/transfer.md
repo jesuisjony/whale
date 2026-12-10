@@ -10,7 +10,7 @@ Transfer lets an agent plan sending an asset to an owner address. In dry-run it 
 ## How to get to it (user POV)
 
 - MCP tool `transfer` with `{"idempotencyKey", "asset", "to", "amount", "mode"}`. `mode` defaults to `dry_run`.
-- CLI `transfer --idempotency-key <key> --asset-chain <key> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --to <address> --amount <smallest unit>`. The CLI is always dry-run.
+- CLI `transfer --idempotency-key <key> --asset-chain <key> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --to <address> --amount <smallest unit>`. Without `--live` the CLI is a dry run. With `--live` and no whale-signer it returns the same `skipped` result as the MCP tool.
 - Hosted gateway MCP tool `transfer`. This harness cannot reach it, because it needs Postgres, Google sign-in, and an agent key. Report it as skipped.
 
 ## Driving it with whale-verify

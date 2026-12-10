@@ -70,6 +70,15 @@ Set `WHALE_SIGNER_KEYSTORE` to a whale-signer keystore and the stdio MCP server 
 3. Whale hands the job to whale-signer. Its refusal is a tool error that names the job and the signer's reasons. Whale verifies every signature against the keystore's address.
 4. With `WHALE_BROADCAST` unset, the result is `signed` with the job id and hash. The signed bytes are not returned and nothing is sent.
 
+The CLI runs the same steps through the same code as the MCP tools:
+
+```sh
+node dist/src/cli.js swap --live --notional-usd <usd> --idempotency-key <key> <the dry-run swap flags>
+node dist/src/cli.js transfer --live --idempotency-key <key> --asset-chain <chain> --asset-address <token> --asset-symbol <symbol> --asset-decimals <n> --to <owner address> --amount <smallest unit>
+```
+
+It listens on `WHALE_SIGNER_PORT` for `whale-signer serve` until the send ends. It refuses to start while the MCP server holds that port, and returns `skipped` with what to set while `WHALE_SIGNER_KEYSTORE` is unset. Without `--live`, `swap` and `transfer` stay dry runs.
+
 The daily USD total for local sends is kept in `<keystore name>.spend.json` beside `WHALE_SIGNER_KEYSTORE`, so a restarted MCP server counts what was already spent today. With `WHALE_BROADCAST` and `DATABASE_URL` set, it is kept in Postgres instead. Whale refuses every live local send while that file is not a Whale spend file. whale-signer's own ledger is a second limit, and it also survives a restart.
 
 ## Caps
