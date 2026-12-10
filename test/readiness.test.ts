@@ -192,6 +192,7 @@ test("allowance_missing when no known spender may pull the amount, and a bridge 
   const swap = only(await check(env, SWAP, { allowance: 4_999_999n }), "allowance_missing");
   assert.deepEqual({ ...swap, nextAction: undefined }, { type: "allowance_missing", severity: "blocking", operation: "swap", chainKey: "base", token: USDC.address, symbol: "USDC", spenders: [ROUTER], needed: "5000000", nextAction: undefined });
   assert.match(swap.nextAction, /Whale sends no approval for a swap/);
+  assert.deepEqual(await check(env, SWAP, { allowance: 5_000_000n }), { ready: true, blockers: [] });
   const bridge = only(await check(env, BRIDGE, { allowance: 0n }), "allowance_missing");
   assert.deepEqual(bridge.spenders, bridgeSpenders(8453));
   assert.match(bridge.nextAction, /ALLOW_HOT_APPROVAL=true/);
