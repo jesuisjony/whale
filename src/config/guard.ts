@@ -76,6 +76,10 @@ export function routerAllowlist(env: NodeJS.ProcessEnv): Record<number, string[]
   return map;
 }
 
+export function withdrawListed(config: Pick<AppConfig, "withdrawAllowlist">, address: string): boolean {
+  return config.withdrawAllowlist.some((item) => item.toLowerCase() === address.toLowerCase());
+}
+
 function isOwnerAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value) || isSolanaAddress(value);
 }

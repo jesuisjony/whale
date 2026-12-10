@@ -37,9 +37,9 @@ The layout follows the Binah rules at <https://github.com/jesuisjony/binah> (rul
 
 ## How an agent calls Whale
 
-MCP. `pnpm run start:mcp` speaks stdio. The tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `send_bitcoin`, and `caps`. Each tool parses its arguments into a `WalletCommand`, except `wallet_status` (`GET /status`), `perp` (`PerpOrder`), and `caps` ([Caps](#caps)). Host manifests live in `.grok-plugin`, `.claude-plugin`, `.codex-plugin`, `.muse-plugin`, and the root `plugin.json` for Hermes. Each starts `scripts/mcp-server.mjs`, which builds a fresh clone on its first start, so an install straight from GitHub lists the tools. The skill is `skills/whale-wallet/SKILL.md`.
+MCP. `pnpm run start:mcp` speaks stdio. The tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `send_bitcoin`, `caps`, and `ready`. Each tool parses its arguments into a `WalletCommand`, except `wallet_status` (`GET /status`), `perp` (`PerpOrder`), `caps` ([Caps](#caps)), and `ready` ([Readiness](#readiness)). Host manifests live in `.grok-plugin`, `.claude-plugin`, `.codex-plugin`, `.muse-plugin`, and the root `plugin.json` for Hermes. Each starts `scripts/mcp-server.mjs`, which builds a fresh clone on its first start, so an install straight from GitHub lists the tools. The skill is `skills/whale-wallet/SKILL.md`.
 
-CLI. After `pnpm run build`, `node dist/src/cli.js quote` takes `--sell-chain`, `--sell-address`, `--sell-symbol`, `--buy-chain`, `--buy-address`, `--buy-symbol`, `--sell-amount`, and `--slippage-bps`. `swap`, `bridge`, `balance`, `perp-positions`, `transfer`, `caps`, and `paper` are the other commands. `swap --paper --notional-usd <usd>` runs a [paper swap](#paper-swaps). `bridge` takes `--from-chain`, `--to-chain`, `--asset` (USDC or USDT), `--amount` in the smallest unit, and `--to`. `bridge --live --idempotency-key <key>` signs it through whale-signer, as [Live bridges](#live-bridges) describes. `login` signs a machine with no browser in to a hosted gateway by device code. See [Hosted gateway](docs/agent-integrations.md#hosted-gateway).
+CLI. After `pnpm run build`, `node dist/src/cli.js quote` takes `--sell-chain`, `--sell-address`, `--sell-symbol`, `--buy-chain`, `--buy-address`, `--buy-symbol`, `--sell-amount`, and `--slippage-bps`. `swap`, `bridge`, `balance`, `perp-positions`, `transfer`, `caps`, `paper`, and `ready` are the other commands. `swap --paper --notional-usd <usd>` runs a [paper swap](#paper-swaps). `bridge` takes `--from-chain`, `--to-chain`, `--asset` (USDC or USDT), `--amount` in the smallest unit, and `--to`. `bridge --live --idempotency-key <key>` signs it through whale-signer, as [Live bridges](#live-bridges) describes. `login` signs a machine with no browser in to a hosted gateway by device code. See [Hosted gateway](docs/agent-integrations.md#hosted-gateway).
 
 HTTP. `pnpm run start:executor` serves `/health`, `/status`, `/execute`, `/rebalance`, and `/withdraw`. `/execute` with the executor token forces dry-run. A strategy bearer can ask the engine to run under that strategy's cap. This service does not accept listing alerts.
 
@@ -100,6 +100,33 @@ node dist/src/cli.js caps clear --all
 Caps are saved in `$XDG_CONFIG_HOME/whale/caps.json`, or `~/.config/whale/caps.json`, or the file `WHALE_CAPS_FILE` names. The file is written to a fresh 0600 file and renamed into place. A file that does not parse refuses to load, so a broken file never reads as unlimited. The CLI, the MCP server, the local signer path, and the executor read it at start, and the MCP server reads it again before each live send, so a change applies to the next send without a restart. The environment variables below still set caps. When both set the same cap, the stricter one wins, and `caps clear` cannot lift a cap the environment sets.
 
 whale-signer keeps its own policy file in token units. Any limit missing from it is unlimited too. The hosted gateway keeps its per-wallet policy, which the owner edits on the dashboard.
+
+## Readiness
+
+Before a live swap, transfer, or bridge, an agent can ask Whale whether the send can run now and what is missing if not. The MCP tool is `ready`. The CLI takes the same request:
+
+```sh
+node dist/src/cli.js ready --operation transfer --chain base --asset-address <token> --asset-symbol USDC --asset-decimals 6 --amount <smallest unit> --to <owner address>
+```
+
+`--operation` is `swap`, `transfer`, or `bridge`. For a swap, the asset is the one sold. A transfer needs `--to`. A bridge moves USDC or USDT and needs `--to` and `--to-chain`. The MCP tool names the fields `operation`, `chainKey`, `asset` with `address`, `symbol`, and `decimals`, `amount`, `to`, and `toChainKey`.
+
+The answer holds `ready` and a list of `blockers`. Each blocker has a `type`, a `severity`, the facts behind it, and one `nextAction`. `ready` is false while any blocker has severity `blocking`.
+
+| Type | Severity | Reported when |
+| --- | --- | --- |
+| `no_signer` | blocking | `WHALE_SIGNER_KEYSTORE` is unset. Whale knows no wallet address, so it skips the balance, gas, and allowance checks |
+| `signer_unreachable` | blocking | The keystore, its token file, or the whale-signer settings cannot be read. The reason is a fixed text with no path and no file content |
+| `insufficient_funds` | blocking | The wallet holds less of the asset than the amount |
+| `insufficient_gas` | blocking | The native balance left after the send would be under the chain's native reserve, the same floor a live native transfer keeps |
+| `cap_exceeded` | blocking | The amount in USD is over a set cap, counting today's spend from the whale-signer spend file for a daily cap. It names the cap, the chain of a per-chain cap, the limit, and the layer that set it: `env`, `whale caps`, or `env and whale caps` |
+| `destination_not_allowed` | blocking | `to` is not in `OWNER_WITHDRAW_ADDRESSES` |
+| `chain_disabled` | blocking | The chain is disabled, its support tier is not `live`, or no RPC is configured for it |
+| `allowance_missing` | blocking | No known spender may pull the ERC-20 amount. For a swap the spenders are the chain's allowlisted routers, and Whale sends no approval for a swap. For a bridge they are the LI.FI and Across contracts, and the check runs only while `ALLOW_HOT_APPROVAL` is off, because with it on Whale approves the exact amount during the bridge |
+| `broadcast_off` | info | `WHALE_BROADCAST` is off. A dry run and signing still work, and only a real send is off |
+| `price_unavailable` | blocking | Whale has no USD price for the asset, so it cannot check the caps |
+
+`ready` reads the config, the caps with their source as `caps show` prints them, whale-signer's public addresses, balances, the USD price, allowances, and `OWNER_WITHDRAW_ADDRESSES`. It signs nothing, sends nothing, starts no whale-signer queue, and moves no money. It reports a wallet address, never a token, a keystore path, or keystore content. A failed RPC read is a tool error, not a blocker. With `WHALE_BROADCAST=true` and `DATABASE_URL` set, the day's spend lives in Postgres, and `ready` counts no earlier spend toward a daily cap.
 
 ## Paper swaps
 
