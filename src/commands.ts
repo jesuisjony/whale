@@ -17,6 +17,7 @@ export type WalletCommand =
   | { kind: "quote"; sell: Asset; buy: Asset; sellAmount: string; taker: string | null; slippageBps: number; purpose?: "price" }
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "dry_run" }
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "live"; notionalUsd: number }
+  | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "paper"; notionalUsd: number }
   | ({ kind: "bridge" } & BridgeRequest)
   | { kind: "balance"; chainKey: string; address: string }
   | { kind: "perp_positions" }
@@ -43,6 +44,7 @@ export type WalletResult =
 export type CommandDeps = {
   quote?: (command: Extract<WalletCommand, { kind: "quote" }>) => Promise<RouteQuote | null>;
   execute?: (intent: SwapIntent) => Promise<ExecutionReport>;
+  paperSwap?: (command: Extract<WalletCommand, { kind: "swap"; mode: "paper" }>) => Promise<WalletResult>;
   swapLimits?: { enabledChainKeys: ReadonlySet<string>; maxSlippageBps: number; executionReserveBps: number };
   bridge?: { policy: BridgePolicy; quotes: (route: BridgeRoute) => Promise<BridgeQuote[]> };
   readBalance?: (chainKey: string, address: string) => Promise<{ holdings: Holding[]; reason?: string }>;
@@ -68,8 +70,10 @@ function liveSwapNotPosted(command: Extract<WalletCommand, { kind: "swap"; mode:
 
 export const DRY_RUN_SWAP_REASON = "dry-run: this is the best signable route Whale quotes now. a live swap quotes again with a price check, so it can take another route or refuse. nothing was signed";
 
-async function dryRunSwap(command: Extract<WalletCommand, { kind: "swap"; mode: "dry_run" }>, deps: CommandDeps): Promise<WalletResult> {
-  const skip = (reason: string): WalletResult => ({ kind: "swap", status: "skipped", quote: null, reason });
+type DryRunSwapResult = Extract<WalletResult, { kind: "swap"; status: "would_swap" | "skipped" }>;
+
+export async function dryRunSwap(command: Extract<WalletCommand, { kind: "swap"; mode: "dry_run" }>, deps: CommandDeps): Promise<DryRunSwapResult> {
+  const skip = (reason: string): DryRunSwapResult => ({ kind: "swap", status: "skipped", quote: null, reason });
   const spec = chainByKey(command.sell.chainKey);
   if (!spec) return skip(`unknown chain ${command.sell.chainKey}`);
   if (command.buy.chainKey !== spec.key) return skip(`a swap sells and buys on one chain. use bridge to move between ${spec.key} and ${command.buy.chainKey}`);
@@ -137,6 +141,10 @@ export async function run(command: WalletCommand, deps: CommandDeps = {}): Promi
   }
   if (command.kind === "swap") {
     if (command.mode === "dry_run") return dryRunSwap(command, deps);
+    if (command.mode === "paper") {
+      if (deps.paperSwap) return deps.paperSwap(command);
+      return { kind: "swap", report: { idempotencyKey: command.idempotencyKey, mode: "paper", decision: "skipped", reason: "set HOME, XDG_DATA_HOME or WHALE_PAPER_LEDGER so whale knows where to keep the paper ledger", venue: command.buy.chainKey, route: null, latency: { alertReceivedMs: now } } };
+    }
     if (!deps.execute) return liveSwapNotPosted(command, now);
     return { kind: "swap", report: await deps.execute(swapIntent(command, now)) };
   }
