@@ -6,7 +6,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { liveBridgeFromCli, parseCommand } from "../src/cli.js";
+import { liveSendFromCli, parseCommand } from "../src/cli.js";
+import { run } from "../src/commands.js";
+import { callTool } from "../src/mcp-server.js";
 import { bridgeNeedsSigner, type LiveBridge } from "../src/local-bridge.js";
 import type { LocalSend } from "../src/local-sends.js";
 import type { LocalSignerSession } from "../src/local-signer-session.js";
@@ -27,15 +29,15 @@ test("cli bridge --live builds the same order as the mcp bridge tool and needs a
 });
 
 test("a cli live bridge without whale-signer is skipped, and a session is closed after its send", async () => {
-  assert.equal(await liveBridgeFromCli(ORDER, {}, () => undefined, async () => null), bridgeNeedsSigner);
+  assert.equal(await liveSendFromCli(ORDER, {}, () => undefined, async () => null), bridgeNeedsSigner);
   const sent: LocalSend[] = [];
   const lines: string[] = [];
   let closed = 0;
   const session = (send: LocalSignerSession["send"]): LocalSignerSession => ({ send, queueUrl: "http://127.0.0.1:1", close: async () => void closed++ });
-  const result = await liveBridgeFromCli(ORDER, {}, (line) => lines.push(line), async () => session(async (item) => (sent.push(item), { kind: "bridge", status: "signed" }) as never));
+  const result = await liveSendFromCli(ORDER, {}, (line) => lines.push(line), async () => session(async (item) => (sent.push(item), { kind: "bridge", status: "signed" }) as never));
   assert.deepEqual([result, sent, closed], [{ kind: "bridge", status: "signed" }, [ORDER], 1]);
   assert.match(lines.join(""), /whale-signer serve --gateway http:\/\/127\.0\.0\.1:1 /);
-  await assert.rejects(liveBridgeFromCli(ORDER, {}, () => undefined, async () => session(async () => Promise.reject(new Error("refused")))), /refused/);
+  await assert.rejects(liveSendFromCli(ORDER, {}, () => undefined, async () => session(async () => Promise.reject(new Error("refused")))), /refused/);
   assert.equal(closed, 2);
 });
 
@@ -75,6 +77,54 @@ test("the cli refuses a live bridge over a set MAX_BRIDGE_USD before it quotes, 
     const unsigned = await runCli([...ARGS, "--live", "--idempotency-key", "b1"], { OWNER_WITHDRAW_ADDRESSES: OWN });
     assert.deepEqual([unsigned.status, JSON.parse(unsigned.stdout)], [0, bridgeNeedsSigner]);
   } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+const BASE_ETH = { chain: { kind: "evm", chainId: 8453 }, chainKey: "base", address: `0x${"ee".repeat(20)}`, symbol: "ETH", decimals: 18 };
+const BASE_USDC = { chain: { kind: "evm", chainId: 8453 }, chainKey: "base", address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", symbol: "USDC", decimals: 6 };
+const SWAP = ["swap", "--sell-chain", "base", "--sell-address", BASE_ETH.address, "--sell-symbol", "ETH", "--sell-decimals", "18", "--buy-chain", "base", "--buy-address", BASE_USDC.address, "--buy-symbol", "USDC", "--buy-decimals", "6", "--sell-amount", "1000000000000000", "--slippage-bps", "50", "--idempotency-key", "s1"];
+const TRANSFER = ["transfer", "--asset-chain", "base", "--asset-address", BASE_ETH.address, "--asset-symbol", "ETH", "--asset-decimals", "18", "--idempotency-key", "t1", "--to", OWN, "--amount", "1000"];
+
+test("cli swap --live and the mcp swap tool hand the same order to the same local send", async () => {
+  const sent: LocalSend[] = [];
+  const send: LocalSignerSession["send"] = async (item) => (sent.push(item), { kind: "swap", status: "signed" }) as never;
+  const order = parseCommand([...SWAP, "--live", "--notional-usd", "4"]);
+  assert.ok(order.kind === "swap" && order.mode === "live");
+  await liveSendFromCli(order, {}, () => undefined, async () => ({ send, queueUrl: "http://127.0.0.1:1", close: async () => undefined }));
+  await callTool({ executorUrl: "http://127.0.0.1:1", executorAuthToken: null, localSend: send }, "swap", { idempotencyKey: "s1", sell: BASE_ETH, buy: BASE_USDC, sellAmount: "1000000000000000", slippageBps: 50, mode: "live", notionalUsd: 4 });
+  assert.equal(sent.length, 2);
+  assert.deepEqual(sent[0], sent[1]);
+});
+
+test("cli transfer without --live stays a dry run, and a live transfer or swap without whale-signer is skipped with what to set", async () => {
+  const dry = parseCommand(TRANSFER);
+  assert.ok(dry.kind === "transfer");
+  assert.equal(dry.mode, "dry_run");
+  assert.deepEqual(await run(dry), { kind: "transfer", status: "would_send", reason: `dry-run transfer of 1000 to ${OWN}. nothing was broadcast` });
+  const live = parseCommand([...TRANSFER, "--live"]);
+  assert.ok(live.kind === "transfer" && live.mode === "live");
+  const mcp = { executorUrl: "http://127.0.0.1:1", executorAuthToken: null };
+  assert.deepEqual(await liveSendFromCli(live, {}, () => undefined), await callTool(mcp, "transfer", { idempotencyKey: "t1", asset: BASE_ETH, to: OWN, amount: "1000", mode: "live" }));
+  const swap = parseCommand([...SWAP, "--live", "--notional-usd", "4"]);
+  assert.ok(swap.kind === "swap" && swap.mode === "live");
+  assert.deepEqual(await liveSendFromCli(swap, {}, () => undefined), { kind: "swap", status: "skipped", reason: "a live swap needs whale-signer. set WHALE_SIGNER_KEYSTORE and run whale-signer serve" });
+});
+
+test("a cli live send refuses with a clear message while another process holds the whale-signer port", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "whale-cli-"));
+  const holder = createServer();
+  await new Promise<void>((resolve) => holder.listen(0, "127.0.0.1", resolve));
+  try {
+    const keystore = path.join(dir, "keystore.json");
+    writeFileSync(keystore, JSON.stringify({ evmAddress: "0x000000000000000000000000000000000000dEaD", solanaAddress: "11111111111111111111111111111111" }));
+    writeFileSync(path.join(dir, "keystore.token"), "t".repeat(40));
+    const env = { WHALE_SIGNER_KEYSTORE: keystore, WHALE_SIGNER_PORT: String((holder.address() as AddressInfo).port) };
+    const live = parseCommand([...TRANSFER, "--live"]);
+    assert.ok(live.kind === "transfer" && live.mode === "live");
+    await assert.rejects(liveSendFromCli(live, env, () => undefined), /is in use, most likely by the Whale MCP server/);
+  } finally {
+    await new Promise<void>((resolve) => holder.close(() => resolve()));
     rmSync(dir, { recursive: true, force: true });
   }
 });

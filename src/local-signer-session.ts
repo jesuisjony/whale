@@ -20,6 +20,7 @@ export async function openLocalSignerSession(env: NodeJS.ProcessEnv): Promise<Lo
   const { localSender } = await import("./local-sends.js");
   const { port } = setup;
   const queue = await startSignerQueue({ token: setup.token, port, answerTimeoutMs: setup.answerTimeoutMs }).catch((error: unknown) => {
+    if ((error as NodeJS.ErrnoException).code === "EADDRINUSE") throw new Error(`127.0.0.1:${port} is in use, most likely by the Whale MCP server, which holds the whale-signer port. Send through its tools, or stop it and run this again`);
     throw new Error(`cannot listen for whale-signer on 127.0.0.1:${port}: ${error instanceof Error ? error.message : String(error)}`);
   });
   try {

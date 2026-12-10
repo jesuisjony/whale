@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { randomUUID } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -17,6 +17,9 @@ import { execute, resetExecutorState, type ExecutorDeps } from "../src/executor.
 import { createExecutor } from "../src/executor-server.js";
 import { localSender } from "../src/local-sends.js";
 import { runCaps } from "../src/caps-command.js";
+import { liveSendFromCli, parseCommand } from "../src/cli.js";
+import { openLocalSignerSession } from "../src/local-signer-session.js";
+import { callTool } from "../src/mcp-server.js";
 import { closeSpendPools, reconcileReserved } from "../src/spend.js";
 import { startSignerQueue, type SignerQueue } from "../src/signer-queue.js";
 import { resetTokenDecimals, resolveTokenDecimals } from "../src/token-decimals.js";
@@ -95,7 +98,7 @@ async function fakeChain(sendFails = false): Promise<Chain> {
   return { url, sent, close: () => new Promise((resolve) => { server.close(() => resolve()); server.closeAllConnections(); }) };
 }
 
-function signEveryJob(queue: SignerQueue, seen: Job[]): () => void {
+function signEveryJob(queue: Pick<SignerQueue, "url">, seen: Job[]): () => void {
   let stopped = false;
   void (async () => {
     while (!stopped) {
@@ -416,3 +419,76 @@ test("caps an agent sets apply to the next live transfer of a running sender on 
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  return port;
+}
+
+const CLI_TRANSFER = ["transfer", "--asset-chain", "base", "--asset-address", ETH, "--asset-symbol", "ETH", "--asset-decimals", "18"];
+
+async function withCliSigner(env: Record<string, string>, run: (cli: (args: string[]) => Promise<unknown>, mcp: (name: string, args: Record<string, unknown>) => Promise<unknown>, chain: Chain, jobs: Job[]) => Promise<void>): Promise<void> {
+  resetSendClients();
+  resetTokenDecimals();
+  const dir = mkdtempSync(path.join(tmpdir(), "whale-cli-live-"));
+  const chain = await fakeChain();
+  const jobs: Job[] = [];
+  const stops: (() => void)[] = [];
+  const keystore = path.join(dir, "keystore.json");
+  writeFileSync(keystore, JSON.stringify({ evmAddress: evm.address, solanaAddress: solana.publicKey.toBase58() }));
+  writeFileSync(path.join(dir, "keystore.token"), TOKEN);
+  const full = { WHALE_SIGNER_KEYSTORE: keystore, WHALE_SIGNER_PORT: String(await freePort()), WHALE_CAPS_FILE: path.join(dir, "caps.json"), OWNER_WITHDRAW_ADDRESSES: DEST, RPC_URL_8453: chain.url, COINGECKO_API_BASE: chain.url, DEXSCREENER_API_BASE: chain.url, ...env };
+  const open = async (opened: NodeJS.ProcessEnv) => {
+    const session = await openLocalSignerSession(opened);
+    if (session) stops.push(signEveryJob({ url: session.queueUrl }, jobs));
+    return session;
+  };
+  const cli = async (args: string[]) => {
+    const order = parseCommand(args);
+    assert.ok("mode" in order && order.mode === "live" && (order.kind === "transfer" || order.kind === "swap"));
+    return liveSendFromCli(order, full, () => undefined, open);
+  };
+  const mcp = async (name: string, args: Record<string, unknown>) => {
+    const session = await open(full);
+    assert.ok(session);
+    try {
+      return await callTool({ executorUrl: "http://127.0.0.1:1", executorAuthToken: null, env: full, localSend: session.send }, name, args);
+    } finally {
+      await session.close();
+    }
+  };
+  try {
+    await run(cli, mcp, chain, jobs);
+  } finally {
+    for (const stop of stops) stop();
+    await chain.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+test("cli transfer --live signs through whale-signer and, with WHALE_BROADCAST unset, sends nothing", () =>
+  withCliSigner({}, async (cli, _mcp, chain, jobs) => {
+    const result = (await cli([...CLI_TRANSFER, "--live", "--idempotency-key", "cli-t1", "--to", DEST, "--amount", "1000000000000000"])) as { kind: string; status: string; broadcast: boolean };
+    assert.deepEqual([result.kind, result.status, result.broadcast], ["transfer", "signed", false], JSON.stringify(result));
+    assert.deepEqual([jobs.length, chain.sent.length], [1, 0]);
+  }));
+
+test("cli transfer --live refuses a destination outside OWNER_WITHDRAW_ADDRESSES and an amount over a set cap, as the mcp transfer tool does", () =>
+  withCliSigner({ MAX_USD_PER_TRADE: "1" }, async (cli, mcp, chain, jobs) => {
+    const stranger = `0x${"33".repeat(20)}`;
+    const asset = onBase(ETH, "ETH", 18);
+    const cases = [
+      { key: "outside", to: stranger, amount: "100000000000000", reason: "destination is not in OWNER_WITHDRAW_ADDRESSES" },
+      { key: "over-cap", to: DEST, amount: "1000000000000000", reason: "notional exceeds 1 USD" },
+    ];
+    for (const item of cases) {
+      const viaCli = await cli([...CLI_TRANSFER, "--live", "--idempotency-key", `cli-${item.key}`, "--to", item.to, "--amount", item.amount]);
+      const viaMcp = await mcp("transfer", { idempotencyKey: `mcp-${item.key}`, asset, to: item.to, amount: item.amount, mode: "live" });
+      assert.deepEqual(viaCli, viaMcp, item.key);
+      assert.deepEqual([(viaCli as { status: string }).status, (viaCli as { reason: string }).reason], ["skipped", item.reason], item.key);
+    }
+    assert.deepEqual([jobs.length, chain.sent.length], [0, 0]);
+  }));

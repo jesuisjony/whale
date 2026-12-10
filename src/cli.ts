@@ -1,5 +1,6 @@
 import { chainByKey } from "./chains.js";
-import { run, type Asset, type WalletCommand, type WalletResult } from "./commands.js";
+import { run, type Asset, type WalletCommand } from "./commands.js";
+import type { LocalSend } from "./local-sends.js";
 import { openLocalSignerSession, serveHint } from "./local-signer-session.js";
 import { SMALLEST_UNIT, bridgeNeedsSigner, liveBridgeSchema, type LiveBridge } from "./schemas.js";
 
@@ -58,7 +59,7 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     const to = flag(rest, "--to");
     const amount = flag(rest, "--amount");
     if (!idempotencyKey || !to || !amount) throw new Error("--idempotency-key, --to, and --amount are required");
-    return { kind, idempotencyKey, asset: asset(rest, "asset"), to, amount, mode: "dry_run" };
+    return { kind, idempotencyKey, asset: asset(rest, "asset"), to, amount, mode: rest.includes("--live") ? "live" : "dry_run" };
   }
   if (kind === "bridge") {
     const fromChainKey = flag(rest, "--from-chain");
@@ -79,24 +80,18 @@ export function parseCommand(argv: readonly string[]): CliCommand {
   throw new Error("usage: quote | swap | bridge | balance | perp-positions | transfer | caps | paper | login");
 }
 
-function liveSwapSkipped(command: Extract<WalletCommand, { kind: "swap"; mode: "live" }>): WalletResult {
-  return {
-    kind: "swap",
-    report: {
-      idempotencyKey: command.idempotencyKey,
-      mode: "live",
-      decision: "skipped",
-      reason: "WHALE_BROADCAST is unset, so this live swap was skipped",
-      venue: command.buy.chainKey,
-      route: null,
-      latency: { alertReceivedMs: Date.now() },
-    },
-  };
+type CliLiveSend = Exclude<LocalSend, { kind: "send_bitcoin" | "perp" }>;
+
+function liveSend(command: CliCommand): CliLiveSend | null {
+  if (command.kind === "bridge") return "mode" in command ? command : null;
+  if (command.kind === "swap" && command.mode === "live") return command;
+  if (command.kind === "transfer" && command.mode === "live") return command;
+  return null;
 }
 
-export async function liveBridgeFromCli(order: LiveBridge, env: NodeJS.ProcessEnv, log: (line: string) => void, open = openLocalSignerSession): Promise<unknown> {
+export async function liveSendFromCli(order: CliLiveSend, env: NodeJS.ProcessEnv, log: (line: string) => void, open = openLocalSignerSession): Promise<unknown> {
   const session = await open(env);
-  if (!session) return bridgeNeedsSigner;
+  if (!session) return order.kind === "bridge" ? bridgeNeedsSigner : { kind: order.kind, status: "skipped", reason: `a live ${order.kind} needs whale-signer. set WHALE_SIGNER_KEYSTORE and run whale-signer serve` };
   log(serveHint(session.queueUrl));
   try {
     return await session.send(order);
@@ -141,19 +136,16 @@ if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
     console.error(error instanceof Error ? error.message : "command failed");
     process.exit(1);
   }
-  if (command.kind === "swap" && command.mode === "live" && process.env.WHALE_BROADCAST !== "true") {
-    process.stdout.write(`${JSON.stringify(liveSwapSkipped(command))}\n`);
-  } else {
-    const parsed = command;
-    const pending = parsed.kind === "bridge" && "mode" in parsed ? liveBridgeFromCli(parsed, process.env, (line) => process.stderr.write(line)) : depsFor(parsed).then((deps) => run(parsed, deps));
-    pending
-      .then((result) => {
-        process.stdout.write(`${JSON.stringify(result)}\n`);
-      })
-      .catch(async (error: unknown) => {
-        const { commandErrorText } = await import("./command-callers.js");
-        console.error(commandErrorText(process.env, error));
-        process.exit(1);
-      });
-  }
+  const parsed = command;
+  const order = liveSend(parsed);
+  const pending = order ? liveSendFromCli(order, process.env, (line) => process.stderr.write(line)) : depsFor(parsed).then((deps) => run(parsed, deps));
+  pending
+    .then((result) => {
+      process.stdout.write(`${JSON.stringify(result)}\n`);
+    })
+    .catch(async (error: unknown) => {
+      const { commandErrorText } = await import("./command-callers.js");
+      console.error(commandErrorText(process.env, error));
+      process.exit(1);
+    });
 }

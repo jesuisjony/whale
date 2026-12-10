@@ -112,7 +112,7 @@ test("swap stays dry-run unless --live carries a positive notional", () => {
   assert.throws(() => parseCommand([...swapArgs, "--live", "--notional-usd", "0"]), /--notional-usd must be a positive number/);
   const transfer = parseCommand(["transfer", "--idempotency-key", "t1", "--to", "0xabc", "--amount", "1", "--asset-chain", "base", "--asset-address", sell.address, "--asset-symbol", "USDC", "--asset-decimals", "6", "--live"]);
   assert.equal(transfer.kind, "transfer");
-  if (transfer.kind === "transfer") assert.equal(transfer.mode, "dry_run");
+  if (transfer.kind === "transfer") assert.equal(transfer.mode, "live");
 });
 
 test("balance filtering does not merge distinct Solana addresses that differ only by case", async () => {
