@@ -19,4 +19,3 @@
 - Agent commits end with an AI co-author trailer.
 - A review finding names file:line and a concrete failure scenario. Without a scenario, leave it out.
 - Formal verification stays declined unless Jhonny asks for it.
-- Changes to `signer/` or the signing policy wait for Jhonny.
