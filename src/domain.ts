@@ -188,7 +188,7 @@ export type SendResult =
 
 export type ExecutionReport = {
   idempotencyKey: string;
-  mode: "dry_run" | "live" | "paper";
+  mode: "dry_run" | "live";
   decision: "would_send" | "sent" | "skipped";
   reason: string;
   venue: string;

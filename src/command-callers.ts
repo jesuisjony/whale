@@ -8,13 +8,10 @@ import { quoteHop } from "./clients.js";
 import type { BitcoinWalletView, CommandDeps, WalletCommand } from "./commands.js";
 import { configSecrets, loadConfig, rpcLists, type AppConfig } from "./config.js";
 import type { ExecutionReport, Holding, RouteQuote, SwapIntent } from "./domain.js";
-import { paperLedgerPath, paperSwap } from "./paper.js";
 import { readPerpAccount } from "./perp-state.js";
 import { chainAddresses, type BridgePolicy } from "./rebalance.js";
 import { redactError, urlSecretForms } from "./redact.js";
 import { evmReadClient, solanaConnection } from "./rpc.js";
-import { screenToken } from "./screening.js";
-import { usdPrices } from "./usd-prices.js";
 import { keystorePublic, whaleSignerEvmAddress } from "./whale-signer.js";
 
 const SPL_TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"] as const;
@@ -198,20 +195,7 @@ export function commandDeps(env: NodeJS.ProcessEnv, command: WalletCommand, fetc
   if (command.kind === "swap" && command.mode !== "live") {
     const config = loadConfig(env);
     const swapLimits = { enabledChainKeys: config.enabledChainKeys, maxSlippageBps: config.maxSlippageBps, executionReserveBps: config.minExecutionSlippageBps ?? 0 };
-    const quoting = quoteProviderConfigured(env) ? { swapLimits, quote: (item: Extract<WalletCommand, { kind: "quote" }>) => quoteWithHop(env, item) } : { swapLimits };
-    if (command.mode === "dry_run") return quoting;
-    const ledger = paperLedgerPath(env);
-    if (!ledger) return {};
-    return {
-      paperSwap: (paper) =>
-        paperSwap(paper, {
-          ledger,
-          caps: config,
-          ...quoting,
-          screen: async (asset) => (config.screening ? screenToken(config, { chainKey: asset.chainKey, chain: asset.chain, contract: asset.address }, fetchImpl) : "allow"),
-          prices: (assets) => usdPrices(config, assets),
-        }),
-    };
+    return quoteProviderConfigured(env) ? { swapLimits, quote: (item) => quoteWithHop(env, item) } : { swapLimits };
   }
   if (command.kind === "swap" && command.mode === "live" && env.WHALE_BROADCAST === "true") return { execute: (intent) => postIntent(env, intent) };
   return {};
