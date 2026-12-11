@@ -90,9 +90,9 @@ A hosted Whale exposes one MCP endpoint, `https://<gateway>/mcp`. A client that 
 | OpenAI Agents SDK | `MCPServerStreamableHttp(params={"url": "https://<gateway>/mcp", "headers": {"Authorization": "Bearer whale_..."}})` |
 | VPS, SSH, no browser | `WHALE_GATEWAY_URL=https://<gateway> node dist/src/cli.js login`. It prints a code and `https://<gateway>/device`. Approve it there from any signed-in phone or computer. The tokens go to `~/.config/whale/credentials` (or `$XDG_CONFIG_HOME/whale/credentials`, or `WHALE_CREDENTIALS`) with mode 0600 and are never printed. The stdio forwarder reads that file |
 | Stdio-only clients | Run `node scripts/mcp-server.mjs` with `WHALE_GATEWAY_URL` set. The local server then forwards every message to the gateway instead of using local tools. With `WHALE_API_KEY` set it sends that agent key. Without one it signs in with OAuth. See [Stdio forwarder sign-in](#stdio-forwarder-sign-in) |
-| A bot written in TypeScript | `createHostedClient({ gatewayUrl, apiKey })` from this package: `walletStatus`, `depositAddress`, `balance`, `quote`, `swap`, `transfer`, or `call(tool, args)`. It has no dependencies |
+| A bot written in TypeScript | `createHostedClient({ gatewayUrl, apiKey })` from this package: `walletStatus`, `depositAddress`, `balance`, `quote`, `swap`, `transfer`, `bridge`, or `call(tool, args)`. It has no dependencies |
 
-Every path reaches the same tools under the same agent limits, wallet policy, approvals, and audit trail. Hosted sends are dry-run until hosted live opens.
+Every path reaches the same tools under the same agent limits, wallet policy, approvals, and audit trail. Hosted sends, including `bridge`, are dry-run until hosted live opens: `bridge` ranks LI.FI, Across, and Relay quotes by fee and always returns `broadcast: false`.
 
 ### Stdio forwarder sign-in
 

@@ -17,6 +17,7 @@ export const hostedCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("quote"), chainKey, sellToken: address, buyToken: address, sellAmount: hostedAmount, slippageBps, taker: address.nullable(), purpose: z.literal("price").optional() }).strict(),
   z.object({ kind: z.literal("swap"), chainKey, sellToken: address, buyToken: address, sellAmount: hostedAmount, slippageBps, taker: address.nullable(), idempotencyKey }).strict(),
   z.object({ kind: z.literal("transfer"), chainKey, token: address, to: address, amount: hostedAmount, idempotencyKey }).strict(),
+  z.object({ kind: z.literal("bridge"), fromChainKey: chainKey, toChainKey: chainKey, asset: z.enum(["USDC", "USDT"]), to: address, amount: hostedAmount, sender: address, idempotencyKey }).strict(),
   z.object({ kind: z.literal("balance"), chainKey, address }).strict(),
 ]);
 export type HostedCommand = z.infer<typeof hostedCommandSchema>;
@@ -52,6 +53,9 @@ export function walletCommandOf(command: HostedCommand): WalletCommand {
   }
   if (command.kind === "transfer") {
     return { kind: "transfer", idempotencyKey: command.idempotencyKey, asset: asset(command.chainKey, command.token), to: command.to, amount: command.amount, mode: "dry_run" };
+  }
+  if (command.kind === "bridge") {
+    return { kind: "bridge", fromChainKey: command.fromChainKey, destination: { chainKey: command.toChainKey, address: command.to }, asset: command.asset, amount: command.amount };
   }
   return { kind: "balance", chainKey: command.chainKey, address: command.address };
 }

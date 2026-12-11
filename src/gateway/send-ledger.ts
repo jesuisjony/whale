@@ -7,12 +7,15 @@ import type { ExecutorClient } from "./executor-client.js";
 import { bindingOf } from "./passkeys.js";
 import { effectiveLimits } from "./policy.js";
 
-export type Send = Extract<HostedCommand, { kind: "swap" | "transfer" }>;
+export type Send = Extract<HostedCommand, { kind: "swap" | "transfer" | "bridge" }>;
 export type Priced = { usd: number; day: string };
 export type Reservation = { kind: "reserved"; issuedAt: string } | { kind: "unreserved"; issuedAt: string } | { kind: "settling" } | { kind: "lapsed" } | { kind: "refused"; reason: string };
 type Settlement = "committed" | "unsent" | "released";
 
-const unsentReply = z.object({ status: z.enum(["skipped", "would_swap", "would_send"]) }).loose();
+const unsentReply = z.union([
+  z.object({ status: z.enum(["skipped", "would_swap", "would_send"]) }).loose(),
+  z.object({ kind: z.literal("bridge"), plan: z.object({ kind: z.enum(["skip", "would_send"]) }).loose(), broadcast: z.literal(false) }).loose(),
+]);
 
 export function settlementOf(reply: unknown): "committed" | "unsent" {
   return unsentReply.safeParse(reply).success ? "unsent" : "committed";

@@ -23,7 +23,7 @@ The public shape is `WalletCommand` in `src/commands.ts`. An `Asset` names a cha
 | --- | --- |
 | `quote` | A route quote, or `skipped` when no provider is injected. |
 | `swap` | `would_swap` with the best signable route a dry run quotes, or `skipped` with the reason. Nothing is signed or broadcast. With whale-signer, `mode: "live"` and `notionalUsd` run the live path below. `mode: "paper"` returns a simulated fill, as [Paper swaps](#paper-swaps) describes. |
-| `bridge` | Routes fetched from LI.FI, Across, and Relay, ranked by fee, and a plan. `broadcast` stays false. With whale-signer, the MCP `bridge` tool's `mode: "live"` and the CLI's `bridge --live` run the path in [Live bridges](#live-bridges). |
+| `bridge` | Routes fetched from LI.FI, Across, and Relay, ranked by fee, and a plan. `broadcast` stays false. On the hosted gateway, `bridge` plans dry-run only under the agent's chains, actions, caps, token list, and destination list, and always returns `broadcast: false`. With whale-signer, the MCP `bridge` tool's `mode: "live"` and the CLI's `bridge --live` run the path in [Live bridges](#live-bridges). |
 | `balance` | Holdings for one chain and address. |
 | `portfolio` | Holdings on every enabled chain, with a USD estimate per chain and a total. |
 | `find_token` | Every token that matches a symbol on one chain. Whale's built-in tokens come first with `verified: true`. Matches from LI.FI's token list or Jupiter's token search follow with `verified: false`. `ambiguous` is true when there is more than one match, and no match is an empty list. It signs and sends nothing. |
