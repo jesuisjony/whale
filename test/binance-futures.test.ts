@@ -22,8 +22,8 @@ import { configSecrets, loadConfig } from "../src/config.js";
 import { loadGatewayConfig } from "../src/gateway/config.js";
 import { createHandler } from "../src/mcp-server.js";
 
-const API_KEY = "binance_test_key_1234567890";
-const API_SECRET = "binance_test_secret_abcdefghijklmnopqrstuvwxyz";
+const API_KEY = "test-key";
+const API_SECRET = "test-secret";
 
 type RecordedRequest = {
   method: string;
