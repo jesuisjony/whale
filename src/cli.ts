@@ -54,6 +54,7 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     return { kind, chainKey, address };
   }
   if (kind === "perp-positions") return { kind: "perp_positions" };
+  if (kind === "portfolio") return { kind: "portfolio" };
   if (kind === "transfer") {
     const idempotencyKey = flag(rest, "--idempotency-key");
     const to = flag(rest, "--to");
@@ -77,7 +78,7 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     if (!idempotencyKey) throw new Error("--idempotency-key is required with --live");
     return { kind, ...liveBridgeSchema.parse({ ...request, idempotencyKey, mode: "live" }) };
   }
-  throw new Error("usage: quote | swap | bridge | balance | perp-positions | transfer | caps | ready | login");
+  throw new Error("usage: quote | swap | bridge | balance | portfolio | perp-positions | transfer | caps | ready | login");
 }
 
 export function readyArgs(argv: readonly string[]) {

@@ -1,6 +1,7 @@
 import type { ChainRef, ExecutionReport, Holding, RouteQuote, SwapIntent } from "./domain.js";
 import { addressKey, chainByKey } from "./chains.js";
 import type { PerpAccount } from "./perp-state.js";
+import type { PortfolioResult } from "./portfolio.js";
 import { hasKnownImpact, pickRoute, signableRoute } from "./routing.js";
 import { bridgeRoute, planRebalance, type BridgePolicy, type BridgeQuote, type BridgeRequest, type BridgeRoute, type RebalancePlan } from "./rebalance.js";
 import { intentSchema } from "./schemas.js";
@@ -23,7 +24,8 @@ export type WalletCommand =
   | { kind: "perp_positions" }
   | { kind: "transfer"; idempotencyKey: string; asset: Asset; to: string; amount: string; mode: "dry_run" | "live" }
   | { kind: "send_bitcoin"; idempotencyKey: string; to: string; sats: string; mode: "dry_run" | "live" }
-  | { kind: "bitcoin_wallet" };
+  | { kind: "bitcoin_wallet" }
+  | { kind: "portfolio" };
 
 export type BitcoinWalletView = { kind: "bitcoin_wallet"; status: "read"; network: string; address: string; confirmedSats: string; pendingSats: string; usd: number | null };
 
@@ -49,7 +51,8 @@ export type WalletResult =
   | { kind: "transfer"; status: "would_send" | "skipped"; reason: string }
   | { kind: "send_bitcoin"; status: "skipped"; reason: string }
   | BitcoinWalletView
-  | { kind: "bitcoin_wallet"; status: "skipped"; reason: string };
+  | { kind: "bitcoin_wallet"; status: "skipped"; reason: string }
+  | PortfolioResult;
 
 export type CommandDeps = {
   quote?: (command: Extract<WalletCommand, { kind: "quote" }>) => Promise<RouteQuote | null>;
@@ -59,6 +62,7 @@ export type CommandDeps = {
   readBalance?: (chainKey: string, address: string) => Promise<{ holdings: Holding[]; reason?: string }>;
   readBitcoinWallet?: () => Promise<BitcoinWalletView | { kind: "bitcoin_wallet"; status: "skipped"; reason: string }>;
   readPerpAccount?: () => Promise<PerpAccount>;
+  readPortfolio?: () => Promise<PortfolioResult>;
   now?: () => number;
 };
 
@@ -208,6 +212,7 @@ export async function run(command: WalletCommand, deps: CommandDeps = {}): Promi
     return { kind: "perp_positions", account: await deps.readPerpAccount() };
   }
   if (command.kind === "bitcoin_wallet") return deps.readBitcoinWallet ? deps.readBitcoinWallet() : { kind: "bitcoin_wallet", status: "skipped", reason: "set BITCOIN_NETWORK and WHALE_SIGNER_KEYSTORE to read the bitcoin wallet" };
+  if (command.kind === "portfolio") return deps.readPortfolio ? deps.readPortfolio() : { kind: "portfolio", status: "skipped", reason: "no portfolio reader configured" };
   if (command.kind === "send_bitcoin") return { kind: "send_bitcoin", status: "skipped", reason: "send_bitcoin needs whale-signer. set WHALE_SIGNER_KEYSTORE and BITCOIN_NETWORK and run whale-signer serve" };
   if (command.mode === "live") {
     return { kind: "transfer", status: "skipped", reason: "a live transfer needs whale-signer. set WHALE_SIGNER_KEYSTORE and run whale-signer serve" };
