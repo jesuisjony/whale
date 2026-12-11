@@ -6,7 +6,7 @@ Deploy one executor from this repository. Leave `WHALE_BROADCAST` unset until yo
 
 The Railway root is the repository root. The Dockerfile pins `node:22-bookworm-slim` by digest, enables corepack for the pnpm version and hash in `package.json`, and runs `pnpm install --frozen-lockfile`. The runtime stage adds `--prod`. The Dockerfile command is `node dist/src/executor-server.js`. That is the same file `pnpm run start:executor` runs. `railway.json` checks `GET /health`. Do not add a public domain. Boot throws if `RAILWAY_PUBLIC_DOMAIN` is present. Call the executor on the private network URL.
 
-`pnpm run start:cli` and `pnpm run start:mcp` run on a laptop. The container command stays `node dist/src/executor-server.js`. The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_cancel`, `perp_positions`, `transfer`, `bitcoin_wallet`, `portfolio`, `find_token`, `send_bitcoin`, `caps`, `ready`, and `verify_tx`.
+`pnpm run start:cli` and `pnpm run start:mcp` run on a laptop. The container command stays `node dist/src/executor-server.js`. The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_cancel`, `perp_positions`, `binance_perp`, `transfer`, `bitcoin_wallet`, `portfolio`, `find_token`, `send_bitcoin`, `caps`, `ready`, and `verify_tx`.
 
 jayson's `uuid` is overridden to `11.1.1` and its `stream-json` to `3.7.0` in `pnpm-workspace.yaml`. jayson still imports the old `StreamValues` path, so `patches/jayson@4.3.0.patch` points that require at the 3.7 stream adapters. pnpm applies the patch during install and fails the install if it no longer applies. The image does not install `@solana/web3.js` 3.
 
@@ -39,6 +39,7 @@ Set a provider key only for a quote source you want.
 - `ACROSS_API_KEY`, `ACROSS_INTEGRATOR_ID`, `RELAY_API_KEY`, `DEBRIDGE_ACCESS_TOKEN`
 - `GOPLUS_API_KEY`, `BLOCKAID_API_KEY` only if `TOKEN_SCREENING=true`
 - `COINGECKO_API_KEY` on the executor. The public API takes one contract per price call, so the executor makes one call per token holding and chain every `PRICE_REFRESH_MS`
+- `BINANCE_FUTURES_API_KEY`, `BINANCE_FUTURES_API_SECRET` on the executor for signed Binance USDT-M Futures reads and live `binance_perp` actions (optional `BINANCE_FUTURES_API_URL`, default `https://fapi.binance.com`)
 
 Live mode requires `ZEROX_API_KEY`, `ZEROX_SETTLER_ALLOWLIST_JSON` (see the [runbook](runbook.md)), and a `KYBERSWAP_CLIENT_ID` of your own. Also set `RPC_URL_<chainId>` and `SOLANA_RPC_URL`. Add fallbacks with `RPC_URLS_<chainId>` and `SOLANA_RPC_URLS`. In live mode every RPC URL must be `https` or a `railway.internal` host. Ethereum is off by default. To trade on it, add `ethereum` to `ENABLED_CHAINS`, and set `MEV_RPC_URL_1=https://rpc.flashbots.net` if you want private Ethereum delivery. In live mode `NOTIFIER_WEBHOOK_URL` must be `https` or a `railway.internal` host. `WALLET_HOLDINGS_JSON` names the mints. Live mode reads the amounts from chain and skips the trade when that read fails. `NOTIFIER_WEBHOOK_URL` receives the public report and nothing else.
 

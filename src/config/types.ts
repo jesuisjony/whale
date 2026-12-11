@@ -27,6 +27,7 @@ export type AppConfig = LimitConfig & {
   lifiBase: string;
   lifiLive: boolean;
   hyperliquidUrl: string;
+  binanceFuturesUrl: string;
   jupiterImpactUnit: "fraction" | "percent";
   liveLookupTimeoutMs: number;
   fullRefreshMs: number;
@@ -117,6 +118,8 @@ export type AppConfig = LimitConfig & {
     goplus: string | null;
     blockaid: string | null;
     coingecko: string | null;
+    binanceFuturesKey: string | null;
+    binanceFuturesSecret: string | null;
   };
   now?: () => number;
   approvalSeed: ApprovalSeed[];

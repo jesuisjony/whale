@@ -10,7 +10,7 @@ export type GatewayConfig = {
 
 // The gateway is public and holds no signing credential. Boot refuses one, so a copied executor env cannot
 // turn the public process into a signer.
-const SIGNING_ENV = ["TURNKEY_API_PRIVATE_KEY", "KEYSTORE_PATH", "KEYSTORE_PASSWORD", "WHALE_BROADCAST", "EXECUTOR_AUTH_TOKEN"];
+const SIGNING_ENV = ["TURNKEY_API_PRIVATE_KEY", "KEYSTORE_PATH", "KEYSTORE_PASSWORD", "WHALE_BROADCAST", "EXECUTOR_AUTH_TOKEN", "BINANCE_FUTURES_API_KEY", "BINANCE_FUTURES_API_SECRET"];
 const CLOSED_ENV = ["HOSTED_LIVE"];
 const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "[::1]"]);
 

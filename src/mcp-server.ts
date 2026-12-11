@@ -3,6 +3,7 @@ import { z } from "zod";
 import { run, type WalletCommand } from "./commands.js";
 import type { LocalSend, LocalSendOutcome } from "./local-sends.js";
 import { PERP_CANCEL_TOOL, PERP_TOOL, paperPerp, paperPerpCancel, paperPerpDeps, perpCancelSchema, perpOrderSchema, type LocalPerpCancel, type LocalPerpOrder } from "./local-perps.js";
+import { BINANCE_PERP_TOOL, binancePerpDepsFromConfig, parseBinancePerp, runBinancePerp } from "./binance-futures/index.js";
 import { bridgeNeedsSigner, bridgeRequestSchema, liveBridgeSchema } from "./schemas.js";
 import { CAPS_TOOL, capsToolRequest, runCaps } from "./caps-command.js";
 import { READY_TOOL, parseReadiness } from "./readiness.js";
@@ -44,6 +45,7 @@ export const TOOLS = [
   PERP_TOOL,
   PERP_CANCEL_TOOL,
   { name: "perp_positions", description: "Read the Hyperliquid perp account from HYPERLIQUID_ACCOUNT_ADDRESS, or whale-signer's EVM address: account value, margin used, withdrawable, each position with side, size, entry, mark, liquidation price, unrealized PnL, leverage and funding, and the open orders. Each order has kind limit or trigger. A trigger order (stop, take profit, or trailing stop) carries orderType, triggerPx, triggerCondition and isMarket. triggerPx is null while a trailing stop waits for activation. A stop that has fired and still rests is a limit order. An order of unknown shape is listed in unreadableOrders with its oid, coin, orderType and the reason, so openOrders is complete only when unreadableOrders is empty. A trigger with isPositionTpsl true closes the whole position, so its size is \"entire position\". Take-profit and stop orders attached to a pending order are listed under that order in attached. Numbers are Hyperliquid's decimal strings in USD or coin units. Funding paid is positive. It moves no money.", inputSchema: { type: "object", properties: {} } },
+  BINANCE_PERP_TOOL,
   { name: "transfer", description: "Transfer to an owner address. amount is in the asset's smallest unit. The default dry_run sends nothing. mode live needs whale-signer: the destination must be in OWNER_WITHDRAW_ADDRESSES and inside Whale's USD caps, and whale-signer's refusal is final. With WHALE_BROADCAST off the signed job is reported and not sent.", inputSchema: { type: "object", properties: { idempotencyKey: { type: "string" }, asset: assetSchema, to: { type: "string" }, amount: { type: "string" }, mode: { type: "string", enum: ["dry_run", "live"] } }, required: ["idempotencyKey", "asset", "to", "amount"] } },
   { name: "bitcoin_wallet", description: "Read the native Bitcoin wallet: its P2WPKH address for BITCOIN_NETWORK, the confirmed and pending sats, and the USD value. Send BTC to this address to receive. It moves no money.", inputSchema: { type: "object", properties: {} } },
   { name: "portfolio", description: "Read what the wallet holds on every enabled chain in one call: per chain the native balance, the token balances (SPL tokens on Solana) and a USD estimate from Whale's prices, plus a total. It reads the EVM and Solana addresses of whale-signer's keystore, or TURNKEY_EVM_ADDRESS and TURNKEY_SOLANA_ADDRESS, and the Bitcoin wallet when BITCOIN_NETWORK is set. A chain whose read fails is listed as failed with the reason and the rest still return. A token with no price has usd null and is left out of the total, which lists it under excluded. It signs and sends nothing.", inputSchema: { type: "object", properties: {} } },
@@ -122,6 +124,10 @@ export async function callTool(deps: McpDeps, name: string, args: Record<string,
     }
     if (!deps.localSend) return { kind: "perp_cancel", status: "skipped", reason: "a perp cancel needs whale-signer. set WHALE_SIGNER_KEYSTORE and run whale-signer serve" };
     return deps.localSend(cancel as LocalPerpCancel);
+  }
+  if (name === "binance_perp") {
+    const env = deps.env ?? process.env;
+    return runBinancePerp(parseBinancePerp(args), binancePerpDepsFromConfig(loadConfig(env), deps.fetchImpl));
   }
   if (name === "bridge" && args.mode === "live") {
     const order = { kind: "bridge" as const, ...liveBridgeSchema.parse(args) };
