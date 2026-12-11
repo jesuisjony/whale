@@ -8,3 +8,5 @@ f5689a7cc8ee8bdf63bfff8b4cfcf7d279ee31a9:test/gateway-sends-pg.test.ts:generic-a
 8eacc402d5099728be12686e39c7140527f436e8:test/liquidity.test.ts:generic-api-key:160
 52b23d17823bf4ca2331ed102443b99f7d53f7a0:test/find-token.test.ts:generic-api-key:14
 52b23d17823bf4ca2331ed102443b99f7d53f7a0:test/find-token.test.ts:generic-api-key:15
+869596645349fbbb3839fa31c2778593e09f967a:test/cli-login.test.ts:generic-api-key:192
+869596645349fbbb3839fa31c2778593e09f967a:test/cli-login.test.ts:generic-api-key:236
