@@ -72,7 +72,7 @@ export async function approveDevice(pool: pg.Pool, input: NewAgent & { userCode:
     );
     const request = found.rows[0];
     if (!request) return null;
-    const agentId = await connectAgent(client, { ...input, clientId: request.client_id, clientName: `${DEVICE_CLIENT.name} on ${request.device_name}` });
+    const agentId = await connectAgent(client, { ...input, clientId: request.client_id, clientName: `${DEVICE_CLIENT.name} on ${request.device_name}`, signInMethod: "device_code" });
     if (typeof agentId !== "string") return agentId;
     await client.query("UPDATE device_requests SET status = 'approved', agent_id = $2 WHERE user_code = $1", [input.userCode, agentId]);
     return true as const;

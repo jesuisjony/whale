@@ -51,6 +51,7 @@ h2 { font-size: 17px; margin: 0 0 var(--space-3); }
 .badge { font-size: 12px; padding: 2px var(--space-2); border-radius: 999px; border: 1px solid var(--border); }
 .badge.active { color: var(--ok); border-color: var(--ok); }
 .badge.frozen { color: var(--danger); border-color: var(--danger); }
+.badge.sign-in { display: inline-block; white-space: nowrap; background: var(--bg); color: var(--text); }
 .notice { background: var(--warn-bg); color: var(--warn-text); border-radius: var(--radius); padding: var(--space-3); }
 .error { color: var(--danger); }
 button, .button { font: inherit; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); color: var(--text); padding: var(--space-2) var(--space-4); cursor: pointer; text-decoration: none; display: inline-block; }
@@ -63,7 +64,10 @@ label { display: flex; flex-direction: column; gap: var(--space-1); font-size: 1
 fieldset { border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space-3); margin: 0; }
 legend { font-size: 13px; color: var(--muted); padding: 0 var(--space-1); }
 .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-3); }
+.table-wrap { overflow-x: auto; }
+.agent-name { overflow-wrap: anywhere; }
 table { width: 100%; border-collapse: collapse; }
 td, th { text-align: left; padding: var(--space-2); border-bottom: 1px solid var(--border); font-size: 14px; }
+th { font-family: var(--mono); font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .secret { background: var(--bg); border: 1px dashed var(--accent); border-radius: 8px; padding: var(--space-3); }
 .link { text-decoration: none; color: inherit; justify-content: space-between; }

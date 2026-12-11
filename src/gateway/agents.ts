@@ -39,22 +39,28 @@ export async function issueApiKey(client: pg.ClientBase, agentId: string): Promi
   throw new Error("no free API key id");
 }
 
+export const SIGN_IN_METHODS = ["api_key", "oauth", "device_code"] as const;
+export type SignInMethod = (typeof SIGN_IN_METHODS)[number];
+
 export type NewAgent = { accountId: string; walletId: string; name: string; limits: AgentLimits };
 
 // Every agent, keyed or OAuth, is made under a lock on its wallet, so a freeze that lands first refuses it.
-export async function insertAgent(client: pg.ClientBase, input: NewAgent & { oauthClientId: string | null }): Promise<string | { refused: "wallet_frozen" }> {
+export async function insertAgent(
+  client: pg.ClientBase,
+  input: NewAgent & { oauthClientId: string | null; signInMethod: SignInMethod },
+): Promise<string | { refused: "wallet_frozen" }> {
   const wallet = await client.query<{ status: string }>("SELECT status FROM wallets WHERE id = $1 AND account_id = $2 FOR UPDATE", [input.walletId, input.accountId]);
   if (wallet.rows[0]?.status === "frozen") return { refused: "wallet_frozen" };
   const agent = await client.query<{ id: string }>(
-    "INSERT INTO agents (account_id, wallet_id, name, limits, oauth_client_id) VALUES ($1, $2, $3, $4, $5) RETURNING id",
-    [input.accountId, input.walletId, input.name, JSON.stringify(input.limits), input.oauthClientId],
+    "INSERT INTO agents (account_id, wallet_id, name, limits, oauth_client_id, sign_in_method) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
+    [input.accountId, input.walletId, input.name, JSON.stringify(input.limits), input.oauthClientId, input.signInMethod],
   );
   return agent.rows[0]?.id as string;
 }
 
 export async function createAgent(pool: pg.Pool, input: NewAgent): Promise<{ agentId: string; apiKey: string } | { refused: "wallet_frozen" }> {
   return inTransaction(pool, async (client) => {
-    const agentId = await insertAgent(client, { ...input, oauthClientId: null });
+    const agentId = await insertAgent(client, { ...input, oauthClientId: null, signInMethod: "api_key" });
     if (typeof agentId !== "string") return agentId;
     const apiKey = await issueApiKey(client, agentId);
     await audit(client, { accountId: input.accountId, walletId: input.walletId, agentId, actor: "user", action: "agent.created", detail: { name: input.name, limits: input.limits } });
@@ -86,8 +92,8 @@ export async function revokeAgent(pool: pg.Pool, accountId: string, agentId: str
 }
 
 export async function listAgents(pool: pg.Pool, accountId: string, walletId: string) {
-  const rows = await pool.query<{ id: string; name: string; limits: unknown; created_at: Date; last_used_at: Date | null; revoked_at: Date | null; key_ids: string[] }>(
-    `SELECT a.id, a.name, a.limits, a.created_at, a.last_used_at, a.revoked_at,
+  const rows = await pool.query<{ id: string; name: string; sign_in_method: SignInMethod; limits: unknown; created_at: Date; last_used_at: Date | null; revoked_at: Date | null; key_ids: string[] }>(
+    `SELECT a.id, a.name, a.sign_in_method, a.limits, a.created_at, a.last_used_at, a.revoked_at,
        COALESCE(array_agg(c.id) FILTER (WHERE c.id IS NOT NULL), '{}') AS key_ids
      FROM agents a LEFT JOIN agent_credentials c ON c.agent_id = a.id AND c.kind = 'api_key' AND c.revoked_at IS NULL
      WHERE a.account_id = $1 AND a.wallet_id = $2
@@ -97,6 +103,7 @@ export async function listAgents(pool: pg.Pool, accountId: string, walletId: str
   return rows.rows.map((row) => ({
     id: row.id,
     name: row.name,
+    signInMethod: row.sign_in_method,
     limits: row.limits,
     createdAt: row.created_at.toISOString(),
     lastUsedAt: row.last_used_at?.toISOString() ?? null,
