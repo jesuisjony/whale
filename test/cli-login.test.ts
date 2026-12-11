@@ -189,7 +189,7 @@ test("logout with no credentials file reports not signed in cleanly", async () =
 
 test("whoami prints gateway, wallet, agent name, and expiry, refreshes when expiring, and never prints a token", async () => {
   const file = await tempPath();
-  const rotatedAccess = "wat_fedcba9876543210_rotated";
+  const rotatedAccess = "wat_aaaaaaaaaaaaaaaa_rotated";
   const rotatedRefresh = "wrt_fedcba9876543210_rotated";
   await writeSampleCredentials(file, { accessExpiresAt: new Date(1000).toISOString() });
   const seenAuth: string[] = [];
@@ -233,7 +233,7 @@ test("whoami and logout wait for the same credentials.lock as the forwarder", as
   await writeSampleCredentials(file, { accessExpiresAt: new Date(1000).toISOString() });
   const lock = `${file}.lock`;
   await (await open(lock, "wx", 0o600)).close();
-  const rotatedAccess = "wat_1111222233334444_from_forwarder";
+  const rotatedAccess = "wat_bbbbbbbbbbbbbbbb_forwarder";
   const now = 1_700_000_000_000;
   let waited = 0;
   const sleep = async () => {
