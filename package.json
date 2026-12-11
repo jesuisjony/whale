@@ -24,6 +24,7 @@
     "check": "node scripts/check-file-size.mjs && node scripts/check-boundaries.mjs && node scripts/check-duplicates.mjs && tsc -p tsconfig.json && node --test dist/test/*.test.js && pnpm --filter @whale/web run build",
     "start:mcp": "node dist/src/mcp-server.js",
     "smoke": "tsc -p tsconfig.json && node scripts/smoke-entrypoints.mjs",
+    "bench": "tsc -p tsconfig.json && node dist/src/bench.js",
     "check:install": "node scripts/check-install.mjs",
     "canary": "tsc -p tsconfig.json && node dist/src/canary.js",
     "policy:manifest": "tsc -p tsconfig.json && node scripts/turnkey-policy.mjs",
