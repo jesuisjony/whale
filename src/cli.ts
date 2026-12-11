@@ -78,12 +78,21 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     if (!idempotencyKey) throw new Error("--idempotency-key is required with --live");
     return { kind, ...liveBridgeSchema.parse({ ...request, idempotencyKey, mode: "live" }) };
   }
-  throw new Error("usage: quote | swap | bridge | balance | portfolio | find-token | perp-positions | transfer | caps | ready | login | logout | whoami");
+  throw new Error("usage: quote | swap | bridge | balance | portfolio | find-token | verify-tx | perp-positions | transfer | caps | ready | login | logout | whoami");
 }
 
 export function readyArgs(argv: readonly string[]) {
   const decimals = flag(argv, "--asset-decimals");
+  const buyAddress = flag(argv, "--buy-address");
+  const buySymbol = flag(argv, "--buy-symbol");
+  const buyDecimals = flag(argv, "--buy-decimals");
+  const quotedAtMs = flag(argv, "--quoted-at-ms");
+  const slippageBps = flag(argv, "--slippage-bps");
   const optional = (name: string) => flag(argv, name) ?? undefined;
+  const buyAsset =
+    buyAddress !== null || buySymbol !== null || buyDecimals !== null
+      ? { address: buyAddress, symbol: buySymbol, decimals: buyDecimals === null ? null : Number(buyDecimals) }
+      : undefined;
   return {
     operation: flag(argv, "--operation"),
     chainKey: flag(argv, "--chain"),
@@ -91,6 +100,11 @@ export function readyArgs(argv: readonly string[]) {
     amount: flag(argv, "--amount"),
     to: optional("--to"),
     toChainKey: optional("--to-chain"),
+    router: optional("--router"),
+    quotedAtMs: quotedAtMs === null ? undefined : Number(quotedAtMs),
+    buyAsset,
+    slippageBps: slippageBps === null ? undefined : Number(slippageBps),
+    fix: argv.includes("--fix"),
   };
 }
 
@@ -98,7 +112,12 @@ export function findTokenArgs(argv: readonly string[]) {
   return { chainKey: flag(argv, "--chain"), symbol: flag(argv, "--symbol") };
 }
 
-type CliLiveSend = Exclude<LocalSend, { kind: "send_bitcoin" | "perp" }>;
+export function verifyTxArgs(argv: readonly string[]) {
+  const address = flag(argv, "--address");
+  return { chainKey: flag(argv, "--chain"), tx: flag(argv, "--tx"), ...(address ? { address } : {}) };
+}
+
+type CliLiveSend = Exclude<LocalSend, { kind: "send_bitcoin" | "perp" | "approve" }>;
 
 function liveSend(command: CliCommand): CliLiveSend | null {
   if (command.kind === "bridge") return "mode" in command ? command : null;
@@ -124,6 +143,16 @@ async function depsFor(command: WalletCommand) {
   return commandDeps(process.env, command);
 }
 
+function runJsonSubcommand(name: string, usage: string, task: () => Promise<unknown>): void {
+  task()
+    .then((result) => process.stdout.write(`${JSON.stringify(result, null, 2)}\n`))
+    .catch(async (error: unknown) => {
+      const { commandErrorText } = await import("./command-callers.js");
+      console.error(`whale ${name}: ${commandErrorText(process.env, error)}. usage: ${usage}`);
+      process.exit(1);
+    });
+}
+
 const entry = process.argv[1] ?? "";
 if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
   import("./caps-command.js")
@@ -133,22 +162,37 @@ if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
       process.exit(1);
     });
 } else if (entry.endsWith("cli.js") && process.argv[2] === "ready") {
-  Promise.all([import("./readiness.js"), import("./readiness-facts.js")])
-    .then(([{ parseReadiness }, { readiness }]) => readiness(process.env, parseReadiness(readyArgs(process.argv.slice(3)))))
-    .then((result) => process.stdout.write(`${JSON.stringify(result, null, 2)}\n`))
-    .catch(async (error: unknown) => {
-      const { commandErrorText } = await import("./command-callers.js");
-      console.error(`whale ready: ${commandErrorText(process.env, error)}. usage: ready --operation swap|transfer|bridge --chain <chain> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --amount <smallest unit> [--to <address>] [--to-chain <chain>]`);
-      process.exit(1);
-    });
+  runJsonSubcommand(
+    "ready",
+    "ready --operation swap|transfer|bridge --chain <chain> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --amount <smallest unit> [--to <address>] [--to-chain <chain>] [--router <address>] [--quoted-at-ms <ms>] [--buy-address <address> --buy-symbol <symbol> [--buy-decimals <n>]] [--slippage-bps <bps>] [--fix]",
+    async () => {
+      const [{ parseReadiness }, { runReadiness }] = await Promise.all([import("./readiness.js"), import("./readiness-fix.js")]);
+      const request = parseReadiness(readyArgs(process.argv.slice(3)));
+      const localSend = request.fix
+        ? async (command: LocalSend) => {
+            const session = await openLocalSignerSession(process.env);
+            if (!session) throw new Error("whale-signer session is not available");
+            process.stderr.write(serveHint(session.queueUrl));
+            try {
+              return await session.send(command);
+            } finally {
+              await session.close();
+            }
+          }
+        : undefined;
+      return runReadiness(process.env, request, localSend ? { localSend } : {});
+    },
+  );
 } else if (entry.endsWith("cli.js") && process.argv[2] === "find-token") {
-  Promise.all([import("./find-token.js"), import("./config/load.js")])
-    .then(([{ findToken, parseFindToken }, { loadEnvConfig }]) => findToken(loadEnvConfig(process.env), parseFindToken(findTokenArgs(process.argv.slice(3)))))
-    .then((result) => process.stdout.write(`${JSON.stringify(result, null, 2)}\n`))
-    .catch((error: unknown) => {
-      console.error(`whale find-token: ${error instanceof Error ? error.message : "failed"}. usage: find-token --chain <chain> --symbol <symbol>`);
-      process.exit(1);
-    });
+  runJsonSubcommand("find-token", "find-token --chain <chain> --symbol <symbol>", async () => {
+    const [{ findToken, parseFindToken }, { loadEnvConfig }] = await Promise.all([import("./find-token.js"), import("./config/load.js")]);
+    return findToken(loadEnvConfig(process.env), parseFindToken(findTokenArgs(process.argv.slice(3))));
+  });
+} else if (entry.endsWith("cli.js") && process.argv[2] === "verify-tx") {
+  runJsonSubcommand("verify-tx", "verify-tx --chain <chain> --tx <hash-or-signature> [--address <address>]", async () => {
+    const [{ verifyTx, parseVerifyTx }, { loadEnvConfig }] = await Promise.all([import("./verify-tx.js"), import("./config/load.js")]);
+    return verifyTx(loadEnvConfig(process.env), process.env, parseVerifyTx(verifyTxArgs(process.argv.slice(3))));
+  });
 } else if (entry.endsWith("cli.js") && process.argv[2] === "login") {
   import("./login.js")
     .then(({ main }) => main(process.argv.slice(3), process.env))

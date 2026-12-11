@@ -112,3 +112,27 @@ export function changeDirection(before: WalletPolicy, after: WalletPolicy): "sam
   if (widens) return "widen";
   return JSON.stringify(before) === JSON.stringify(after) ? "same" : "narrow";
 }
+
+export type LimitUpdate = { maxTxUsd?: number; dailyUsd?: number };
+export type LowerLimitsResult = { ok: true; limits: AgentLimits; changed: boolean } | { ok: false; error: string };
+export const WIDEN_IN_DASHBOARD = "Raise or clear limits in the Whale dashboard, where widening needs a passkey and a 24-hour wait";
+
+export function lowerLimits(currentLimits: AgentLimits, policy: WalletPolicy, update: LimitUpdate): LowerLimitsResult {
+  if (update.maxTxUsd === undefined && update.dailyUsd === undefined) return { ok: false, error: "provide at least one of maxTxUsd or dailyUsd" };
+  const effective = effectiveLimits(currentLimits, policy);
+  if (update.maxTxUsd !== undefined) {
+    if (update.maxTxUsd > policy.maxTxUsd) return { ok: false, error: `maxTxUsd is above the wallet's cap. ${WIDEN_IN_DASHBOARD}` };
+    if (update.maxTxUsd > effective.maxTxUsd) return { ok: false, error: `maxTxUsd cannot be raised here. ${WIDEN_IN_DASHBOARD}` };
+  }
+  if (update.dailyUsd !== undefined) {
+    if (update.dailyUsd > policy.dailyUsd) return { ok: false, error: `dailyUsd is above the wallet's cap. ${WIDEN_IN_DASHBOARD}` };
+    if (update.dailyUsd > effective.dailyUsd) return { ok: false, error: `dailyUsd cannot be raised here. ${WIDEN_IN_DASHBOARD}` };
+  }
+  const effectiveMaxTxUsd = update.maxTxUsd ?? effective.maxTxUsd;
+  const effectiveDailyUsd = update.dailyUsd ?? effective.dailyUsd;
+  if (effectiveDailyUsd < effectiveMaxTxUsd) return { ok: false, error: "dailyUsd must be at least maxTxUsd" };
+  const storedDailyUsd = update.dailyUsd ?? currentLimits.dailyUsd;
+  const storedMaxTxUsd = update.maxTxUsd ?? Math.min(currentLimits.maxTxUsd, storedDailyUsd);
+  const changed = effectiveMaxTxUsd < effective.maxTxUsd || effectiveDailyUsd < effective.dailyUsd;
+  return { ok: true, limits: { ...currentLimits, maxTxUsd: storedMaxTxUsd, dailyUsd: storedDailyUsd }, changed };
+}

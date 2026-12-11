@@ -18,10 +18,11 @@ export function agentScope(policy: Policy, limits: Limits): Scope {
   else cannot.push("Swap");
   if (actions.includes("transfer")) can.push(`Transfer on ${where}, ${caps}, only to the wallet's ${policy.destinations.length} saved destination${policy.destinations.length === 1 ? "" : "s"}${tokens}`);
   else cannot.push("Transfer");
-  if (actions.includes("bridge")) cannot.push("Bridge. Hosted agents have no bridge tool yet");
+  if (actions.includes("bridge")) can.push(`Bridge on ${where}, ${caps}, only to the wallet's ${policy.destinations.length} saved destination${policy.destinations.length === 1 ? "" : "s"}${tokens}`);
+  else cannot.push("Bridge");
   if (policy.approvalAboveUsd !== null) can.push(`Ask you to approve with your passkey any send above ${usd(policy.approvalAboveUsd)}`);
   cannot.push(
-    "Sign or send anything while hosted sends are in beta. Swaps and transfers are planned only",
+    "Sign or send anything while hosted sends are in beta. Swaps, transfers, and bridges are planned only",
     "Send to an address that is not on the wallet's destination list",
     "Change its limits, the wallet policy, the destination list, or the freeze, or approve its own requests",
     "Reach your other wallets, or read a key or seed phrase",

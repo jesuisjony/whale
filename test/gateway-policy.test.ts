@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { newApiKey } from "../src/gateway/agents.js";
-import { changeDirection, DEFAULT_POLICY, effectiveLimits, HOSTED_CHAINS, limitsWithin, walletPolicySchema, type WalletPolicy } from "../src/gateway/policy.js";
+import { changeDirection, DEFAULT_POLICY, effectiveLimits, HOSTED_CHAINS, limitsWithin, lowerLimits, walletPolicySchema, WIDEN_IN_DASHBOARD, type WalletPolicy } from "../src/gateway/policy.js";
 
 const EVM = "0x1111111111111111111111111111111111111111";
 
@@ -90,4 +90,55 @@ test("Solana destinations that differ only in case are distinct, and EVM ones ar
   assert.equal(walletPolicySchema.safeParse(solana).success, true);
   const evm = policy({ destinations: [{ family: "evm", address: EVM.replace("0x1", "0xA"), label: "a" }, { family: "evm", address: EVM.replace("0x1", "0xa"), label: "b" }] });
   assert.equal(walletPolicySchema.safeParse(evm).success, false);
+});
+
+test("lowerLimits only lowers or keeps caps, and refuses raises, wallet-cap breaches, inversions, and empty updates", () => {
+  const wallet = policy({ maxTxUsd: 50, dailyUsd: 100 });
+  const current = { chains: ["base"], actions: ["swap" as const], maxTxUsd: 20, dailyUsd: 40 };
+
+  assert.deepEqual(lowerLimits(current, wallet, { maxTxUsd: 10 }), { ok: true, limits: { ...current, maxTxUsd: 10, dailyUsd: 40 }, changed: true });
+  assert.deepEqual(lowerLimits(current, wallet, { dailyUsd: 30 }), { ok: true, limits: { ...current, maxTxUsd: 20, dailyUsd: 30 }, changed: true });
+  assert.deepEqual(lowerLimits(current, wallet, { maxTxUsd: 10, dailyUsd: 25 }), { ok: true, limits: { ...current, maxTxUsd: 10, dailyUsd: 25 }, changed: true });
+  assert.deepEqual(lowerLimits(current, wallet, { maxTxUsd: 20, dailyUsd: 40 }), { ok: true, limits: current, changed: false });
+  assert.deepEqual(lowerLimits(current, wallet, { maxTxUsd: 20 }), { ok: true, limits: current, changed: false });
+
+  const empty = lowerLimits(current, wallet, {});
+  assert.equal(empty.ok, false);
+  if (!empty.ok) assert.match(empty.error, /at least one of maxTxUsd or dailyUsd/);
+
+  const raiseMaxTx = lowerLimits(current, wallet, { maxTxUsd: 25 });
+  assert.equal(raiseMaxTx.ok, false);
+  if (!raiseMaxTx.ok) assert.equal(raiseMaxTx.error, `maxTxUsd cannot be raised here. ${WIDEN_IN_DASHBOARD}`);
+
+  const raiseDaily = lowerLimits(current, wallet, { dailyUsd: 50 });
+  assert.equal(raiseDaily.ok, false);
+  if (!raiseDaily.ok) assert.equal(raiseDaily.error, `dailyUsd cannot be raised here. ${WIDEN_IN_DASHBOARD}`);
+
+  const aboveWalletMaxTx = lowerLimits(current, wallet, { maxTxUsd: 60 });
+  assert.equal(aboveWalletMaxTx.ok, false);
+  if (!aboveWalletMaxTx.ok) assert.equal(aboveWalletMaxTx.error, `maxTxUsd is above the wallet's cap. ${WIDEN_IN_DASHBOARD}`);
+
+  const aboveWalletDaily = lowerLimits(current, wallet, { dailyUsd: 120 });
+  assert.equal(aboveWalletDaily.ok, false);
+  if (!aboveWalletDaily.ok) assert.equal(aboveWalletDaily.error, `dailyUsd is above the wallet's cap. ${WIDEN_IN_DASHBOARD}`);
+
+  const narrowed = policy({ maxTxUsd: 15, dailyUsd: 30 });
+  const aboveNarrowedMaxTx = lowerLimits(current, narrowed, { maxTxUsd: 18 });
+  assert.equal(aboveNarrowedMaxTx.ok, false);
+  if (!aboveNarrowedMaxTx.ok) assert.equal(aboveNarrowedMaxTx.error, `maxTxUsd is above the wallet's cap. ${WIDEN_IN_DASHBOARD}`);
+
+  const aboveNarrowedDaily = lowerLimits(current, narrowed, { dailyUsd: 35 });
+  assert.equal(aboveNarrowedDaily.ok, false);
+  if (!aboveNarrowedDaily.ok) assert.equal(aboveNarrowedDaily.error, `dailyUsd is above the wallet's cap. ${WIDEN_IN_DASHBOARD}`);
+
+  assert.deepEqual(lowerLimits(current, narrowed, { maxTxUsd: 10 }), { ok: true, limits: { ...current, maxTxUsd: 10, dailyUsd: 40 }, changed: true });
+  assert.deepEqual(lowerLimits(current, narrowed, { dailyUsd: 18 }), { ok: true, limits: { ...current, maxTxUsd: 18, dailyUsd: 18 }, changed: true });
+
+  const inverted = lowerLimits(current, wallet, { dailyUsd: 15 });
+  assert.equal(inverted.ok, false);
+  if (!inverted.ok) assert.equal(inverted.error, "dailyUsd must be at least maxTxUsd");
+
+  const invertedBoth = lowerLimits(current, wallet, { maxTxUsd: 15, dailyUsd: 10 });
+  assert.equal(invertedBoth.ok, false);
+  if (!invertedBoth.ok) assert.equal(invertedBoth.error, "dailyUsd must be at least maxTxUsd");
 });

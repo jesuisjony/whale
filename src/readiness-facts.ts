@@ -28,7 +28,7 @@ export type ReadinessReaders = {
   prices(config: AppConfig, assets: readonly Asset[]): Promise<PriceOf>;
 };
 
-function rpcReaders(config: AppConfig): ReadinessReaders {
+export function rpcReaders(config: AppConfig): ReadinessReaders {
   const io = defaultIo(config);
   return {
     async balance(chainKey, token, owner) {
@@ -107,8 +107,9 @@ function capLimits(report: ReturnType<typeof capsReport>, request: ReadinessRequ
   return out;
 }
 
-function spendersOf(config: AppConfig, { chain, operation }: ReadinessRequest, native: boolean): readonly string[] {
+function spendersOf(config: AppConfig, { chain, operation, router }: ReadinessRequest, native: boolean): readonly string[] {
   if (native || chain.chain.kind !== "evm" || operation === "transfer") return [];
+  if (router !== null) return [router];
   if (operation === "swap") return routersForChain(config.routerAllowlist, chain.chain.chainId);
   return config.allowHotApproval ? [] : bridgeSpenders(chain.chain.chainId);
 }
@@ -157,6 +158,14 @@ export async function readiness(env: NodeJS.ProcessEnv, request: ReadinessReques
     const cause = chainBlock(config, spec.key, index === 0);
     return cause ? [{ chainKey: spec.key, cause }] : [];
   });
+  const quote =
+    request.quotedAtMs !== null && request.operation !== "transfer"
+      ? (() => {
+          const now = config.now?.() ?? Date.now();
+          const ageMs = Math.max(0, now - request.quotedAtMs);
+          return { quotedAtMs: request.quotedAtMs, ageMs, ttlMs: config.quoteTtlMs, stale: now - request.quotedAtMs >= config.quoteTtlMs };
+        })()
+      : null;
   const facts: ReadinessFacts = {
     operation: request.operation,
     chainKey: chain.key,
@@ -168,6 +177,7 @@ export async function readiness(env: NodeJS.ProcessEnv, request: ReadinessReques
     destination: destinationOf(config, request),
     usd,
     caps: capLimits(capsReport(envConfig, stored, path), request, spent),
+    quote,
   };
   return verdict(assess(facts));
 }
