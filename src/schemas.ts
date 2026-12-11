@@ -82,6 +82,7 @@ export const intentSchema = z.object({
   notionalUsd: z.number().positive(),
   slippageBps: z.number().int().nonnegative(),
   leverage: z.number().int().min(1).optional(),
+  reduceOnly: z.boolean().optional(),
   token: intentTokenSchema,
   holdings: z.array(holdingSchema).max(64),
   hyperliquid: hyperliquidSchema.nullable(),

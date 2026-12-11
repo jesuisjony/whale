@@ -352,18 +352,19 @@ export async function execute(intent: SwapIntent, deps: ExecutorDeps): Promise<E
     let order, actions: HyperliquidAction[];
     try {
       if (leverage !== undefined && !isBuy) throw new Error("leverage applies only to a HyperCore perp buy");
-      order = hyperOrder(intent, market, mark);
+      order = hyperOrder(intent, market, mark, position);
       actions = tradeActions(market, order, leverage, position);
     } catch (error) {
       return blockReport(intent, deps, latency, "hypercore", error instanceof Error ? error.message : "hyperliquid order sizing failed");
     }
     const [step] = actions;
     if (deps.mode === "dry_run") {
+      const reduceNote = order.orders[0]?.r ? ` reduceOnly size ${order.orders[0].s}` : "";
       const report: ExecutionReport = {
         idempotencyKey: intent.idempotencyKey,
         mode: "dry_run",
         decision: "would_send",
-        reason: `hypercore ${market.coin} asset ${market.assetIndex} ${market.market === "spot" ? "spot" : step?.type === "updateLeverage" ? `leverage ${step.leverage} isolated` : "open position leverage"} limit ${order.orders[0].p} actions ${actions.map((item) => item.type).join(",")}`,
+        reason: `hypercore ${market.coin} asset ${market.assetIndex} ${market.market === "spot" ? "spot" : step?.type === "updateLeverage" ? `leverage ${step.leverage} isolated` : "open position leverage"} limit ${order.orders[0].p}${reduceNote} actions ${actions.map((item) => item.type).join(",")}`,
         venue: "hypercore",
         route: null,
         latency,

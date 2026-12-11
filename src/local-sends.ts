@@ -23,12 +23,12 @@ import { spendDay, spendJournal } from "./spend.js";
 import { fileSpendRows } from "./spend-file.js";
 import type { SignerQueue } from "./signer-queue.js";
 import { SignerRefusal, whaleSigner, type SignerJobRecord, type WhaleSignerSetup } from "./whale-signer.js";
-import { perpIntent, perpMarket, type PerpOrder } from "./local-perps.js";
+import { perpIntent, perpMarket, type LocalPerpOrder } from "./local-perps.js";
 import { bridgeRunner, liveBridge, type LiveBridge, type LiveBridgeResult } from "./local-bridge.js";
 
 export type LocalApproval = { kind: "approve"; idempotencyKey: string; chainKey: string; token: string; spender: string; amount: string };
 
-export type LocalSend = Extract<WalletCommand, { kind: "swap"; mode: "live" } | { kind: "transfer" } | { kind: "send_bitcoin" }> | PerpOrder | LiveBridge | LocalApproval;
+export type LocalSend = Extract<WalletCommand, { kind: "swap"; mode: "live" } | { kind: "transfer" } | { kind: "send_bitcoin" }> | LocalPerpOrder | LiveBridge | LocalApproval;
 
 export type LocalSendResult = {
   kind: "swap" | "transfer" | "perp" | "approve";
@@ -136,7 +136,7 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     return settled("transfer", jobs, done ? [done] : txs, done ? `transfer ${done.outcome}` : "transfer refused");
   }
 
-  async function perp(command: PerpOrder): Promise<LocalSendResult> {
+  async function perp(command: LocalPerpOrder): Promise<LocalSendResult> {
     const blocked = sendBlock(command.mode, tierFor, "hypercore", config.enabledChainKeys, false);
     if (blocked) return { kind: "perp", status: "skipped", reason: blocked, broadcast: false, jobs: [], txs: [] };
     const market = await perpMarket(config.hyperliquidUrl, command.coin);

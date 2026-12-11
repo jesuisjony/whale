@@ -1,6 +1,6 @@
 import type { SwapIntent } from "../domain.js";
 import type { HyperMarket, HyperMarketQuery } from "../hyperliquid-markets.js";
-import { buildOrder, cappedLimitPx, orderSize, wirePrice, type OrderAction } from "../hyperliquid.js";
+import { buildOrder, cappedLimitPx, capReduceOnlySize, orderSize, wirePrice, type OrderAction, type PerpPosition } from "../hyperliquid.js";
 import { belowPerpMinimum, HYPERLIQUID_MIN_ORDER_USD, type LimitConfig } from "../limits.js";
 
 export type HyperMarketOf = (query: HyperMarketQuery) => Promise<HyperMarket | null>;
@@ -32,16 +32,29 @@ export async function tokenHyperMarket(intent: SwapIntent, deps: { hyperMarket?:
   return market;
 }
 
-export function hyperOrder(intent: SwapIntent, market: HyperMarket, mark: number): OrderAction {
+export function hyperOrder(intent: SwapIntent, market: HyperMarket, mark: number, position: PerpPosition | null = null): OrderAction {
   const isBuy = intent.side === "buy";
+  const reduceOnly = intent.reduceOnly === true;
+  let size = orderSize(intent.notionalUsd, mark, market.szDecimals);
+  let closesPosition = false;
+  if (reduceOnly) {
+    if (market.market !== "perp") throw new Error("reduceOnly applies only to a HyperCore perp");
+    if (position === null) throw new Error("hyperliquid position unreadable");
+    const opposing = isBuy ? "short" : "long";
+    if (position.side !== opposing) throw new Error(`no open ${market.coin} ${opposing} position to reduce`);
+    const capped = capReduceOnlySize(size, position.size, market.szDecimals);
+    size = capped.size;
+    closesPosition = capped.closesPosition;
+  }
   const order = buildOrder({
     asset: market.assetIndex,
     isBuy,
     limitPx: wirePrice(cappedLimitPx(mark, isBuy, intent.slippageBps), market.szDecimals, market.market, isBuy),
-    size: orderSize(intent.notionalUsd, mark, market.szDecimals),
+    size,
+    reduceOnly,
   });
   const { s, p } = order.orders[0]!;
   const usd = Number(s) * Math.min(Number(p), mark);
-  if (market.market === "perp" && usd < HYPERLIQUID_MIN_ORDER_USD) throw new Error(`hyperliquid perp order rounds to ${Math.floor(usd * 100) / 100} USD, under the ${HYPERLIQUID_MIN_ORDER_USD} USD minimum`);
+  if (market.market === "perp" && !closesPosition && usd < HYPERLIQUID_MIN_ORDER_USD) throw new Error(`hyperliquid perp order rounds to ${Math.floor(usd * 100) / 100} USD, under the ${HYPERLIQUID_MIN_ORDER_USD} USD minimum`);
   return order;
 }
