@@ -1,13 +1,13 @@
-# Rocket on agent hosts
+# Whale on agent hosts
 
 One wallet serves five hosts. The MCP server and the skills stay the same. Only the manifest differs.
 
 | Host | Manifest | Agent definition |
 | --- | --- | --- |
 | Grok | `.grok-plugin/plugin.json` | Host-managed. Skills under `skills/` |
-| Claude | `.claude-plugin/plugin.json` | `.claude/agents/rocket-wallet.md` in this repo. Copy kept at `agents/claude/rocket-wallet.md` |
-| Codex (OpenAI) | `.codex-plugin/plugin.json` | `.codex/agents/rocket-wallet.toml` in this repo. Copy kept at `agents/codex/rocket-wallet.toml` |
-| Muse (Meta) | `.muse-plugin/plugin.json` | `agents/muse/rocket-wallet.md` as the Agent Definition source. Muse plugins carry skills and MCP servers. They carry no agents capability, so the definition registers outside the manifest |
+| Claude | `.claude-plugin/plugin.json` | `.claude/agents/whale-wallet.md` in this repo. Copy kept at `agents/claude/whale-wallet.md` |
+| Codex (OpenAI) | `.codex-plugin/plugin.json` | `.codex/agents/whale-wallet.toml` in this repo. Copy kept at `agents/codex/whale-wallet.toml` |
+| Muse (Meta) | `.muse-plugin/plugin.json` | `agents/muse/whale-wallet.md` as the Agent Definition source. Muse plugins carry skills and MCP servers. They carry no agents capability, so the definition registers outside the manifest |
 | Hermes (Nous Research) | `plugin.json` and `mcp.json` at the repo root, in the Agent Plugins v1 format | Host-managed. Skills under `skills/` |
 
 ## Shared setup
@@ -20,15 +20,15 @@ The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`,
 
 ## Claude
 
-Install this directory as a Claude plugin, or copy `agents/claude/rocket-wallet.md` into a project's `.claude/agents/`. The plugin reads the root `skills/` directory. Its manifest declares the `whale` server as `${CLAUDE_PLUGIN_ROOT}/scripts/mcp-server.mjs`, because Claude Code starts plugin servers in the project directory, not the plugin root. That entry replaces the `whale` entry in the root `.mcp.json`. The subagent definition restricts itself to shell and read tools. All money movement still goes through the MCP tools and the executor gates.
+Install this directory as a Claude plugin, or copy `agents/claude/whale-wallet.md` into a project's `.claude/agents/`. The plugin reads the root `skills/` directory. Its manifest declares the `whale` server as `${CLAUDE_PLUGIN_ROOT}/scripts/mcp-server.mjs`, because Claude Code starts plugin servers in the project directory, not the plugin root. That entry replaces the `whale` entry in the root `.mcp.json`. The subagent definition restricts itself to shell and read tools. All money movement still goes through the MCP tools and the executor gates.
 
 ## Muse (Meta)
 
-Install this directory as a Muse plugin. The manifest at `.muse-plugin/plugin.json` declares the `whale-wallet` skill and the `whale` MCP server, which Muse starts as `node scripts/mcp-server.mjs` from the plugin root. Register `agents/muse/rocket-wallet.md` as an Agent Definition when a dedicated wallet agent is wanted. A test keeps its rules in step with the Claude and Codex definitions.
+Install this directory as a Muse plugin. The manifest at `.muse-plugin/plugin.json` declares the `whale-wallet` skill and the `whale` MCP server, which Muse starts as `node scripts/mcp-server.mjs` from the plugin root. Register `agents/muse/whale-wallet.md` as an Agent Definition when a dedicated wallet agent is wanted. A test keeps its rules in step with the Claude and Codex definitions.
 
 ## Codex
 
-Install this directory as a Codex plugin, or copy `agents/codex/rocket-wallet.toml` into `.codex/agents/` at the project or user level. The plugin manifest points Codex at `./skills/` and `./.mcp.json`. The agent definition carries the same operating rules as the Claude definition. Keep both files in step when the rules change.
+Install this directory as a Codex plugin, or copy `agents/codex/whale-wallet.toml` into `.codex/agents/` at the project or user level. The plugin manifest points Codex at `./skills/` and `./.mcp.json`. The agent definition carries the same operating rules as the Claude definition. Keep both files in step when the rules change.
 
 ## Hermes (Nous Research)
 
