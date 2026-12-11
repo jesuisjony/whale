@@ -1,6 +1,6 @@
 import { formatUnits } from "viem";
 import { esploraIndexer } from "./bitcoin/esplora.js";
-import { bitcoinBalance, bitcoinWalletView } from "./bitcoin/read.js";
+import { bitcoinBalance, bitcoinWalletView, btcUsd } from "./bitcoin/read.js";
 import { BITCOIN_KEY, bitcoinWallet } from "./bitcoin/wallet.js";
 import { chainByKey } from "./chains.js";
 import { chooseLargestOutput, chooseSignableQuote, fetchBridgeQuotes } from "./aggregators.js";
@@ -9,9 +9,14 @@ import type { BitcoinWalletView, CommandDeps, WalletCommand } from "./commands.j
 import { configSecrets, loadConfig, rpcLists, type AppConfig } from "./config.js";
 import type { ExecutionReport, Holding, RouteQuote, SwapIntent } from "./domain.js";
 import { readPerpAccount } from "./perp-state.js";
+import { readPortfolio, type PortfolioResult } from "./portfolio.js";
+import type { PriceOf } from "./prices.js";
 import { chainAddresses, type BridgePolicy } from "./rebalance.js";
 import { redactError, urlSecretForms } from "./redact.js";
 import { evmReadClient, solanaConnection } from "./rpc.js";
+import { NATIVE_ADDRESS } from "./broadcast/shared.js";
+import { WSOL_MINT } from "./signing-policy/constants.js";
+import { usdPrices } from "./usd-prices.js";
 import { keystorePublic, whaleSignerEvmAddress } from "./whale-signer.js";
 
 const SPL_TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"] as const;
@@ -157,6 +162,29 @@ export async function readBitcoinWallet(env: NodeJS.ProcessEnv): Promise<Bitcoin
   return bitcoinWalletView(config, bitcoinWallet(keys.bitcoinPublicKey, keys.evmAddress, config.bitcoin.network), esploraIndexer(config.bitcoin.esploraUrl));
 }
 
+async function portfolioPrices(config: AppConfig, holdings: readonly Holding[]): Promise<PriceOf> {
+  const assets = holdings.flatMap((holding) => {
+    const spec = holding.chainKey ? chainByKey(holding.chainKey) : undefined;
+    if (!spec) return [];
+    const address = holding.native ? (spec.chain.kind === "solana" ? WSOL_MINT : NATIVE_ADDRESS) : holding.address;
+    return [{ chain: spec.chain, chainKey: spec.key, address, symbol: holding.symbol, decimals: holding.decimals ?? null }];
+  });
+  const [tokens, btc] = await Promise.all([usdPrices(config, assets), holdings.some((holding) => holding.chainKey === BITCOIN_KEY) ? btcUsd(config) : null]);
+  return (holding) => (holding.chainKey === BITCOIN_KEY ? btc : tokens(holding));
+}
+
+export async function readWalletPortfolio(env: NodeJS.ProcessEnv): Promise<PortfolioResult> {
+  const config = loadConfig(env);
+  const keystore = env.WHALE_SIGNER_KEYSTORE?.trim();
+  const keys = keystore ? keystorePublic(keystore) : null;
+  const wallet = { evm: keys?.evmAddress ?? (env.TURNKEY_EVM_ADDRESS?.trim() || null), solana: keys?.solanaAddress ?? (env.TURNKEY_SOLANA_ADDRESS?.trim() || null) };
+  return readPortfolio([...config.enabledChainKeys], wallet, {
+    balance: (chainKey, address) => readAddressBalance(env, chainKey, address),
+    bitcoin: config.bitcoin ? () => readBitcoinWallet(env) : null,
+    prices: (holdings) => portfolioPrices(config, holdings),
+  });
+}
+
 async function postIntent(env: NodeJS.ProcessEnv, intent: SwapIntent): Promise<ExecutionReport> {
   const base = (env.EXECUTOR_URL ?? "http://127.0.0.1:8788").replace(/\/$/, "");
   const headers: Record<string, string> = { "content-type": "application/json" };
@@ -186,6 +214,7 @@ export function commandDeps(env: NodeJS.ProcessEnv, command: WalletCommand, fetc
   }
   if (command.kind === "quote" && quoteProviderConfigured(env)) return { quote: (item) => quoteWithHop(env, item) };
   if (command.kind === "bitcoin_wallet") return { readBitcoinWallet: () => readBitcoinWallet(env) };
+  if (command.kind === "portfolio") return { readPortfolio: () => readWalletPortfolio(env) };
   if (command.kind === "balance") return { readBalance: (chainKey, address) => readAddressBalance(env, chainKey, address) };
   if (command.kind === "perp_positions") {
     const config = loadConfig(env);

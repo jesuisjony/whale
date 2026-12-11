@@ -16,7 +16,7 @@ Every host manifest starts `node scripts/mcp-server.mjs` over stdio. That launch
 
 In a checkout, start the executor with `pnpm run start:executor`, the CLI with `pnpm run start:cli`, and MCP with `pnpm run start:mcp`.
 
-The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `send_bitcoin`, `caps`, and `ready`. An agent calls `ready` before a live swap, transfer, or bridge to learn what blocks it and the next action for each blocker. It signs and sends nothing. Set `EXECUTOR_URL` and `EXECUTOR_AUTH_TOKEN` so `wallet_status` can read `GET /status`. Leave `WHALE_BROADCAST` unset. If `LISTING_TRADER_LIVE` is set, boot throws. If `WITHDRAW_ENABLED` is set, boot throws. `POST /withdraw` is absent.
+The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `portfolio`, `send_bitcoin`, `caps`, and `ready`. An agent calls `ready` before a live swap, transfer, or bridge to learn what blocks it and the next action for each blocker. It signs and sends nothing. Set `EXECUTOR_URL` and `EXECUTOR_AUTH_TOKEN` so `wallet_status` can read `GET /status`. Leave `WHALE_BROADCAST` unset. If `LISTING_TRADER_LIVE` is set, boot throws. If `WITHDRAW_ENABLED` is set, boot throws. `POST /withdraw` is absent.
 
 ## Claude
 
@@ -43,7 +43,7 @@ Use a Hermes release from GitHub, installed with the Hermes installer. v0.23.4 i
 Hermes starts the `whale` server as `node scripts/mcp-server.mjs` from the package root. The first start builds the package, and a start after `hermes plugins update` rebuilds it. See [Shared setup](#shared-setup). A stdio server gets only the variables that its entry lists, plus a safe baseline. `mcp.json` forwards these variables from your shell or profile `.env`:
 
 - `EXECUTOR_URL`, `EXECUTOR_AUTH_TOKEN`, `WHALE_GATEWAY_URL`, and `WHALE_API_KEY`.
-- Each chain's RPC variable and its list form, such as `SOLANA_RPC_URL` and `RPC_URL_8453` or `RPC_URLS_8453`. `balance` needs the RPC variable of the chain it reads.
+- Each chain's RPC variable and its list form, such as `SOLANA_RPC_URL` and `RPC_URL_8453` or `RPC_URLS_8453`. `balance` needs the RPC variable of the chain it reads. `portfolio` reads every enabled chain, so a chain whose RPC variable is unset comes back failed with that reason while the others still return.
 - `HYPERLIQUID_API_URL` and `HYPERLIQUID_ACCOUNT_ADDRESS`. `perp_positions` reads that account, and `perp` reads positions from it while trading on the account whale-signer's keystore key signs for. When it is unset, both fall back to whale-signer's EVM address. The file does not forward `WHALE_SIGNER_KEYSTORE`, so that fallback and `perp` work only from your own server entry, described below. With the keystore set there, set the address only when the keystore key is an approved agent of another master account. `perp` checks that approval, a dry run included, and refuses with `hyperliquid agent is not approved` otherwise. See [Hyperliquid perps](../README.md#hyperliquid-perps).
 - The quote provider keys `ZEROX_API_KEY`, `JUPITER_API_KEY`, `LIFI_API_KEY`, `ONEINCH_API_KEY`, and `OKX_API_KEY`. `quote` needs at least one.
 
