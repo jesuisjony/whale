@@ -36,7 +36,7 @@ Under that boundary the existing engines stay. `src/aggregators/` races quotes. 
 
 A swap command builds an internal swap intent and, when an executor is injected, calls that engine. Quote and swap with no injected provider return `skipped` and do not touch the network.
 
-The layout follows the Binah rules at <https://github.com/jesuisjony/binah> (rules v4.6, 2026-10-20). Binah's host blueprint is a React and Hono app, so this tree does not copy that folder layout. It keeps the rules that fit a Node wallet. One product directory, one folder per feature, a typed contract, a short `AGENTS.md`, a `feature-map.md`, a file-size ratchet, import boundaries, and one check command.
+The layout follows the Binah rules at <https://github.com/jesuisjony/binah> (rules v6.1, 2026-12-07). Binah's host blueprint is a React and Hono app, so this tree does not copy that folder layout. It keeps the rules that fit a Node wallet. One product directory, one folder per feature, a typed contract, a short `AGENTS.md`, a `feature-map.md`, a file-size ratchet, import boundaries, and one check command.
 
 ## How an agent calls Whale
 
@@ -57,7 +57,7 @@ pnpm install --frozen-lockfile
 pnpm run check
 ```
 
-`pnpm run check` runs the file-size ratchet, the import boundaries, the TypeScript build, and the unit tests. It needs Node 22.12 or later. Corepack picks the pnpm version pinned in `package.json`. Tests use fakes. They do not acquire market data and they do not broadcast. Set `TEST_DATABASE_URL` to a Postgres you can drop schemas in to run the database tests too. CI does. Each run uses its own schema.
+`pnpm run check` runs the file-size ratchet, the import boundaries, the duplicate-code ratchet, the no-comments ratchet, the TypeScript build, the unit tests, and the web build. It needs Node 22.12 or later. Corepack picks the pnpm version pinned in `package.json`. Tests use fakes. They do not acquire market data and they do not broadcast. Set `TEST_DATABASE_URL` to a Postgres you can drop schemas in to run the database tests too. CI does. Each run uses its own schema.
 
 ## Still open
 

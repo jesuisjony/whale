@@ -14,7 +14,7 @@ The source is Binah rules v4.6, read on 2026-10-21. Each row names the rule, the
 | Decisions recorded in the repo | Started. The modular split holds a record. | `docs/decisions/` |
 | Pin behavior before a refactor | Done for this split. The test count held at 130 passed before and after. | `pnpm test` |
 | Explicit contracts at every boundary | Held. Zod parses requests and vendor bodies. Types live in `domain.ts`. | `pnpm test`. The parsers tests |
-| No code comments as a rule with a lint | Gap. No lint enforces it yet. | Planned. No enforcer |
+| No code comments as a rule with a lint | Done. Existing comments sit in a ratchet baseline that can only shrink; new comments fail unless they are required tool directives. | `scripts/check-comments.mjs` in `pnpm run check`, tested by `test/check-comments.test.ts` |
 | Branch-name and PR-body checks | Gap in this repo. The wallet PRs follow the shape by hand. | Planned. The repo hygiene job does not exist yet |
 | Guard-paths for Tier A files | Gap. Signing policy, CI, and deploy files hold no automated gate. | Planned. Needs the repo ruleset work |
 | Duplicate-code and cycle ratchets | Cycles done: the boundary check fails on any static import cycle in `src/`, and none is allowed. Duplicate code is still a gap. | `scripts/check-boundaries.mjs`. Duplicate code has no enforcer |
