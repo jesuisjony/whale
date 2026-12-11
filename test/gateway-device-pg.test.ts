@@ -6,7 +6,7 @@ import test from "node:test";
 import { buildGateway } from "../src/gateway/app.js";
 import { createWallet } from "../src/gateway/wallets.js";
 import { createBridge } from "../src/hosted-client.js";
-import { login, writeCredentials } from "../src/login.js";
+import { login, logout, whoami, writeCredentials } from "../src/login.js";
 import { oauthAuth } from "../src/stdio-oauth.js";
 import { readWithMode } from "./fixtures.js";
 import { gatewayConfig, ORIGIN, signedInAccount } from "./gateway-fixtures.js";
@@ -153,6 +153,22 @@ test("`whale login` against a live gateway prints the code, stores tokens 0600, 
     const { mode: rotatedMode, json: rotated } = await readWithMode(credentialsPath);
     assert.equal(rotatedMode, 0o600);
     assert.notEqual(rotated.refreshToken, credentials.refreshToken);
+
+    const whoPrinted: string[] = [];
+    const identity = await whoami({ credentialsPath, write: (line) => whoPrinted.push(line) });
+    assert.equal(identity.gateway, address);
+    assert.equal(identity.wallet.label, "main");
+    assert.equal(identity.agent.name, "vps-01");
+    assert.equal(whoPrinted.join("").includes(rotated.accessToken as string), false);
+    assert.equal(whoPrinted.join("").includes(rotated.refreshToken as string), false);
+
+    const logoutPrinted: string[] = [];
+    const loggedOut = await logout({ credentialsPath, write: (line) => logoutPrinted.push(line) });
+    assert.deepEqual(loggedOut, { removed: true, revoked: true, gateway: address });
+    await assert.rejects(stat(credentialsPath), { code: "ENOENT" });
+    assert.equal(logoutPrinted.join("").includes(rotated.accessToken as string), false);
+    assert.equal(logoutPrinted.join("").includes(rotated.refreshToken as string), false);
+    assert.equal((await fetch(`${address}/oauth/whoami`, { headers: { authorization: `Bearer ${rotated.accessToken}` } })).status, 401);
   } finally {
     await drop();
   }
