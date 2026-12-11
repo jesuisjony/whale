@@ -93,8 +93,8 @@ export async function callTool(deps: McpDeps, name: string, args: Record<string,
   if (name === "find_token") return findToken(loadEnvConfig(deps.env ?? process.env), parseFindToken(args), deps.fetchImpl);
   if (name === "ready") {
     const request = parseReadiness(args);
-    const { readiness } = await import("./readiness-facts.js");
-    return readiness(deps.env ?? process.env, request);
+    const { runReadiness } = await import("./readiness-fix.js");
+    return runReadiness(deps.env ?? process.env, request, { localSend: deps.localSend });
   }
   if (name === "perp") {
     const order = { kind: "perp" as const, ...perpOrderSchema.parse(args) };

@@ -194,8 +194,8 @@ async function postIntent(env: NodeJS.ProcessEnv, intent: SwapIntent): Promise<E
   return (await response.json()) as ExecutionReport;
 }
 
-function bridgePolicy(env: NodeJS.ProcessEnv, config: AppConfig): BridgePolicy {
-  const hotWallets = [env.TURNKEY_EVM_ADDRESS, env.TURNKEY_SOLANA_ADDRESS].flatMap((address) => (address?.trim() ? [address.trim()] : []));
+export function bridgePolicy(env: NodeJS.ProcessEnv, config: AppConfig, extraSenders: readonly string[] = []): BridgePolicy {
+  const hotWallets = [...extraSenders, env.TURNKEY_EVM_ADDRESS, env.TURNKEY_SOLANA_ADDRESS].flatMap((address) => (address?.trim() ? [address.trim()] : []));
   return {
     enabledChainKeys: config.enabledChainKeys,
     allowlist: chainAddresses(config.enabledChainKeys, config.withdrawAllowlist),

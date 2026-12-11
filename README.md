@@ -111,9 +111,9 @@ Before a live swap, transfer, or bridge, an agent can ask Whale whether the send
 node dist/src/cli.js ready --operation transfer --chain base --asset-address <token> --asset-symbol USDC --asset-decimals 6 --amount <smallest unit> --to <owner address>
 ```
 
-`--operation` is `swap`, `transfer`, or `bridge`. For a swap, the asset is the one sold. A transfer needs `--to`. A bridge moves USDC or USDT and needs `--to` and `--to-chain`. The MCP tool names the fields `operation`, `chainKey`, `asset` with `address`, `symbol`, and `decimals`, `amount`, `to`, and `toChainKey`.
+`--operation` is `swap`, `transfer`, or `bridge`. For a swap, the asset is the one sold. A transfer needs `--to`. A bridge moves USDC or USDT and needs `--to` and `--to-chain`. Optional `--router` names the EVM spender to check or approve, `--quoted-at-ms` checks quote freshness against `QUOTE_TTL_MS`, `--buy-address`, `--buy-symbol`, `--buy-decimals`, and `--slippage-bps` support refreshing a stale swap quote, and `--fix` resolves policy-allowed blockers and re-checks readiness. The MCP tool names the fields `operation`, `chainKey`, `asset` with `address`, `symbol`, and `decimals`, `amount`, `to`, `toChainKey`, `router`, `quotedAtMs`, `buyAsset`, `slippageBps`, and `fix`.
 
-The answer holds `ready` and a list of `blockers`. Each blocker has a `type`, a `severity`, the facts behind it, and one `nextAction`. `ready` is false while any blocker has severity `blocking`.
+The answer holds `ready`, a list of `blockers`, and when `fix` is true a list of `fixes`. Each blocker has a `type`, a `severity`, the facts behind it, and one `nextAction`. `ready` is false while any blocker has severity `blocking`.
 
 | Type | Severity | Reported when |
 | --- | --- | --- |
@@ -124,11 +124,12 @@ The answer holds `ready` and a list of `blockers`. Each blocker has a `type`, a 
 | `cap_exceeded` | blocking | The amount in USD is over a set cap, counting today's spend from the whale-signer spend file for a daily cap. It names the cap, the chain of a per-chain cap, the limit, and the layer that set it: `env`, `whale caps`, or `env and whale caps` |
 | `destination_not_allowed` | blocking | `to` is not in `OWNER_WITHDRAW_ADDRESSES` |
 | `chain_disabled` | blocking | The chain is disabled, its support tier is not `live`, or no RPC is configured for it |
-| `allowance_missing` | blocking | No known spender may pull the ERC-20 amount. For a swap the spenders are the chain's allowlisted routers, and Whale sends no approval for a swap. For a bridge they are the LI.FI and Across contracts, and the check runs only while `ALLOW_HOT_APPROVAL` is off, because with it on Whale approves the exact amount during the bridge |
+| `allowance_missing` | blocking | No known spender may pull the ERC-20 amount. For a swap the spenders are the chain's allowlisted routers (or `router` when set). For a bridge they are the LI.FI and Across contracts, and the check runs only while `ALLOW_HOT_APPROVAL` is off unless `router` is set |
+| `stale_quote` | blocking | `quotedAtMs` is at least `QUOTE_TTL_MS` old for a swap or bridge |
 | `broadcast_off` | info | `WHALE_BROADCAST` is off. A dry run and signing still work, and only a real send is off |
 | `price_unavailable` | blocking | Whale has no USD price for the asset, so it cannot check the caps |
 
-`ready` reads the config, the caps with their source as `caps show` prints them, whale-signer's public addresses, balances, the USD price, allowances, and `OWNER_WITHDRAW_ADDRESSES`. It signs nothing, sends nothing, starts no whale-signer queue, and moves no money. It reports a wallet address, never a token, a keystore path, or keystore content. A failed RPC read is a tool error, not a blocker. With `WHALE_BROADCAST=true` and `DATABASE_URL` set, the day's spend lives in Postgres, and `ready` counts no earlier spend toward a daily cap.
+With `fix` false (the default), `ready` reads the config, the caps with their source as `caps show` prints them, whale-signer's public addresses, balances, the USD price, allowances, and `OWNER_WITHDRAW_ADDRESSES`, and signs nothing, sends nothing, starts no whale-signer queue, and moves no money. With `fix` true (`ready --fix`), Whale resolves only policy-allowed blockers and re-checks readiness: it signs one exact-amount ERC-20 approval through the signing policy and whale-signer when `ALLOW_HOT_APPROVAL` is on and the spender is allowlisted (held signed when `WHALE_BROADCAST` is off), and refreshes a `stale_quote`. Funds, gas, signer, disabled chain, cap, and destination blockers are never auto-fixed; caps and allowlists are never edited. It reports a wallet address, never a token, a keystore path, or keystore content. A failed RPC read is a tool error, not a blocker. With `WHALE_BROADCAST=true` and `DATABASE_URL` set, the day's spend lives in Postgres, and `ready` counts no earlier spend toward a daily cap.
 
 ## Paper swaps
 
