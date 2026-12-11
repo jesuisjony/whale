@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Whale: a wallet your agents can actually use</title>
-<meta name="description" content="Open-source MCP wallet for AI agents. Quote, swap and transfer, trade Hyperliquid perps, and hold and send native BTC across 16 networks, dry-run by default, inside per-trade and daily USD caps.">
+<meta name="description" content="Open-source MCP wallet for AI agents. Quote, swap, paper-trade, bridge, transfer, trade Hyperliquid and Binance USDT-M perps, and hold and send native BTC across 16 networks, dry-run by default, with optional per-trade and daily USD caps.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -69,7 +69,7 @@
     <div class="hero-copy">
       <p class="badge"><span class="dot" aria-hidden="true"></span>open source · MCP · 16 networks</p>
       <h1 id="hero-title" class="display">A wallet your<br> agents can<br> actually use.</h1>
-      <p class="lede">Quote, swap and transfer, bridge USDC and USDT, trade Hyperliquid perps, and hold and send native BTC (dry-run by default; self-hosted live, hosted pending), across 16 networks — Ethereum, Solana, Base, Arbitrum, Hyperliquid, Bitcoin and more — through one command shape.</p>
+      <p class="lede">Quote, swap and transfer, bridge USDC and USDT, trade Hyperliquid and Binance USDT-M perps, paper-trade swaps and perps, and hold and send native BTC (dry-run by default; self-hosted live, hosted pending), across 16 networks — Ethereum, Solana, Base, Arbitrum, Hyperliquid, Bitcoin and more — through one command shape.</p>
       <div class="actions">
         <a class="pill pill-solid" href="#install">Install Whale<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a>
         <a class="pill pill-line" href="https://github.com/jesuisjony/whale"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>View on GitHub</a>
@@ -151,7 +151,7 @@
           </tr>
           <tr>
             <th scope="row" class="sticky">Approval</th>
-            <td class="whale"><span class="cell-long">Trades on its own inside per-trade and daily USD caps</span><span class="cell-short" aria-hidden="true">USD caps</span></td>
+            <td class="whale"><span class="cell-long">Trades on its own; optional per-trade and daily USD caps</span><span class="cell-short" aria-hidden="true">USD caps</span></td>
             <td><span class="cell-long">Guard / Beast + 2FA</span><span class="cell-short" aria-hidden="true">2 + 2FA</span></td>
             <td class="na"><span class="cell-long">Not stated</span><span class="cell-short" aria-hidden="true">?</span></td>
             <td><span class="cell-long">autonomous / iframe / always approve</span><span class="cell-short" aria-hidden="true">3</span></td>
@@ -163,15 +163,15 @@
 
     <div class="issues-head">
       <h3>Known issues</h3>
-      <p>Open on public GitHub as of Nov 26, 2026 — ours included.</p>
+      <p>Whale checked against main on Dec 11, 2026; competitor issues checked Nov 26, 2026.</p>
     </div>
     <div class="issues">
       <section class="issue-group ours" aria-label="Whale known issues">
         <h4>Whale <span>this repo</span></h4>
         <ul>
-          <li>Live bridges run from the local MCP only; the CLI bridge ranks quotes<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/946ce36b14054f9bfe5359c17513ea98aadfa9f0/src/cli.ts#L57">cli.ts:57</a> · <a href="https://github.com/jesuisjony/whale/blob/946ce36b14054f9bfe5359c17513ea98aadfa9f0/src/mcp-server.ts#L35">mcp-server.ts:35</a> (#222)</span></li>
-          <li>Hosted MCP sends are dry-run<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/2065caca79d382750336ecdaec62840b97eb3fc1/src/gateway/mcp-tools.ts#L113">gateway/mcp-tools.ts:113</a></span></li>
-          <li>Blast is off by default after its shutdown; zkSync sends default to dry-run<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/1ab998e58e343579e804885519393b701d9168f2/src/chains.ts#L307">chains.ts:307</a> · <a href="https://github.com/jesuisjony/whale/blob/1ab998e58e343579e804885519393b701d9168f2/src/config/guard.ts#L96">guard.ts:96</a> · <a href="https://github.com/jesuisjony/whale/blob/2065caca79d382750336ecdaec62840b97eb3fc1/src/support.ts#L6">support.ts:6</a></span></li>
+          <li>Hosted MCP sends (swap, transfer, bridge) are dry-run during beta<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/gateway/mcp-tools.ts#L123">gateway/mcp-tools.ts:123</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/gateway/mcp-tools.ts#L193">mcp-tools.ts:193</a></span></li>
+          <li>Relay bridge routes are quote-only; live bridges execute via LI.FI or Across<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/local-bridge.ts#L68">local-bridge.ts:68</a></span></li>
+          <li>Blast is off by default after its shutdown; zkSync sends default to dry-run<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/chains.ts#L97">chains.ts:97</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/chains.ts#L310">chains.ts:310</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/support.ts#L6">support.ts:6</a></span></li>
         </ul>
       </section>
       <section class="issue-group" aria-label="MetaMask known issues">
@@ -202,7 +202,7 @@
         </ul>
       </section>
     </div>
-    <p class="footnote">Comparison as of Nov 18, 2026, from public docs: <a href="https://metamask.com/agent-wallet">metamask.com/agent-wallet</a> · <a href="https://docs.phantom.com/phantom-mcp-server">docs.phantom.com</a> · <a href="https://paybox.sh/llms.txt">paybox.sh</a>. “Not stated”, shortened to “?” on a phone, means not in their public docs. Corrections welcome — <a href="https://github.com/jesuisjony/whale/pulls">open a PR</a>.</p>
+    <p class="footnote">Whale updated Dec 11, 2026; competitor docs checked Nov 18, 2026: <a href="https://metamask.com/agent-wallet">metamask.com/agent-wallet</a> · <a href="https://docs.phantom.com/phantom-mcp-server">docs.phantom.com</a> · <a href="https://paybox.sh/llms.txt">paybox.sh</a>. “Not stated”, shortened to “?” on a phone, means not in their public docs. Corrections welcome — <a href="https://github.com/jesuisjony/whale/pulls">open a PR</a>.</p>
   </div>
 </section>
 
@@ -315,7 +315,7 @@ the result.</pre>
           <p class="aside-label">Hosted gateway · sends are dry-run during beta</p>
           <div class="side-head">
             <span class="glyph-dot dot-sky"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#cloud"/></svg></span>
-            <div><h3>Hosted gateway</h3><p>No clone. Sign in with OAuth or an agent key. Sends are dry-run during beta.</p></div>
+            <div><h3>Hosted gateway</h3><p>No clone. Sign in with passkey, OAuth, device code (whale login / logout / whoami), or an agent key. Includes dry-run bridge planning and set_limits.</p></div>
           </div>
           <div class="cmd"><code id="cmd-hosted">claude mcp add --transport http whale https://app.mywhalewallet.com/mcp</code><button class="cmd-copy" type="button" data-copy-from="cmd-hosted" aria-label="Copy the hosted gateway command" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg></button></div>
         </div>
@@ -367,19 +367,19 @@ the result.</pre>
   <h2 id="safety-title" class="visually-hidden">Safety</h2>
   <div class="safety-item">
     <span class="glyph-dot dot-butter"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flask"/></svg></span>
-    <div><h3>Dry-run by default</h3><p>Every swap and transfer is a dry-run until you turn live sends on. Self-hosted live, hosted pending.</p></div>
+    <div><h3>Dry-run by default + paper mode</h3><p>Swaps, transfers, bridges, perps and BTC sends default to dry-run. Swaps and perps also offer stateless mode: "paper" with no signer or ledger.</p></div>
   </div>
   <div class="safety-item">
     <span class="glyph-dot dot-lavender"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"/></svg></span>
-    <div><h3>Caps live in the executor</h3><p>USD spend caps are enforced server-side. The agent can read them, never raise them.</p></div>
+    <div><h3>Optional caps, enforced server-side</h3><p>Whale has no caps by default. Set per-trade, daily or leverage caps with the caps tool (whale caps set|show|clear) or env vars. Hosted set_limits can only lower caps, never raise them.</p></div>
   </div>
   <div class="safety-item">
     <span class="glyph-dot dot-mint"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield-check"/></svg></span>
-    <div><h3>Never asks for a seed phrase</h3><p>Keys stay in the signer. No prompt, tool or skill ever requests a mnemonic.</p></div>
+    <div><h3>Never asks for a seed phrase</h3><p>Keys stay in the signer. No prompt, tool or skill ever requests a mnemonic. Check setup and receipts with portfolio, find_token, ready (--fix) and verify_tx.</p></div>
   </div>
   <div class="safety-item">
     <span class="glyph-dot dot-sky"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chart-line-up"/></svg></span>
-    <div><h3>Perps checked before they move</h3><p>Every perp action passes the signing policy before any is sent. Leverage stops at the MAX_PERP_LEVERAGE you set, and live perps stay off until you set it. Orders under Hyperliquid's 10 USD minimum are refused before signing, so perps need a MAX_USD_PER_TRADE of at least 10.</p></div>
+    <div><h3>Perps checked before they move</h3><p>Hyperliquid perp orders — including reduceOnly, GTC limits, SL/TP triggers (normalTpsl/positionTpsl) and perp_cancel — pass the signing policy before any is sent, with a 10 USD venue minimum and optional MAX_PERP_LEVERAGE. Binance USDT-M perps run through the separate binance_perp tool.</p></div>
   </div>
   <div class="safety-item">
     <span class="glyph-dot dot-peach"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chat-centered-text"/></svg></span>
