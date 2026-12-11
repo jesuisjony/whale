@@ -6,6 +6,8 @@ import { perpOrderSchema } from "./local-perps.js";
 import { bridgeNeedsSigner, bridgeRequestSchema, liveBridgeSchema } from "./schemas.js";
 import { CAPS_TOOL, capsToolRequest, runCaps } from "./caps-command.js";
 import { READY_TOOL, parseReadiness } from "./readiness.js";
+import { FIND_TOKEN_TOOL, findToken, parseFindToken } from "./find-token.js";
+import { loadEnvConfig } from "./config/load.js";
 
 const bridgeToolSchema = bridgeRequestSchema.extend({ idempotencyKey: z.string().min(1).max(200).optional(), mode: z.enum(["dry_run", "live"]).optional() });
 
@@ -41,6 +43,7 @@ export const TOOLS = [
   { name: "transfer", description: "Transfer to an owner address. amount is in the asset's smallest unit. The default dry_run sends nothing. mode live needs whale-signer: the destination must be in OWNER_WITHDRAW_ADDRESSES and inside Whale's USD caps, and whale-signer's refusal is final. With WHALE_BROADCAST off the signed job is reported and not sent.", inputSchema: { type: "object", properties: { idempotencyKey: { type: "string" }, asset: assetSchema, to: { type: "string" }, amount: { type: "string" }, mode: { type: "string", enum: ["dry_run", "live"] } }, required: ["idempotencyKey", "asset", "to", "amount"] } },
   { name: "bitcoin_wallet", description: "Read the native Bitcoin wallet: its P2WPKH address for BITCOIN_NETWORK, the confirmed and pending sats, and the USD value. Send BTC to this address to receive. It moves no money.", inputSchema: { type: "object", properties: {} } },
   { name: "portfolio", description: "Read what the wallet holds on every enabled chain in one call: per chain the native balance, the token balances (SPL tokens on Solana) and a USD estimate from Whale's prices, plus a total. It reads the EVM and Solana addresses of whale-signer's keystore, or TURNKEY_EVM_ADDRESS and TURNKEY_SOLANA_ADDRESS, and the Bitcoin wallet when BITCOIN_NETWORK is set. A chain whose read fails is listed as failed with the reason and the rest still return. A token with no price has usd null and is left out of the total, which lists it under excluded. It signs and sends nothing.", inputSchema: { type: "object", properties: {} } },
+  FIND_TOKEN_TOOL,
   { name: "send_bitcoin", description: "Send native BTC to an address in BITCOIN_WITHDRAW_ADDRESSES. sats is an integer number of satoshis. The default dry_run plans the coins and fee and signs nothing. mode live needs whale-signer: Whale refuses a fee rate above BITCOIN_MAX_FEE_RATE, checks its USD caps, and asks whale-signer, whose refusal is final. With WHALE_BROADCAST on, the signed transaction must pass testmempoolaccept through the indexer before it is broadcast. With WHALE_BROADCAST off the signed transaction is returned and not sent.", inputSchema: { type: "object", properties: { idempotencyKey: { type: "string" }, to: { type: "string" }, sats: { type: "string" }, mode: { type: "string", enum: ["dry_run", "live"] } }, required: ["idempotencyKey", "to", "sats"] } },
   CAPS_TOOL,
   READY_TOOL,
@@ -87,6 +90,7 @@ function commandFrom(name: string, args: Record<string, unknown>, liveSigner: bo
 export async function callTool(deps: McpDeps, name: string, args: Record<string, unknown>): Promise<unknown> {
   if (name === "wallet_status") return callHttp(deps, "/status");
   if (name === "caps") return runCaps(deps.env ?? process.env, capsToolRequest(args));
+  if (name === "find_token") return findToken(loadEnvConfig(deps.env ?? process.env), parseFindToken(args), deps.fetchImpl);
   if (name === "ready") {
     const request = parseReadiness(args);
     const { readiness } = await import("./readiness-facts.js");

@@ -78,7 +78,7 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     if (!idempotencyKey) throw new Error("--idempotency-key is required with --live");
     return { kind, ...liveBridgeSchema.parse({ ...request, idempotencyKey, mode: "live" }) };
   }
-  throw new Error("usage: quote | swap | bridge | balance | portfolio | perp-positions | transfer | caps | ready | login");
+  throw new Error("usage: quote | swap | bridge | balance | portfolio | find-token | perp-positions | transfer | caps | ready | login");
 }
 
 export function readyArgs(argv: readonly string[]) {
@@ -92,6 +92,10 @@ export function readyArgs(argv: readonly string[]) {
     to: optional("--to"),
     toChainKey: optional("--to-chain"),
   };
+}
+
+export function findTokenArgs(argv: readonly string[]) {
+  return { chainKey: flag(argv, "--chain"), symbol: flag(argv, "--symbol") };
 }
 
 type CliLiveSend = Exclude<LocalSend, { kind: "send_bitcoin" | "perp" }>;
@@ -135,6 +139,14 @@ if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
     .catch(async (error: unknown) => {
       const { commandErrorText } = await import("./command-callers.js");
       console.error(`whale ready: ${commandErrorText(process.env, error)}. usage: ready --operation swap|transfer|bridge --chain <chain> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --amount <smallest unit> [--to <address>] [--to-chain <chain>]`);
+      process.exit(1);
+    });
+} else if (entry.endsWith("cli.js") && process.argv[2] === "find-token") {
+  Promise.all([import("./find-token.js"), import("./config/load.js")])
+    .then(([{ findToken, parseFindToken }, { loadEnvConfig }]) => findToken(loadEnvConfig(process.env), parseFindToken(findTokenArgs(process.argv.slice(3)))))
+    .then((result) => process.stdout.write(`${JSON.stringify(result, null, 2)}\n`))
+    .catch((error: unknown) => {
+      console.error(`whale find-token: ${error instanceof Error ? error.message : "failed"}. usage: find-token --chain <chain> --symbol <symbol>`);
       process.exit(1);
     });
 } else if (entry.endsWith("cli.js") && process.argv[2] === "login") {
