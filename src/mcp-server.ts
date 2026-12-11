@@ -7,6 +7,7 @@ import { bridgeNeedsSigner, bridgeRequestSchema, liveBridgeSchema } from "./sche
 import { CAPS_TOOL, capsToolRequest, runCaps } from "./caps-command.js";
 import { READY_TOOL, parseReadiness } from "./readiness.js";
 import { FIND_TOKEN_TOOL, findToken, parseFindToken } from "./find-token.js";
+import { VERIFY_TX_TOOL, parseVerifyTx, verifyTx, type VerifyTxReaders } from "./verify-tx.js";
 import { loadEnvConfig } from "./config/load.js";
 
 const bridgeToolSchema = bridgeRequestSchema.extend({ idempotencyKey: z.string().min(1).max(200).optional(), mode: z.enum(["dry_run", "live"]).optional() });
@@ -18,6 +19,7 @@ export type McpDeps = {
   runCommand?: typeof run;
   localSend?: (command: LocalSend) => Promise<LocalSendOutcome>;
   env?: NodeJS.ProcessEnv;
+  verifyTxReaders?: VerifyTxReaders;
 };
 
 const assetSchema = {
@@ -47,6 +49,7 @@ export const TOOLS = [
   { name: "send_bitcoin", description: "Send native BTC to an address in BITCOIN_WITHDRAW_ADDRESSES. sats is an integer number of satoshis. The default dry_run plans the coins and fee and signs nothing. mode live needs whale-signer: Whale refuses a fee rate above BITCOIN_MAX_FEE_RATE, checks its USD caps, and asks whale-signer, whose refusal is final. With WHALE_BROADCAST on, the signed transaction must pass testmempoolaccept through the indexer before it is broadcast. With WHALE_BROADCAST off the signed transaction is returned and not sent.", inputSchema: { type: "object", properties: { idempotencyKey: { type: "string" }, to: { type: "string" }, sats: { type: "string" }, mode: { type: "string", enum: ["dry_run", "live"] } }, required: ["idempotencyKey", "to", "sats"] } },
   CAPS_TOOL,
   READY_TOOL,
+  VERIFY_TX_TOOL,
 ] as const;
 
 const sendBitcoinArgs = z.object({ idempotencyKey: z.string().min(1).max(200), to: z.string().min(1).max(100), sats: z.string().max(20), mode: z.enum(["dry_run", "live"]).optional() });
@@ -91,6 +94,10 @@ export async function callTool(deps: McpDeps, name: string, args: Record<string,
   if (name === "wallet_status") return callHttp(deps, "/status");
   if (name === "caps") return runCaps(deps.env ?? process.env, capsToolRequest(args));
   if (name === "find_token") return findToken(loadEnvConfig(deps.env ?? process.env), parseFindToken(args), deps.fetchImpl);
+  if (name === "verify_tx") {
+    const env = deps.env ?? process.env;
+    return verifyTx(loadEnvConfig(env), env, parseVerifyTx(args), deps.fetchImpl, deps.verifyTxReaders);
+  }
   if (name === "ready") {
     const request = parseReadiness(args);
     const { readiness } = await import("./readiness-facts.js");
