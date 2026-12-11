@@ -13,15 +13,15 @@ Open http://localhost:8080. The Python server does not send the headers in `_hea
 
 ## Deploy
 
-Create a Cloudflare Pages project connected to this repository, with these build settings:
+The site is deployed as Cloudflare Workers static assets (`whale-site`), serving the `site` directory directly with no build step:
 
 | Setting | Value |
 | --- | --- |
-| Framework preset | None |
+| Worker | `whale-site` |
 | Build command | (empty) |
-| Build output directory | `site` |
+| Assets directory | `site` |
 
-Pages serves the folder as it is and reads `_headers` for the security headers. The dashboard is a separate app at app.mywhalewallet.com and is not part of this folder.
+Cloudflare Workers static assets serves the folder as it is and reads `_headers` for the security headers. The dashboard is a separate app at app.mywhalewallet.com and is not part of this folder.
 
 ## Themes
 

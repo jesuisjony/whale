@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -9,16 +9,26 @@ import { buildGateway } from "../src/gateway/app.js";
 import { PAGE_CSP, registerStatic } from "../src/gateway/static.js";
 import { gatewayConfig } from "./gateway-fixtures.js";
 
+const FAVICON_FILES: readonly [string, string, string][] = [
+  ["favicon.ico", "image/x-icon", "ico"],
+  ["favicon.svg", "image/svg+xml", "<svg/>"],
+  ["apple-touch-icon.png", "image/png", "png"],
+  ["icon-192.png", "image/png", "png"],
+  ["icon-512.png", "image/png", "png"],
+  ["site.webmanifest", "application/manifest+json; charset=utf-8", '{"name":"Whale"}'],
+];
+
 function site(): string {
   const dir = mkdtempSync(path.join(tmpdir(), "whale-web-"));
   mkdirSync(path.join(dir, "assets"));
   writeFileSync(path.join(dir, "index.html"), "<!doctype html><div id=root></div>");
   writeFileSync(path.join(dir, "assets", "index-abc.js"), "console.log(1)");
+  for (const [name, , body] of FAVICON_FILES) writeFileSync(path.join(dir, name), body);
   writeFileSync(path.join(dir, "secret.txt"), "nope");
   return dir;
 }
 
-test("the dashboard serves its page under a strict CSP and only hashed assets beside it", async () => {
+test("the dashboard serves its page under a strict CSP and only hashed assets and favicon files beside it", async () => {
   const app = Fastify();
   registerStatic(app, site());
   app.get("/api/real", async () => ({ ok: true }));
@@ -27,6 +37,7 @@ test("the dashboard serves its page under a strict CSP and only hashed assets be
     assert.equal(page.statusCode, 200);
     assert.equal(page.headers["content-security-policy"], PAGE_CSP);
     assert.match(PAGE_CSP, /script-src 'self'/);
+    assert.match(PAGE_CSP, /manifest-src 'self'/);
     assert.doesNotMatch(PAGE_CSP, /unsafe/);
     assert.equal(page.headers["cache-control"], "no-cache");
     const head = await app.inject({ method: "HEAD", url: "/" });
@@ -36,6 +47,15 @@ test("the dashboard serves its page under a strict CSP and only hashed assets be
     const asset = await app.inject({ method: "GET", url: "/assets/index-abc.js" });
     assert.equal(asset.headers["content-type"], "text/javascript; charset=utf-8");
     assert.match(String(asset.headers["cache-control"]), /immutable/);
+    for (const [name, contentType, body] of FAVICON_FILES) {
+      const reply = await app.inject({ method: "GET", url: `/${name}` });
+      assert.equal(reply.statusCode, 200, name);
+      assert.equal(reply.headers["content-type"], contentType, name);
+      assert.equal(reply.headers["cache-control"], "public, max-age=86400", name);
+      assert.equal(reply.body, body, name);
+      const headReply = await app.inject({ method: "HEAD", url: `/${name}` });
+      assert.equal(headReply.statusCode, 200, `HEAD /${name}`);
+    }
     for (const url of ["/assets/..%2Fsecret.txt", "/assets/missing.js", "/secret.txt", "/api/unknown", "/oauth/nothing", "/mcp/x"]) {
       const reply = await app.inject({ method: "GET", url });
       assert.equal(reply.statusCode, 404, url);
@@ -44,6 +64,19 @@ test("the dashboard serves its page under a strict CSP and only hashed assets be
     assert.equal((await app.inject({ method: "POST", url: "/wallets", payload: {} })).statusCode, 404);
   } finally {
     await app.close();
+  }
+});
+
+test("web/index.html links the D4 favicon set and web/public ships every file from assets/brand", () => {
+  const html = readFileSync(new URL("../../web/index.html", import.meta.url), "utf8");
+  for (const href of ["/favicon.ico", "/favicon.svg", "/apple-touch-icon.png", "/site.webmanifest"]) {
+    assert.match(html, new RegExp(`href="${href.replace(".", "\\.")}"`));
+  }
+  for (const [name] of FAVICON_FILES) {
+    const publicPath = new URL(`../../web/public/${name}`, import.meta.url);
+    const brandPath = new URL(`../../assets/brand/${name}`, import.meta.url);
+    assert.ok(existsSync(publicPath), `web/public/${name} exists`);
+    assert.deepEqual(readFileSync(publicPath), readFileSync(brandPath), `web/public/${name} matches assets/brand/${name}`);
   }
 });
 
