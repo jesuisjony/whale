@@ -7,14 +7,25 @@ import { SMALLEST_UNIT, knownChain, parseRequest } from "./schemas.js";
 export const OPERATIONS = ["swap", "transfer", "bridge"] as const;
 export type Operation = (typeof OPERATIONS)[number];
 
+const assetInputSchema = z.strictObject({
+  address: z.string().min(1).max(100),
+  symbol: z.string().min(1).max(32),
+  decimals: z.number().int().min(0).max(18).nullable().default(null),
+});
+
 export const readinessRequestSchema = z
   .strictObject({
     operation: z.enum(OPERATIONS),
     chainKey: knownChain,
-    asset: z.strictObject({ address: z.string().min(1).max(100), symbol: z.string().min(1).max(32), decimals: z.number().int().min(0).max(18).nullable().default(null) }),
+    asset: assetInputSchema,
     amount: z.string().regex(SMALLEST_UNIT, "must be a positive whole number in the asset's smallest unit"),
     to: z.string().min(1).max(100).optional(),
     toChainKey: knownChain.optional(),
+    router: z.string().regex(/^0x[0-9a-fA-F]{40}$/, "must be an EVM address").optional(),
+    quotedAtMs: z.number().int().nonnegative().optional(),
+    buyAsset: assetInputSchema.optional(),
+    slippageBps: z.number().int().min(0).max(10_000).optional(),
+    fix: z.boolean().default(false),
   })
   .superRefine((request, ctx) => {
     const needsTo = request.operation !== "swap";
@@ -22,8 +33,23 @@ export const readinessRequestSchema = z
     const bridge = request.operation === "bridge";
     if (bridge !== (request.toChainKey !== undefined)) ctx.addIssue({ code: "custom", path: ["toChainKey"], message: bridge ? "a bridge needs toChainKey" : `a ${request.operation} takes no toChainKey` });
     if (bridge && request.toChainKey?.key === request.chainKey.key) ctx.addIssue({ code: "custom", path: ["toChainKey"], message: "a bridge needs two different chains" });
+    if (request.operation === "transfer" && request.router !== undefined) ctx.addIssue({ code: "custom", path: ["router"], message: "a transfer takes no router" });
+    if (request.operation === "transfer" && request.quotedAtMs !== undefined) ctx.addIssue({ code: "custom", path: ["quotedAtMs"], message: "a transfer takes no quotedAtMs" });
+    if (request.operation !== "swap" && request.buyAsset !== undefined) ctx.addIssue({ code: "custom", path: ["buyAsset"], message: `a ${request.operation} takes no buyAsset` });
+    if (request.operation !== "swap" && request.slippageBps !== undefined) ctx.addIssue({ code: "custom", path: ["slippageBps"], message: `a ${request.operation} takes no slippageBps` });
   })
-  .transform(({ chainKey, toChainKey, to, amount, ...rest }) => ({ ...rest, chain: chainKey, toChain: toChainKey ?? null, to: to ?? null, amount: BigInt(amount) }));
+  .transform(({ chainKey, toChainKey, to, amount, router, quotedAtMs, buyAsset, slippageBps, fix, ...rest }) => ({
+    ...rest,
+    chain: chainKey,
+    toChain: toChainKey ?? null,
+    to: to ?? null,
+    amount: BigInt(amount),
+    router: router ?? null,
+    quotedAtMs: quotedAtMs ?? null,
+    buyAsset: buyAsset ?? null,
+    slippageBps: slippageBps ?? 50,
+    fix,
+  }));
 
 export type ReadinessRequest = z.output<typeof readinessRequestSchema>;
 
@@ -48,6 +74,7 @@ export type Blocker =
   | { type: "destination_not_allowed"; chainKey: string; to: string }
   | { type: "chain_disabled"; chainKey: string; cause: ChainBlock }
   | { type: "allowance_missing"; operation: "swap" | "bridge"; chainKey: string; token: string; symbol: string; spenders: string[]; needed: string }
+  | { type: "stale_quote"; operation: "swap" | "bridge"; chainKey: string; quotedAtMs: number; ageMs: number; ttlMs: number }
   | { type: "broadcast_off" }
   | { type: "price_unavailable"; symbol: string };
 
@@ -87,9 +114,10 @@ export const BLOCKERS: { [T in BlockerType]: Rule<T> } = {
     severity: "blocking",
     nextAction: (blocker) =>
       blocker.operation === "swap"
-        ? `ask the user to approve ${blocker.needed} of ${blocker.symbol} (smallest unit) to one of ${blocker.spenders.join(", ")}. Whale sends no approval for a swap`
+        ? `ask the user to approve ${blocker.needed} of ${blocker.symbol} (smallest unit) to one of ${blocker.spenders.join(", ")}. Whale sends no approval for a swap, or run ready with fix enabled when ALLOW_HOT_APPROVAL=true`
         : `ask the user to approve ${blocker.needed} of ${blocker.symbol} (smallest unit) to one of ${blocker.spenders.join(", ")}, or to set ALLOW_HOT_APPROVAL=true so Whale approves the exact amount during the bridge`,
   },
+  stale_quote: { severity: "blocking", nextAction: (blocker) => `fetch a fresh quote for ${blocker.operation} on ${blocker.chainKey}, or run ready with fix enabled` },
   broadcast_off: { severity: "info", nextAction: () => "nothing for a dry run or a signed send. A live send is signed and reported, not sent. To send for real, the user sets WHALE_BROADCAST=true and restarts Whale" },
   price_unavailable: { severity: "blocking", nextAction: (blocker) => `Whale has no USD price for ${blocker.symbol}, so it cannot check the caps. Check the asset address and chain, or try again later` },
 };
@@ -112,6 +140,7 @@ export type ReadinessFacts = {
   destination: { chainKey: string; address: string; allowed: boolean } | null;
   usd: number | null;
   caps: readonly CapLimit[];
+  quote?: { quotedAtMs: number; ageMs: number; ttlMs: number; stale: boolean } | null;
 };
 
 function walletBlockers(facts: ReadinessFacts, wallet: WalletFacts): Blocker[] {
@@ -142,12 +171,22 @@ export function assess(facts: ReadinessFacts): Blocker[] {
     }
   }
   if (facts.signer.kind === "ready") out.push(...walletBlockers(facts, facts.signer.wallet));
+  if (facts.quote?.stale && facts.operation !== "transfer") {
+    out.push({ type: "stale_quote", operation: facts.operation, chainKey: facts.chainKey, quotedAtMs: facts.quote.quotedAtMs, ageMs: facts.quote.ageMs, ttlMs: facts.quote.ttlMs });
+  }
   if (!facts.broadcast) out.push({ type: "broadcast_off" });
   return out;
 }
 
 export type ReportedBlocker = Blocker & { severity: Severity; nextAction: string };
-export type Readiness = { ready: boolean; blockers: ReportedBlocker[] };
+
+export type ReadinessFix =
+  | { blocker: "allowance_missing"; status: "signed" | "sent"; chainKey: string; token: string; spender: string; amount: string; broadcast: boolean; txHash: string; nonce: number; reason: string }
+  | { blocker: "allowance_missing"; status: "refused" | "skipped"; chainKey: string; token: string; spender: string | null; amount: string; reason: string }
+  | { blocker: "stale_quote"; status: "fixed"; operation: "swap" | "bridge"; chainKey: string; quotedAtMs: number; provider: string | null; buyAmount: string | null }
+  | { blocker: "stale_quote"; status: "skipped" | "failed"; operation: "swap" | "bridge"; chainKey: string; reason: string };
+
+export type Readiness = { ready: boolean; blockers: ReportedBlocker[]; fixes?: ReadinessFix[] };
 
 export function verdict(blockers: readonly Blocker[]): Readiness {
   const reported = blockers.map((blocker): ReportedBlocker => {
@@ -160,6 +199,6 @@ export function verdict(blockers: readonly Blocker[]): Readiness {
 export const READY_TOOL = {
   name: "ready",
   description:
-    "Check whether a live swap, transfer, or bridge can run now, and what is missing if not. For a swap the asset is the one sold. A transfer needs to. A bridge moves USDC or USDT from chainKey and needs to and toChainKey. amount is in the asset's smallest unit. It returns ready and blockers, each with a type, a severity, its facts, and one nextAction. The types are no_signer, signer_unreachable, insufficient_funds, insufficient_gas, cap_exceeded (it names the cap, its limit, and its layer: env, whale caps, or both), destination_not_allowed, chain_disabled, allowance_missing, broadcast_off, and price_unavailable. ready is false while any blocker has severity blocking. broadcast_off is info: a dry run and signing still work, and only a real send is off. It reads the config, the caps, whale-signer's public addresses, balances, the USD price, allowances, and OWNER_WITHDRAW_ADDRESSES. It signs nothing, sends nothing, and moves no money.",
+    "Check whether a live swap, transfer, or bridge can run now, and what is missing if not. For a swap the asset is the one sold. A transfer needs to. A bridge moves USDC or USDT from chainKey and needs to and toChainKey. amount is in the asset's smallest unit. Optional router names the EVM spender to check or approve for a swap or bridge; optional quotedAtMs checks quote freshness against QUOTE_TTL_MS; optional buyAsset and slippageBps support refreshing a stale swap quote. It returns ready and blockers, each with a type, a severity, its facts, and one nextAction. The types are no_signer, signer_unreachable, insufficient_funds, insufficient_gas, cap_exceeded (it names the cap, its limit, and its layer: env, whale caps, or both), destination_not_allowed, chain_disabled, allowance_missing, stale_quote, broadcast_off, and price_unavailable. ready is false while any blocker has severity blocking. broadcast_off is info: a dry run and signing still work, and only a real send is off. With fix false (the default), it signs nothing, sends nothing, and moves no money. With fix true, it resolves only policy-allowed blockers (an exact-amount ERC-20 approval through the signing policy and whale-signer when ALLOW_HOT_APPROVAL is enabled and the spender is allowlisted, and refreshing a stale_quote) and re-checks readiness; it returns fixes, never raises or edits caps or allowlists, and never broadcasts while WHALE_BROADCAST is off.",
   inputSchema: z.toJSONSchema(readinessRequestSchema, { io: "input" }),
 } as const;

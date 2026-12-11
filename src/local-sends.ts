@@ -1,3 +1,5 @@
+import { encodeFunctionData, erc20Abi, type Hex } from "viem";
+import { rememberApproval } from "./approvals.js";
 import { configuredBitcoinSender, HELD, type BitcoinOverrides, type BitcoinSendResult, type SendBitcoin } from "./bitcoin/send.js";
 import { chainByKey } from "./chains.js";
 import { capFields, dailyCapReason, perTxRefusal } from "./caps.js";
@@ -5,6 +7,8 @@ import { swapIntent, type WalletCommand } from "./commands.js";
 import { configSecrets, loadConfig, withdrawListed, type AppConfig } from "./config.js";
 import type { TxRecord } from "./domain.js";
 import { broadcastRoute, recoverToken, withdrawNative } from "./broadcast.js";
+import { submitEvm } from "./broadcast/evm.js";
+import { defaultIo, evmContext, rpcsFor } from "./broadcast/shared.js";
 import { createBalanceCache } from "./balances.js";
 import { chainReader } from "./executor-server/chain-reader.js";
 import { createExecutor } from "./executor-server.js";
@@ -13,6 +17,7 @@ import { assertApprovedAgent, fetchPerpPosition } from "./hyperliquid.js";
 import { withPolicy, type TransactionSigner } from "./managed-signer.js";
 import { holdingOf, isNativeAsset, usdPrices } from "./usd-prices.js";
 import { checkedDecimals } from "./token-decimals.js";
+import { SMALLEST_UNIT } from "./schemas.js";
 import { liveTierBlocked, sendBlock } from "./support.js";
 import { spendDay, spendJournal } from "./spend.js";
 import { fileSpendRows } from "./spend-file.js";
@@ -21,10 +26,12 @@ import { SignerRefusal, whaleSigner, type SignerJobRecord, type WhaleSignerSetup
 import { perpIntent, perpMarket, type PerpOrder } from "./local-perps.js";
 import { bridgeRunner, liveBridge, type LiveBridge, type LiveBridgeResult } from "./local-bridge.js";
 
-export type LocalSend = Extract<WalletCommand, { kind: "swap"; mode: "live" } | { kind: "transfer" } | { kind: "send_bitcoin" }> | PerpOrder | LiveBridge;
+export type LocalApproval = { kind: "approve"; idempotencyKey: string; chainKey: string; token: string; spender: string; amount: string };
+
+export type LocalSend = Extract<WalletCommand, { kind: "swap"; mode: "live" } | { kind: "transfer" } | { kind: "send_bitcoin" }> | PerpOrder | LiveBridge | LocalApproval;
 
 export type LocalSendResult = {
-  kind: "swap" | "transfer" | "perp";
+  kind: "swap" | "transfer" | "perp" | "approve";
   status: "signed" | "sent" | "skipped" | "would_send";
   reason: string;
   broadcast: boolean;
@@ -157,6 +164,38 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     return result;
   }
 
+  async function approve(command: LocalApproval): Promise<LocalSendResult> {
+    const skip = (reason: string, jobs: SignerJobRecord[] = [], txs: TxRecord[] = []): LocalSendResult => ({ kind: "approve", status: "skipped", reason, broadcast: false, jobs, txs });
+    if (!SMALLEST_UNIT.test(command.amount)) return skip("amount is a positive integer in the asset's smallest unit");
+    const spec = chainByKey(command.chainKey);
+    if (!spec || spec.chain.kind !== "evm") return skip(`chain ${command.chainKey} is not an EVM chain`);
+    const blocked = sendBlock("live", tierFor, spec.key, config.enabledChainKeys, false);
+    if (blocked) return skip(blocked);
+    const rpcs = rpcsFor(config, spec.key);
+    if (rpcs.length === 0) return skip(`no RPC is configured for ${spec.key}`);
+    const amount = BigInt(command.amount);
+    const data = encodeFunctionData({ abi: erc20Abi, functionName: "approve", args: [command.spender as Hex, amount] });
+    const jobs: SignerJobRecord[] = [];
+    const txs: TxRecord[] = [];
+    const signer = signerFor(jobs);
+    const evm = evmContext({ config, signer, io: defaultIo(config), onTx: async (tx) => { txs.push(tx); }, fetchImpl: fetch, secrets, hold }, spec.key, rpcs);
+    try {
+      const submitted = await submitEvm(evm, { to: command.token as Hex, data, value: 0n, gas: null, purpose: "approve", approval: { token: command.token, amount } }, null);
+      if (hold) return settled("approve", jobs, txs.length > 0 ? txs : [submitted.record], HELD);
+      const confirmed = await submitted.confirm();
+      if (confirmed.records.some((record) => record.outcome === "landed")) {
+        rememberApproval({ chainId: spec.chain.chainId, token: command.token, spender: command.spender, owner: setup.evmAddress }, amount);
+      }
+      const records = confirmed.records.length > 0 ? confirmed.records : txs;
+      return settled("approve", jobs, records, `approve ${records[records.length - 1]?.outcome ?? "pending"}`);
+    } catch (error) {
+      if (error instanceof BroadcastError && !jobs.some((job) => job.decision === "refused")) return skip(error.message, jobs, txs);
+      const refused = jobs.find((job) => job.decision === "refused");
+      if (refused) throw new SignerRefusal(refused.id, refused.reasons ?? []);
+      throw error;
+    }
+  }
+
   const seen = new Map<string, { fingerprint: string; result: Promise<LocalSendOutcome> }>();
   return <C extends LocalSend>(command: C): Promise<LocalSendOutcome<C>> => {
     Object.assign(config, capFields(loadConfig(env)));
@@ -165,7 +204,18 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     const fingerprint = JSON.stringify(plain);
     const known = seen.get(plain.idempotencyKey);
     if (known) return (known.fingerprint === fingerprint ? known.result : Promise.reject(new Error("this idempotencyKey was used for a different command"))) as Promise<LocalSendOutcome<C>>;
-    const result: Promise<LocalSendOutcome> = plain.kind === "send_bitcoin" ? sendBitcoin(plain) : plain.kind === "swap" ? swap(plain) : plain.kind === "perp" ? perp(plain) : plain.kind === "bridge" ? bridge(plain) : transfer(plain);
+    const result: Promise<LocalSendOutcome> =
+      plain.kind === "send_bitcoin"
+        ? sendBitcoin(plain)
+        : plain.kind === "swap"
+          ? swap(plain)
+          : plain.kind === "perp"
+            ? perp(plain)
+            : plain.kind === "bridge"
+              ? bridge(plain)
+              : plain.kind === "approve"
+                ? approve(plain)
+                : transfer(plain);
     seen.set(plain.idempotencyKey, { fingerprint, result });
     result.catch(() => seen.delete(plain.idempotencyKey));
     return result as Promise<LocalSendOutcome<C>>;

@@ -83,7 +83,16 @@ export function parseCommand(argv: readonly string[]): CliCommand {
 
 export function readyArgs(argv: readonly string[]) {
   const decimals = flag(argv, "--asset-decimals");
+  const buyAddress = flag(argv, "--buy-address");
+  const buySymbol = flag(argv, "--buy-symbol");
+  const buyDecimals = flag(argv, "--buy-decimals");
+  const quotedAtMs = flag(argv, "--quoted-at-ms");
+  const slippageBps = flag(argv, "--slippage-bps");
   const optional = (name: string) => flag(argv, name) ?? undefined;
+  const buyAsset =
+    buyAddress !== null || buySymbol !== null || buyDecimals !== null
+      ? { address: buyAddress, symbol: buySymbol, decimals: buyDecimals === null ? null : Number(buyDecimals) }
+      : undefined;
   return {
     operation: flag(argv, "--operation"),
     chainKey: flag(argv, "--chain"),
@@ -91,6 +100,11 @@ export function readyArgs(argv: readonly string[]) {
     amount: flag(argv, "--amount"),
     to: optional("--to"),
     toChainKey: optional("--to-chain"),
+    router: optional("--router"),
+    quotedAtMs: quotedAtMs === null ? undefined : Number(quotedAtMs),
+    buyAsset,
+    slippageBps: slippageBps === null ? undefined : Number(slippageBps),
+    fix: argv.includes("--fix"),
   };
 }
 
@@ -103,7 +117,7 @@ export function verifyTxArgs(argv: readonly string[]) {
   return { chainKey: flag(argv, "--chain"), tx: flag(argv, "--tx"), ...(address ? { address } : {}) };
 }
 
-type CliLiveSend = Exclude<LocalSend, { kind: "send_bitcoin" | "perp" }>;
+type CliLiveSend = Exclude<LocalSend, { kind: "send_bitcoin" | "perp" | "approve" }>;
 
 function liveSend(command: CliCommand): CliLiveSend | null {
   if (command.kind === "bridge") return "mode" in command ? command : null;
@@ -150,10 +164,23 @@ if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
 } else if (entry.endsWith("cli.js") && process.argv[2] === "ready") {
   runJsonSubcommand(
     "ready",
-    "ready --operation swap|transfer|bridge --chain <chain> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --amount <smallest unit> [--to <address>] [--to-chain <chain>]",
+    "ready --operation swap|transfer|bridge --chain <chain> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --amount <smallest unit> [--to <address>] [--to-chain <chain>] [--router <address>] [--quoted-at-ms <ms>] [--buy-address <address> --buy-symbol <symbol> [--buy-decimals <n>]] [--slippage-bps <bps>] [--fix]",
     async () => {
-      const [{ parseReadiness }, { readiness }] = await Promise.all([import("./readiness.js"), import("./readiness-facts.js")]);
-      return readiness(process.env, parseReadiness(readyArgs(process.argv.slice(3))));
+      const [{ parseReadiness }, { runReadiness }] = await Promise.all([import("./readiness.js"), import("./readiness-fix.js")]);
+      const request = parseReadiness(readyArgs(process.argv.slice(3)));
+      const localSend = request.fix
+        ? async (command: LocalSend) => {
+            const session = await openLocalSignerSession(process.env);
+            if (!session) throw new Error("whale-signer session is not available");
+            process.stderr.write(serveHint(session.queueUrl));
+            try {
+              return await session.send(command);
+            } finally {
+              await session.close();
+            }
+          }
+        : undefined;
+      return runReadiness(process.env, request, localSend ? { localSend } : {});
     },
   );
 } else if (entry.endsWith("cli.js") && process.argv[2] === "find-token") {
