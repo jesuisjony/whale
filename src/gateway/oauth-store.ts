@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type pg from "pg";
 import { audit, inTransaction } from "./accounts.js";
-import { insertAgent, secretHash, type NewAgent } from "./agents.js";
+import { insertAgent, secretHash, type NewAgent, type SignInMethod } from "./agents.js";
 import type { OAuthClient } from "./oauth-clients.js";
 
 export const REQUEST_TTL_MS = 15 * 60 * 1000;
@@ -77,8 +77,11 @@ export async function denyRequest(pool: pg.Pool, id: string, issuer: string, now
 }
 
 // Every OAuth grant, by code or by device, makes its agent here, so both record the same connection.
-export async function connectAgent(client: pg.PoolClient, input: NewAgent & { clientId: string; clientName: string }): Promise<string | { refused: "wallet_frozen" }> {
-  const agentId = await insertAgent(client, { ...input, oauthClientId: input.clientId });
+export async function connectAgent(
+  client: pg.PoolClient,
+  input: NewAgent & { clientId: string; clientName: string; signInMethod: Exclude<SignInMethod, "api_key"> },
+): Promise<string | { refused: "wallet_frozen" }> {
+  const agentId = await insertAgent(client, { ...input, oauthClientId: input.clientId, signInMethod: input.signInMethod });
   if (typeof agentId !== "string") return agentId;
   await audit(client, { accountId: input.accountId, walletId: input.walletId, agentId, actor: "user", action: "agent.connected", detail: { client: input.clientName, limits: input.limits } });
   return agentId;
@@ -94,7 +97,7 @@ export async function approveRequest(
   return inTransaction(pool, async (client) => {
     const request = await pendingRequest(client, input.requestId, now, true);
     if (!request) return null;
-    const agentId = await connectAgent(client, { ...input, clientId: request.clientId, clientName: request.clientName });
+    const agentId = await connectAgent(client, { ...input, clientId: request.clientId, clientName: request.clientName, signInMethod: "oauth" });
     if (typeof agentId !== "string") return agentId;
     const code = random();
     await client.query(

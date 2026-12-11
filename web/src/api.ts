@@ -66,6 +66,8 @@ export type Wallet = {
 
 export type Limits = { chains: string[]; actions: Policy["actions"]; maxTxUsd: number; dailyUsd: number };
 
-export type Agent = { id: string; name: string; limits: Limits; createdAt: string; lastUsedAt: string | null; revoked: boolean; keyPrefixes: string[] };
+export type SignInMethod = "api_key" | "oauth" | "device_code";
+
+export type Agent = { id: string; name: string; signInMethod: SignInMethod; limits: Limits; createdAt: string; lastUsedAt: string | null; revoked: boolean; keyPrefixes: string[] };
 
 export type Me = { accountId: string; email: string | null };
