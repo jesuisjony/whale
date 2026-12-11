@@ -15,7 +15,7 @@ export function serviceTokens(config: AppConfig): string[] {
 }
 
 export function configSecrets(config: AppConfig): string[] {
-  const { zeroEx, jupiter, lifi, oneInch, okxKey, okxSecret, okxPassphrase, acrossKey, relayKey, debridgeToken, goplus, blockaid, coingecko } = config.keys;
+  const { zeroEx, jupiter, lifi, oneInch, okxKey, okxSecret, okxPassphrase, acrossKey, relayKey, debridgeToken, goplus, blockaid, coingecko, binanceFuturesKey, binanceFuturesSecret } = config.keys;
   return [
     zeroEx,
     jupiter,
@@ -30,6 +30,8 @@ export function configSecrets(config: AppConfig): string[] {
     goplus,
     blockaid,
     coingecko,
+    binanceFuturesKey,
+    binanceFuturesSecret,
     ...serviceTokens(config),
     config.adminToken,
     config.notifierUrl,

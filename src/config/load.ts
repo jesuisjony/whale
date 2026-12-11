@@ -164,6 +164,7 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     lifiBase: env.LIFI_API_BASE ?? "https://li.quest/v1",
     lifiLive: false,
     hyperliquidUrl: env.HYPERLIQUID_API_URL ?? "https://api.hyperliquid.xyz",
+    binanceFuturesUrl: env.BINANCE_FUTURES_API_URL ?? "https://fapi.binance.com",
     jupiterImpactUnit: env.JUPITER_IMPACT_UNIT === "percent" ? "percent" : "fraction",
     liveLookupTimeoutMs: intEnv(env, "LIVE_LOOKUP_TIMEOUT_MS", 400),
     fullRefreshMs: intEnv(env, "FULL_REFRESH_MS", 24 * 60 * 60 * 1000),
@@ -257,6 +258,8 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       goplus: env.GOPLUS_API_KEY ?? null,
       blockaid: env.BLOCKAID_API_KEY ?? null,
       coingecko: env.COINGECKO_API_KEY ?? null,
+      binanceFuturesKey: env.BINANCE_FUTURES_API_KEY ?? null,
+      binanceFuturesSecret: env.BINANCE_FUTURES_API_SECRET ?? null,
     },
     approvalSeed: approvalSeed(env),
   };
