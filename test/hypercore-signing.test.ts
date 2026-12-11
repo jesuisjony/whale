@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { recoverTypedDataAddress, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
@@ -20,7 +21,7 @@ const LISTED = "0x2222222222222222222222222222222222222222";
 const ATTACKER = "0x00000000000000000000000000000000000bad00";
 const TESTNET = "https://api.hyperliquid-testnet.xyz";
 const word = (hex: string) => `0x${hex.slice(2).padStart(64, "0")}`;
-const sdkOrder = (tif: "Ioc" | "Gtc", p: string, s: string, a: number): HyperliquidAction => ({ type: "order", orders: [{ a, b: true, p, s, r: false, t: { limit: { tif } } }], grouping: "na" });
+const sdkOrder = (tif: "Ioc" | "Gtc" | "Alo", p: string, s: string, a: number): HyperliquidAction => ({ type: "order", orders: [{ a, b: true, p, s, r: false, t: { limit: { tif } } }], grouping: "na" });
 const limits = { maxLeverage: 1, maxOrderUsd: 100, sellLimits: { "hypercore:perp:4:sold": 50_000_000_000n } };
 const perpSell = (a: number, p: string, s: string, r: boolean) => ({ type: "order", orders: [{ a, b: false, p, s, r, t: { limit: { tif: "Ioc" } } }], grouping: "na" });
 
@@ -44,10 +45,11 @@ test("the signing policy bounds every HyperCore action Whale builds and refuses 
   assertHyperliquidSigning(buildOrder({ asset: 4, isBuy: true, limitPx: 1670.1, size: 0.0147 }), limits);
   assertHyperliquidSigning(buildOrder({ asset: 4, isBuy: false, limitPx: 0.2, size: 250, reduceOnly: true }), limits);
   assertHyperliquidSigning(buildOrder({ asset: 4, isBuy: false, limitPx: 0.2, size: 250 }), limits);
+  assertHyperliquidSigning(buildOrder({ asset: 4, isBuy: true, limitPx: 1670.1, size: 0.0147, tif: "Gtc" }), limits);
   assertHyperliquidSigning({ type: "cancel", cancels: [{ a: 4, o: 9 }] } as { type: string }, limits);
   assertHyperliquidSigning(perpSell(5, "0.2", "250", false), limits);
   const refusals: [string, unknown, string][] = [
-    ["a resting order", sdkOrder("Gtc", "1", "1", 4), "only immediate-or-cancel limit orders are signed"],
+    ["a post-only order", sdkOrder("Alo", "1", "1", 4), "only immediate-or-cancel or good-til-canceled limit orders are signed"],
     ["an order above the per-trade cap", sdkOrder("Ioc", "101", "1", 4), "order notional 101 USD exceeds the 100 USD signing policy"],
     ["a builder-deployed perp", sdkOrder("Ioc", "1", "1", 110_000), "builder-deployed perps are not signed"],
     ["an order with a client id", { type: "order", orders: [{ a: 4, b: true, p: "1", s: "1", r: false, t: { limit: { tif: "Ioc" } }, c: "0x01" }], grouping: "na" }, "order has fields the signer does not decode"],
@@ -195,4 +197,37 @@ test("HYPERCORE_SELL_LIMITS sets each perp and spot sell size limit in 1e-8 unit
   await assert.rejects(() => withPolicy(keystoreSigner(material), loadConfig({ ...CAPS, HYPERCORE_SELL_LIMITS: '{"hypercore:perp:4:sold":"1"}' })).signHyperliquid(short, 1, false), /^Error: hypercore: 500000000 of hypercore:perp:4:sold is above its 1 limit$/);
   const signed = await withPolicy(keystoreSigner(material), loadConfig({ ...CAPS, HYPERCORE_SELL_LIMITS: '{"hypercore:perp:4:sold":"500000000"}' })).signHyperliquid(short, 1, false);
   assert.deepEqual(signed, await signL1Action(new Secret(WALLET_KEY), short, 1, false));
+});
+
+test("TS signing policy and signatures match every Rust hypercore vector in signer/vectors/hypercore.json", async () => {
+  const vectors = JSON.parse(readFileSync(new URL("../../signer/vectors/hypercore.json", import.meta.url), "utf8")) as {
+    cases: Array<{
+      name: string;
+      job: { network: string; nonce: number; action: { type: string } };
+      expect: "signed" | "refused";
+      signature?: { r: string; s: string; v: number };
+    }>;
+  };
+  const vectorLimits = { maxLeverage: 3, maxOrderUsd: 50, sellLimits: { "hypercore:perp:4:sold": 50_000_000_000n } };
+  const withdrawPolicy = { owner: OWN, withdrawAllowlist: [LISTED], maxWithdrawUsd: 50, isMainnet: false };
+  const key = new Secret(WALLET_KEY);
+  for (const item of vectors.cases) {
+    const { action, nonce, network } = item.job;
+    const isMainnet = network === "mainnet";
+    if (action.type === "withdraw3") {
+      if (item.expect === "signed") {
+        assert.doesNotThrow(() => assertHyperliquidWithdraw(action as never, withdrawPolicy), item.name);
+        assert.deepEqual(await signWithdraw(key, action as never), item.signature, item.name);
+      } else {
+        assert.throws(() => assertHyperliquidWithdraw(action as never, withdrawPolicy), item.name);
+      }
+      continue;
+    }
+    if (item.expect === "signed") {
+      assert.doesNotThrow(() => assertHyperliquidSigning(action, vectorLimits), item.name);
+      assert.deepEqual(await signL1Action(key, action as HyperliquidAction, nonce, isMainnet), item.signature, item.name);
+    } else {
+      assert.throws(() => assertHyperliquidSigning(action, vectorLimits), item.name);
+    }
+  }
 });

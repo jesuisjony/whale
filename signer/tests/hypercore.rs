@@ -269,9 +269,9 @@ fn hypercore_charges_the_daily_usd_limit_and_refuses_past_it() {
 fn hypercore_refuses_what_whale_does_not_build() {
     let signer = Signer::fixture("refusals");
     signer.refused(
-        "gtc",
-        sdk_order("Gtc", "1", "1", 4),
-        "only immediate-or-cancel",
+        "alo",
+        sdk_order("Alo", "1", "1", 4),
+        "only immediate-or-cancel or good-til-canceled",
     );
     signer.refused(
         "builder perp",
@@ -433,4 +433,99 @@ fn a_3x_order_is_charged_its_notional_not_its_margin() {
         "hypercore:usdc is above its whole 50000000 daily limit",
     );
     signer.signed("50 USD notional", NONCE + 1, ioc(4, "50", "1"));
+}
+
+fn trigger(asset: u64, buy: bool, price: &str, size: &str, trigger_px: &str, tpsl: &str) -> Value {
+    json!({
+        "a": asset,
+        "b": buy,
+        "p": price,
+        "s": size,
+        "r": true,
+        "t": {
+            "trigger": {
+                "isMarket": true,
+                "triggerPx": trigger_px,
+                "tpsl": tpsl
+            }
+        }
+    })
+}
+
+#[test]
+fn gtc_limits_triggers_and_tpsl_groupings_sign_and_enforce_policy() {
+    let signer = Signer::fixture("triggers-gtc");
+    signer.signed("gtc limit", NONCE, sdk_order("Gtc", "10", "1", 4));
+    signer.signed(
+        "normalTpsl entry with tp and sl",
+        NONCE + 1,
+        json!({
+            "type": "order",
+            "orders": [
+                { "a": 4, "b": true, "p": "20", "s": "1", "r": false, "t": { "limit": { "tif": "Gtc" } } },
+                trigger(4, false, "24", "1", "25", "tp"),
+                trigger(4, false, "17", "1", "18", "sl")
+            ],
+            "grouping": "normalTpsl"
+        }),
+    );
+    let mut limit_tp = trigger(4, false, "25", "1", "25", "tp");
+    limit_tp["t"]["trigger"]["isMarket"] = false.into();
+    signer.signed(
+        "positionTpsl tp and sl",
+        NONCE + 2,
+        json!({
+            "type": "order",
+            "orders": [
+                limit_tp,
+                trigger(4, false, "17", "1", "18", "sl")
+            ],
+            "grouping": "positionTpsl"
+        }),
+    );
+    let mut non_reduce = trigger(4, false, "17", "1", "18", "sl");
+    non_reduce["r"] = false.into();
+    signer.refused(
+        "non-reduce-only trigger",
+        json!({
+            "type": "order",
+            "orders": [non_reduce],
+            "grouping": "na"
+        }),
+        "trigger orders must be reduce-only",
+    );
+    signer.refused(
+        "zero trigger price",
+        json!({
+            "type": "order",
+            "orders": [trigger(4, false, "17", "1", "0", "sl")],
+            "grouping": "na"
+        }),
+        "trigger price must be positive",
+    );
+    signer.refused(
+        "duplicate tpsl in normalTpsl",
+        json!({
+            "type": "order",
+            "orders": [
+                { "a": 4, "b": true, "p": "10", "s": "1", "r": false, "t": { "limit": { "tif": "Ioc" } } },
+                trigger(4, false, "12", "1", "12", "tp"),
+                trigger(4, false, "14", "1", "14", "tp")
+            ],
+            "grouping": "normalTpsl"
+        }),
+        "duplicate trigger tpsl in normalTpsl",
+    );
+}
+
+#[test]
+fn cancel_carries_zero_spend_even_after_daily_limit_is_exhausted() {
+    let signer = Signer::fixture("cancel-zero-spend");
+    signer.signed("exhaust daily usdc", NONCE, ioc(4, "50", "1"));
+    signer.refused("blocked buy", ioc(4, "1", "1"), "above the 50000000 limit");
+    signer.signed(
+        "cancel still signs",
+        NONCE + 1,
+        json!({ "type": "cancel", "cancels": [{ "a": 4, "o": 123456 }] }),
+    );
 }

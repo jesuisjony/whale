@@ -48,17 +48,62 @@ impl Tif {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Tpsl {
+    Tp,
+    Sl,
+}
+
+impl Tpsl {
+    fn name(self) -> &'static str {
+        match self {
+            Tpsl::Tp => "tp",
+            Tpsl::Sl => "sl",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub enum OrderType {
+    Limit(Tif),
+    Trigger {
+        is_market: bool,
+        trigger_px: String,
+        tpsl: Tpsl,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Grouping {
+    Na,
+    NormalTpsl,
+    PositionTpsl,
+}
+
+impl Grouping {
+    fn name(self) -> &'static str {
+        match self {
+            Grouping::Na => "na",
+            Grouping::NormalTpsl => "normalTpsl",
+            Grouping::PositionTpsl => "positionTpsl",
+        }
+    }
+}
+
 pub struct Order {
     pub asset: u64,
     pub buy: bool,
     pub price: String,
     pub size: String,
     pub reduce_only: bool,
-    pub tif: Tif,
+    pub order_type: OrderType,
 }
 
 pub enum Action {
-    Order(Vec<Order>),
+    Order {
+        orders: Vec<Order>,
+        grouping: Grouping,
+    },
     Cancel(Vec<(u64, u64)>),
     UpdateLeverage {
         asset: u64,
@@ -130,22 +175,52 @@ fn decimal(value: &Value, what: &str, max_decimals: usize) -> Result<String, Str
     Ok(text.to_owned())
 }
 
+fn parse_order_type(value: &Value) -> Result<OrderType, String> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| "an order type must be an object".to_string())?;
+    if object.len() != 1 {
+        return Err("order type must be limit or trigger".into());
+    }
+    if let Some(limit) = object.get("limit") {
+        let [tif] = exactly(limit, ["tif"], "a limit order type")?;
+        let tif = match tif.as_str() {
+            Some("Ioc") => Tif::Ioc,
+            Some("Gtc") => Tif::Gtc,
+            Some("Alo") => Tif::Alo,
+            _ => return Err("order tif must be Ioc, Gtc or Alo".into()),
+        };
+        return Ok(OrderType::Limit(tif));
+    }
+    if let Some(trigger) = object.get("trigger") {
+        let [is_market, trigger_px, tpsl] = exactly(
+            trigger,
+            ["isMarket", "triggerPx", "tpsl"],
+            "a trigger order type",
+        )?;
+        let tpsl = match tpsl.as_str() {
+            Some("tp") => Tpsl::Tp,
+            Some("sl") => Tpsl::Sl,
+            _ => return Err("trigger tpsl must be tp or sl".into()),
+        };
+        return Ok(OrderType::Trigger {
+            is_market: flag(is_market, "order.t.trigger.isMarket")?,
+            trigger_px: decimal(trigger_px, "order.t.trigger.triggerPx", 8)?,
+            tpsl,
+        });
+    }
+    Err("order type must be limit or trigger".into())
+}
+
 fn parse_order(value: &Value) -> Result<Order, String> {
     let [a, b, p, s, r, t] = exactly(value, ["a", "b", "p", "s", "r", "t"], "an order")?;
-    let [limit] = exactly(t, ["limit"], "an order type")?;
-    let [tif] = exactly(limit, ["tif"], "a limit order type")?;
     Ok(Order {
         asset: whole(a, "order.a")?,
         buy: flag(b, "order.b")?,
         price: decimal(p, "order.p", 8)?,
         size: decimal(s, "order.s", 8)?,
         reduce_only: flag(r, "order.r")?,
-        tif: match tif.as_str() {
-            Some("Ioc") => Tif::Ioc,
-            Some("Gtc") => Tif::Gtc,
-            Some("Alo") => Tif::Alo,
-            _ => return Err("order tif must be Ioc, Gtc or Alo".into()),
-        },
+        order_type: parse_order_type(t)?,
     })
 }
 
@@ -155,9 +230,12 @@ fn parse_action(action: &Value, network: Network, nonce: u64) -> Result<Action, 
         "order" => {
             let [_, orders, grouping] =
                 exactly(action, ["type", "orders", "grouping"], "an order action")?;
-            if grouping.as_str() != Some("na") {
-                return Err("order grouping must be na".into());
-            }
+            let grouping = match grouping.as_str() {
+                Some("na") => Grouping::Na,
+                Some("normalTpsl") => Grouping::NormalTpsl,
+                Some("positionTpsl") => Grouping::PositionTpsl,
+                _ => return Err("order grouping must be na, normalTpsl or positionTpsl".into()),
+            };
             let orders = orders
                 .as_array()
                 .ok_or("orders must be a list")?
@@ -167,7 +245,7 @@ fn parse_action(action: &Value, network: Network, nonce: u64) -> Result<Action, 
             if orders.is_empty() {
                 return Err("an order action must hold at least one order".into());
             }
-            Ok(Action::Order(orders))
+            Ok(Action::Order { orders, grouping })
         }
         "cancel" => {
             let [_, cancels] = exactly(action, ["type", "cancels"], "a cancel action")?;
@@ -310,7 +388,7 @@ fn msgpack(action: &Action) -> Option<Vec<u8>> {
     let map = |out: &mut Vec<u8>, len| pack_len(out, len, 0x80, 0xde);
     let array = |out: &mut Vec<u8>, len| pack_len(out, len, 0x90, 0xdc);
     match action {
-        Action::Order(orders) => {
+        Action::Order { orders, grouping } => {
             map(&mut out, 3);
             pack_str(&mut out, "type");
             pack_str(&mut out, "order");
@@ -330,13 +408,31 @@ fn msgpack(action: &Action) -> Option<Vec<u8>> {
                 pack_bool(&mut out, order.reduce_only);
                 pack_str(&mut out, "t");
                 map(&mut out, 1);
-                pack_str(&mut out, "limit");
-                map(&mut out, 1);
-                pack_str(&mut out, "tif");
-                pack_str(&mut out, order.tif.name());
+                match &order.order_type {
+                    OrderType::Limit(tif) => {
+                        pack_str(&mut out, "limit");
+                        map(&mut out, 1);
+                        pack_str(&mut out, "tif");
+                        pack_str(&mut out, tif.name());
+                    }
+                    OrderType::Trigger {
+                        is_market,
+                        trigger_px,
+                        tpsl,
+                    } => {
+                        pack_str(&mut out, "trigger");
+                        map(&mut out, 3);
+                        pack_str(&mut out, "isMarket");
+                        pack_bool(&mut out, *is_market);
+                        pack_str(&mut out, "triggerPx");
+                        pack_str(&mut out, trigger_px);
+                        pack_str(&mut out, "tpsl");
+                        pack_str(&mut out, tpsl.name());
+                    }
+                }
             }
             pack_str(&mut out, "grouping");
-            pack_str(&mut out, "na");
+            pack_str(&mut out, grouping.name());
         }
         Action::Cancel(cancels) => {
             map(&mut out, 2);

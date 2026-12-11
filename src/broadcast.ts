@@ -26,6 +26,7 @@ async function sendHypercore(ctx: Ctx, request: SendRequest): Promise<SendResult
   if (request.hyperliquidActions.length === 0) throw new BroadcastError("hyperliquid action missing", false);
   const txs: TxRecord[] = [];
   let fill: Fill | null = null;
+  let resting: Array<{ oid?: number }> | undefined;
   let note: string | undefined;
   const signed = [];
   try {
@@ -67,25 +68,52 @@ async function sendHypercore(ctx: Ctx, request: SendRequest): Promise<SendResult
       await ctx.onTx({ ...record, outcome: "reverted", note: parsed.error }).catch(() => undefined);
       throw new BroadcastError(`hyperliquid rejected the action: ${parsed.error}`, false);
     }
+    if (action.type === "cancel") {
+      const error = parsed.statuses.find((status) => status.error)?.error;
+      if (error) {
+        note = error;
+        txs.push({ ...record, outcome: "reverted", note: error });
+      } else {
+        txs.push({ ...record, outcome: "landed", note: "canceled" });
+      }
+      continue;
+    }
     if (!order) {
       txs.push({ ...record, outcome: "landed" });
       continue;
     }
-    if (parsed.statuses.some((status) => status.resting !== undefined)) {
+    const iocRested = action.orders.some((item, index) => "limit" in item.t && item.t.limit.tif === "Ioc" && parsed.statuses[index]?.resting !== undefined);
+    if (iocRested) {
       await ctx.onTx({ ...record, note: "ioc order is resting" }).catch(() => undefined);
       throw new BroadcastError("hyperliquid ioc order is resting", true);
     }
+    const rested = parsed.statuses.flatMap((status) => (status.resting !== undefined ? [status.resting] : []));
+    const errors = parsed.statuses.flatMap((status) => (status.error !== undefined ? [status.error] : []));
     const filled = parsed.statuses.find((status) => status.filled)?.filled;
-    if (filled && Number(filled.totalSz) > 0) {
-      fill = filled;
-      txs.push({ ...record, outcome: "landed", note: `filled ${filled.totalSz} at ${filled.avgPx}` });
+    const anyAccepted = (filled && Number(filled.totalSz) > 0) || rested.length > 0;
+    if (anyAccepted && errors.length === 0) {
+      const notes: string[] = [];
+      if (filled && Number(filled.totalSz) > 0) {
+        fill = filled;
+        notes.push(`filled ${filled.totalSz} at ${filled.avgPx}`);
+      }
+      if (rested.length > 0) {
+        resting = rested;
+        const oids = rested.map((item) => item.oid).filter((oid): oid is number => oid !== undefined);
+        notes.push(oids.length > 0 ? `resting oid ${oids.join(",")}` : "resting");
+      }
+      txs.push({ ...record, outcome: "landed", note: notes.join("; ") });
+    } else if (anyAccepted) {
+      note = `partial rejection: ${errors.join("; ")}`;
+      await ctx.onTx({ ...record, outcome: "reverted", note }).catch(() => undefined);
+      throw new BroadcastError(`hyperliquid partially rejected the order batch: ${errors.join("; ")}`, true);
     } else {
-      note = parsed.statuses.find((status) => status.error)?.error ?? "order not filled";
+      note = errors[0] ?? "order not filled";
       txs.push({ ...record, outcome: "reverted", note });
     }
   }
   for (const record of txs) await ctx.onTx(record).catch(() => undefined);
-  return { venue: "hypercore", txs, fill, note };
+  return { venue: "hypercore", txs, fill, ...(resting ? { resting } : {}), note };
 }
 
 

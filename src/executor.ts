@@ -10,7 +10,7 @@ import { pickRoute } from "./routing.js";
 import { tradeActions, type HyperliquidAction, type PerpPosition } from "./hyperliquid.js";
 import { keepScreened, publicRoute, quotePlan, sizedLive } from "./executor/quotes.js";
 import { liquidityLookup, type LiquidityOf } from "./executor/liquidity.js";
-import { hyperOrder, tokenHyperMarket, type HyperMarketOf } from "./executor/hypercore-market.js";
+import { hyperDryRunReason, hyperOrder, tokenHyperMarket, type HyperMarketOf } from "./executor/hypercore-market.js";
 import { liveTierBlocked, sendBlock, type SupportTier } from "./support.js";
 
 export type HopQuote = {
@@ -204,7 +204,7 @@ async function commitLive(
     return report;
   }
   const landed = result.txs.some((tx) => tx.outcome === "landed");
-  const filled = result.venue === "hypercore" ? result.fill !== null : landed;
+  const filled = result.venue === "hypercore" ? result.fill !== null || (result.resting?.length ?? 0) > 0 : landed;
   const pending = result.venue === "chain" && !landed && result.txs.some((tx) => tx.outcome === "pending");
   if (!filled && !pending) {
     await deps.releaseSpend?.(key)?.catch(() => undefined);
@@ -357,14 +357,12 @@ export async function execute(intent: SwapIntent, deps: ExecutorDeps): Promise<E
     } catch (error) {
       return blockReport(intent, deps, latency, "hypercore", error instanceof Error ? error.message : "hyperliquid order sizing failed");
     }
-    const [step] = actions;
     if (deps.mode === "dry_run") {
-      const reduceNote = order.orders[0]?.r ? ` reduceOnly size ${order.orders[0].s}` : "";
       const report: ExecutionReport = {
         idempotencyKey: intent.idempotencyKey,
         mode: "dry_run",
         decision: "would_send",
-        reason: `hypercore ${market.coin} asset ${market.assetIndex} ${market.market === "spot" ? "spot" : step?.type === "updateLeverage" ? `leverage ${step.leverage} isolated` : "open position leverage"} limit ${order.orders[0].p}${reduceNote} actions ${actions.map((item) => item.type).join(",")}`,
+        reason: hyperDryRunReason(market, order, actions),
         venue: "hypercore",
         route: null,
         latency,

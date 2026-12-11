@@ -33,19 +33,78 @@ function sizeUnits(size: string): bigint {
   return BigInt(whole + fraction.padEnd(8, "0"));
 }
 
-function orderNotional(order: unknown, sold: Map<string, bigint>): number {
+type DecodedOrder = {
+  asset: number;
+  buy: boolean;
+  reduceOnly: boolean;
+  notional: number;
+  sellKey: string | null;
+  sellUnits: bigint;
+  kind: "limit" | "trigger";
+  tpsl: "tp" | "sl" | null;
+};
+
+function decodeOrder(order: unknown): DecodedOrder {
   const row = exactly(order, ["a", "b", "p", "s", "r", "t"], "order");
-  const limit = exactly(exactly(row.t, ["limit"], "order").limit, ["tif"], "order");
-  if (limit.tif !== "Ioc") refuse("only immediate-or-cancel limit orders are signed");
   if (!Number.isSafeInteger(row.a) || (row.a as number) < 0) refuse("order asset is not an index");
   if ((row.a as number) >= BUILDER_ASSETS) refuse("builder-deployed perps are not signed");
   if (typeof row.b !== "boolean" || typeof row.r !== "boolean") refuse("order side or reduce-only is not a boolean");
-  const notional = wireNumber(row.p, "order price") * wireNumber(row.s, "order size");
-  if (!row.b) {
-    const key = hypercoreSellKey(row.a as number);
-    sold.set(key, (sold.get(key) ?? 0n) + sizeUnits(row.s as string));
+  if (typeof row.t !== "object" || row.t === null || Array.isArray(row.t)) refuse("order type is not an object");
+  const typeKeys = Object.keys(row.t);
+  let kind: "limit" | "trigger";
+  let tpsl: "tp" | "sl" | null = null;
+  if (typeKeys.length === 1 && typeKeys[0] === "limit") {
+    const limit = exactly((row.t as Record<string, unknown>).limit, ["tif"], "order");
+    if (limit.tif !== "Ioc" && limit.tif !== "Gtc") refuse("only immediate-or-cancel or good-til-canceled limit orders are signed");
+    kind = "limit";
+  } else if (typeKeys.length === 1 && typeKeys[0] === "trigger") {
+    const trigger = exactly((row.t as Record<string, unknown>).trigger, ["isMarket", "triggerPx", "tpsl"], "trigger order");
+    if (typeof trigger.isMarket !== "boolean") refuse("trigger isMarket is not a boolean");
+    const triggerPx = wireNumber(trigger.triggerPx, "trigger price");
+    if (((trigger.triggerPx as string).split(".")[1]?.length ?? 0) > 8) refuse("trigger price has more than 8 decimals");
+    if (!(triggerPx > 0)) refuse("trigger price must be positive");
+    if (trigger.tpsl !== "tp" && trigger.tpsl !== "sl") refuse("trigger tpsl must be tp or sl");
+    if (!row.r) refuse("trigger orders must be reduce-only");
+    if ((row.a as number) >= SPOT_ASSETS) refuse("trigger orders apply only to perps");
+    kind = "trigger";
+    tpsl = trigger.tpsl;
+  } else {
+    refuse("order has fields the signer does not decode");
   }
-  return notional;
+  const price = wireNumber(row.p, "order price");
+  const size = wireNumber(row.s, "order size");
+  const notional = price * size;
+  const sellKey = row.b ? null : hypercoreSellKey(row.a as number);
+  const sellUnits = row.b ? 0n : sizeUnits(row.s as string);
+  return { asset: row.a as number, buy: row.b, reduceOnly: row.r, notional, sellKey, sellUnits, kind, tpsl };
+}
+
+function validateGrouping(grouping: "na" | "normalTpsl" | "positionTpsl", orders: readonly DecodedOrder[]): void {
+  if (grouping === "na") return;
+  if (grouping === "normalTpsl") {
+    if (orders.length < 2 || orders.length > 3) refuse("normalTpsl must hold an entry order and 1 or 2 trigger orders");
+    const entry = orders[0]!;
+    if (entry.kind !== "limit" || entry.reduceOnly) refuse("normalTpsl first order must be a non-reduce-only limit order");
+    const seen = new Set<"tp" | "sl">();
+    for (const child of orders.slice(1)) {
+      if (child.kind !== "trigger" || child.tpsl === null) refuse("normalTpsl child order must be a trigger");
+      if (child.asset !== entry.asset) refuse("trigger asset must match entry asset");
+      if (child.buy === entry.buy) refuse("trigger side must oppose entry side");
+      if (seen.has(child.tpsl)) refuse("duplicate trigger tpsl in normalTpsl");
+      seen.add(child.tpsl);
+    }
+    return;
+  }
+  if (orders.length > 2) refuse("positionTpsl must hold 1 or 2 trigger orders");
+  const first = orders[0]!;
+  const seen = new Set<"tp" | "sl">();
+  for (const item of orders) {
+    if (item.kind !== "trigger" || item.tpsl === null) refuse("positionTpsl orders must be triggers");
+    if (item.asset !== first.asset) refuse("positionTpsl orders must share an asset");
+    if (item.buy !== first.buy) refuse("positionTpsl orders must share a side");
+    if (seen.has(item.tpsl)) refuse("duplicate trigger tpsl in positionTpsl");
+    seen.add(item.tpsl);
+  }
 }
 
 export function assertHyperliquidSigning(action: { type: string }, limits: HypercoreLimits): asserts action is HyperliquidAction {
@@ -56,15 +115,38 @@ export function assertHyperliquidSigning(action: { type: string }, limits: Hyper
   }
   if (action.type === "order") {
     const row = exactly(action, ["type", "orders", "grouping"], "order action");
-    if (row.grouping !== "na") refuse("order grouping is not na");
+    if (row.grouping !== "na" && row.grouping !== "normalTpsl" && row.grouping !== "positionTpsl") {
+      refuse("order grouping must be na, normalTpsl or positionTpsl");
+    }
     if (!Array.isArray(row.orders) || row.orders.length === 0) refuse("order action has no orders");
+    const decoded = row.orders.map(decodeOrder);
+    validateGrouping(row.grouping, decoded);
     const sold = new Map<string, bigint>();
-    const notional = row.orders.reduce((sum: number, order: unknown) => sum + orderNotional(order, sold), 0);
+    const ocoSold = new Map<string, bigint>();
+    for (let i = 0; i < decoded.length; i += 1) {
+      const item = decoded[i]!;
+      if (!(item.notional > 0)) refuse("order notional is not positive");
+      if (item.sellKey !== null) {
+        const isOco = row.grouping === "positionTpsl" || (row.grouping === "normalTpsl" && i > 0);
+        if (isOco) {
+          const prev = ocoSold.get(item.sellKey) ?? 0n;
+          if (item.sellUnits > prev) ocoSold.set(item.sellKey, item.sellUnits);
+        } else {
+          sold.set(item.sellKey, (sold.get(item.sellKey) ?? 0n) + item.sellUnits);
+        }
+      }
+    }
+    for (const [key, units] of ocoSold) {
+      sold.set(key, (sold.get(key) ?? 0n) + units);
+    }
     for (const [key, units] of sold) {
       const limit = limits.sellLimits[key];
       if (limit !== undefined && units > limit) refuse(`${units} of ${key} is above its ${limit} limit`);
     }
-    if (!(notional > 0)) refuse("order notional is not positive");
+    const notional =
+      row.grouping === "na"
+        ? decoded.reduce((sum, item) => sum + item.notional, 0)
+        : Math.max(...decoded.map((item) => item.notional));
     if (limits.maxOrderUsd !== null && notional > limits.maxOrderUsd) refuse(`order notional ${notional} USD exceeds the ${limits.maxOrderUsd} USD signing policy`);
     return;
   }
@@ -73,7 +155,9 @@ export function assertHyperliquidSigning(action: { type: string }, limits: Hyper
     if (!Array.isArray(row.cancels) || row.cancels.length === 0) refuse("cancel action has no cancels");
     for (const cancel of row.cancels) {
       const item = exactly(cancel, ["a", "o"], "cancel");
-      if (!Number.isSafeInteger(item.a) || !Number.isSafeInteger(item.o)) refuse("cancel asset or order id is not an integer");
+      if (!Number.isSafeInteger(item.a) || (item.a as number) < 0 || !Number.isSafeInteger(item.o) || (item.o as number) < 0) {
+        refuse("cancel asset or order id is not an integer");
+      }
     }
     return;
   }
