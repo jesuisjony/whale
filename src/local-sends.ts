@@ -13,7 +13,7 @@ import { createBalanceCache } from "./balances.js";
 import { chainReader } from "./executor-server/chain-reader.js";
 import { createExecutor } from "./executor-server.js";
 import { BroadcastError } from "./executor.js";
-import { assertApprovedAgent, fetchPerpPosition } from "./hyperliquid.js";
+import { assertApprovedAgent, buildCancel, fetchPerpPosition } from "./hyperliquid.js";
 import { withPolicy, type TransactionSigner } from "./managed-signer.js";
 import { holdingOf, isNativeAsset, usdPrices } from "./usd-prices.js";
 import { checkedDecimals } from "./token-decimals.js";
@@ -23,15 +23,15 @@ import { spendDay, spendJournal } from "./spend.js";
 import { fileSpendRows } from "./spend-file.js";
 import type { SignerQueue } from "./signer-queue.js";
 import { SignerRefusal, whaleSigner, type SignerJobRecord, type WhaleSignerSetup } from "./whale-signer.js";
-import { perpIntent, perpMarket, type LocalPerpOrder } from "./local-perps.js";
+import { perpIntent, perpMarket, type LocalPerpCancel, type LocalPerpOrder } from "./local-perps.js";
 import { bridgeRunner, liveBridge, type LiveBridge, type LiveBridgeResult } from "./local-bridge.js";
 
 export type LocalApproval = { kind: "approve"; idempotencyKey: string; chainKey: string; token: string; spender: string; amount: string };
 
-export type LocalSend = Extract<WalletCommand, { kind: "swap"; mode: "live" } | { kind: "transfer" } | { kind: "send_bitcoin" }> | LocalPerpOrder | LiveBridge | LocalApproval;
+export type LocalSend = Extract<WalletCommand, { kind: "swap"; mode: "live" } | { kind: "transfer" } | { kind: "send_bitcoin" }> | LocalPerpOrder | LocalPerpCancel | LiveBridge | LocalApproval;
 
 export type LocalSendResult = {
-  kind: "swap" | "transfer" | "perp" | "approve";
+  kind: "swap" | "transfer" | "perp" | "perp_cancel" | "approve";
   status: "signed" | "sent" | "skipped" | "would_send";
   reason: string;
   broadcast: boolean;
@@ -153,6 +153,53 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     return settled("perp", jobs, report.txs ?? [], report.reason);
   }
 
+  async function perpCancel(command: LocalPerpCancel): Promise<LocalSendResult> {
+    const skip = (reason: string): LocalSendResult => ({ kind: "perp_cancel", status: "skipped", reason, broadcast: false, jobs: [], txs: [] });
+    if (config.killSwitch) return skip("kill switch is on");
+    const blocked = sendBlock(command.mode, tierFor, "hypercore", config.enabledChainKeys, false);
+    if (blocked) return skip(blocked);
+    const market = await perpMarket(config.hyperliquidUrl, command.coin);
+    if (!market) return skip(`${command.coin} is not a listed Hyperliquid perp`);
+    if (perpAccount.toLowerCase() !== setup.evmAddress.toLowerCase()) await assertApprovedAgent(config.hyperliquidUrl, perpAccount, setup.evmAddress, fetch);
+    const action = buildCancel(market.assetIndex, command.oid);
+    if (command.mode === "dry_run") {
+      return {
+        kind: "perp_cancel",
+        status: "would_send",
+        reason: `hypercore cancel ${market.coin} asset ${market.assetIndex} oid ${command.oid} actions cancel`,
+        broadcast: false,
+        jobs: [],
+        txs: [],
+      };
+    }
+    const jobs: SignerJobRecord[] = [];
+    const txs: TxRecord[] = [];
+    const signer = signerFor(jobs);
+    const onTx = async (tx: TxRecord) => {
+      await executor.deps.recordTx?.(command.idempotencyKey, tx);
+      txs.push(tx);
+    };
+    try {
+      const result = await broadcastRoute(
+        config,
+        signer,
+        { kind: "hypercore", description: `cancel ${market.coin} ${command.oid}`, chain: { kind: "hypercore", market: "perp" }, legs: [], hyperliquidActions: [action] },
+        config.maxSlippageBps / 100,
+        fetch,
+        secrets,
+        { onTx, hold },
+      );
+      return settled("perp_cancel", jobs, result.txs, result.note ?? `hypercore cancel ${market.coin} oid ${command.oid}`);
+    } catch (error) {
+      if (error instanceof BroadcastError && !jobs.some((job) => job.decision === "refused")) {
+        return { kind: "perp_cancel", status: "skipped", reason: error.message, broadcast: error.broadcast, jobs, txs };
+      }
+      const refused = jobs.find((job) => job.decision === "refused");
+      if (refused) throw new SignerRefusal(refused.id, refused.reasons ?? []);
+      throw error;
+    }
+  }
+
   async function bridge(command: LiveBridge): Promise<LiveBridgeResult> {
     const jobs: SignerJobRecord[] = [];
     const signer = signerFor(jobs);
@@ -211,11 +258,13 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
           ? swap(plain)
           : plain.kind === "perp"
             ? perp(plain)
-            : plain.kind === "bridge"
-              ? bridge(plain)
-              : plain.kind === "approve"
-                ? approve(plain)
-                : transfer(plain);
+            : plain.kind === "perp_cancel"
+              ? perpCancel(plain)
+              : plain.kind === "bridge"
+                ? bridge(plain)
+                : plain.kind === "approve"
+                  ? approve(plain)
+                  : transfer(plain);
     seen.set(plain.idempotencyKey, { fingerprint, result });
     result.catch(() => seen.delete(plain.idempotencyKey));
     return result as Promise<LocalSendOutcome<C>>;

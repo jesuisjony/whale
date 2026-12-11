@@ -1,7 +1,7 @@
 use crate::abi;
 use crate::bridge_tokens;
 use crate::evm::{self, Call};
-use crate::hypercore::{self, Action, Network, Tif};
+use crate::hypercore::{self, Action, Grouping, Network, OrderType, Tif, Tpsl};
 use crate::jupiter;
 use crate::solana::{self, Message};
 use serde_json::Value;
@@ -729,17 +729,127 @@ impl Policy {
             return decision;
         }
         match &job.action {
-            Action::Order(orders) => {
+            Action::Order { orders, grouping } => {
+                match grouping {
+                    Grouping::Na => {}
+                    Grouping::NormalTpsl => {
+                        if orders.len() < 2 || orders.len() > 3 {
+                            decision.reasons.push(
+                                "normalTpsl must hold an entry order and 1 or 2 trigger orders"
+                                    .into(),
+                            );
+                        } else {
+                            let entry = &orders[0];
+                            if !matches!(entry.order_type, OrderType::Limit(_)) || entry.reduce_only
+                            {
+                                decision.reasons.push(
+                                    "normalTpsl first order must be a non-reduce-only limit order"
+                                        .into(),
+                                );
+                            }
+                            let mut seen_tp = false;
+                            let mut seen_sl = false;
+                            for (position, child) in orders.iter().enumerate().skip(1) {
+                                match &child.order_type {
+                                    OrderType::Trigger { tpsl, .. } => {
+                                        if child.asset != entry.asset {
+                                            decision.reasons.push(format!(
+                                                "order {position}: trigger asset must match entry asset"
+                                            ));
+                                        }
+                                        if child.buy == entry.buy {
+                                            decision.reasons.push(format!(
+                                                "order {position}: trigger side must oppose entry side"
+                                            ));
+                                        }
+                                        let slot = match tpsl {
+                                            Tpsl::Tp => &mut seen_tp,
+                                            Tpsl::Sl => &mut seen_sl,
+                                        };
+                                        if *slot {
+                                            decision.reasons.push(format!(
+                                                "order {position}: duplicate trigger tpsl in normalTpsl"
+                                            ));
+                                        }
+                                        *slot = true;
+                                    }
+                                    OrderType::Limit(_) => {
+                                        decision.reasons.push(format!(
+                                            "order {position}: normalTpsl child order must be a trigger"
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    Grouping::PositionTpsl => {
+                        if orders.len() > 2 {
+                            decision
+                                .reasons
+                                .push("positionTpsl must hold 1 or 2 trigger orders".into());
+                        } else {
+                            let first = &orders[0];
+                            let mut seen_tp = false;
+                            let mut seen_sl = false;
+                            for (position, item) in orders.iter().enumerate() {
+                                match &item.order_type {
+                                    OrderType::Trigger { tpsl, .. } => {
+                                        if item.asset != first.asset {
+                                            decision.reasons.push(format!(
+                                                "order {position}: positionTpsl orders must share an asset"
+                                            ));
+                                        }
+                                        if item.buy != first.buy {
+                                            decision.reasons.push(format!(
+                                                "order {position}: positionTpsl orders must share a side"
+                                            ));
+                                        }
+                                        let slot = match tpsl {
+                                            Tpsl::Tp => &mut seen_tp,
+                                            Tpsl::Sl => &mut seen_sl,
+                                        };
+                                        if *slot {
+                                            decision.reasons.push(format!(
+                                                "order {position}: duplicate trigger tpsl in positionTpsl"
+                                            ));
+                                        }
+                                        *slot = true;
+                                    }
+                                    OrderType::Limit(_) => {
+                                        decision.reasons.push(format!(
+                                            "order {position}: positionTpsl orders must be triggers"
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                let mut oco_spend: BTreeMap<String, u128> = BTreeMap::new();
                 for (position, order) in orders.iter().enumerate() {
                     let refuse = |decision: &mut Decision, what: String| {
                         decision.reasons.push(format!("order {position}: {what}"))
                     };
-                    if order.tif != Tif::Ioc {
-                        refuse(
-                            &mut decision,
-                            "only immediate-or-cancel limit orders are signed".into(),
-                        );
-                    }
+                    let is_trigger = match &order.order_type {
+                        OrderType::Limit(Tif::Ioc | Tif::Gtc) => false,
+                        OrderType::Limit(Tif::Alo) => {
+                            refuse(
+                                &mut decision,
+                                "only immediate-or-cancel or good-til-canceled limit orders are signed"
+                                    .into(),
+                            );
+                            false
+                        }
+                        OrderType::Trigger { trigger_px, .. } => {
+                            if !order.reduce_only {
+                                refuse(&mut decision, "trigger orders must be reduce-only".into());
+                            }
+                            if !matches!(scaled(trigger_px, 8), Some(v) if v > 0) {
+                                refuse(&mut decision, "trigger price must be positive".into());
+                            }
+                            true
+                        }
+                    };
                     let spot = match order.asset {
                         0..PERP_ASSETS => false,
                         PERP_ASSETS..BUILDER_ASSETS => true,
@@ -754,6 +864,9 @@ impl Policy {
                             continue;
                         }
                     };
+                    if is_trigger && spot {
+                        refuse(&mut decision, "trigger orders apply only to perps".into());
+                    }
                     let charge = match (order.buy, spot) {
                         (true, false) => (
                             "hypercore:usdc".to_string(),
@@ -774,11 +887,25 @@ impl Policy {
                     };
                     match charge {
                         (_, Some(0)) => refuse(&mut decision, "the order has no notional".into()),
-                        (key, Some(value)) => self.spend(&mut decision, key, value),
+                        (key, Some(value)) => {
+                            let is_oco_leg = matches!(grouping, Grouping::PositionTpsl)
+                                || (matches!(grouping, Grouping::NormalTpsl) && position > 0);
+                            if is_oco_leg {
+                                let entry = oco_spend.entry(key).or_insert(0);
+                                if value > *entry {
+                                    *entry = value;
+                                }
+                            } else {
+                                self.spend(&mut decision, key, value);
+                            }
+                        }
                         (_, None) => {
                             refuse(&mut decision, "the order notional does not fit".into())
                         }
                     }
+                }
+                for (key, value) in oco_spend {
+                    self.spend(&mut decision, key, value);
                 }
             }
             Action::Cancel(_) => {}

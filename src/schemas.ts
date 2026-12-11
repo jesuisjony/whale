@@ -76,13 +76,22 @@ const holdingSchema = z.object({
   if (message) ctx.addIssue({ code: "custom", message });
 });
 
+export const perpOptionFields = {
+  reduceOnly: z.boolean().optional(),
+  tif: z.enum(["Ioc", "Gtc"]).optional(),
+  limitPx: z.number().positive().optional(),
+  takeProfitPx: z.number().positive().optional(),
+  stopLossPx: z.number().positive().optional(),
+  triggerMarket: z.boolean().optional(),
+};
+
 export const intentSchema = z.object({
   idempotencyKey: z.string().min(1).max(200),
   side: z.enum(["buy", "sell"]),
   notionalUsd: z.number().positive(),
   slippageBps: z.number().int().nonnegative(),
   leverage: z.number().int().min(1).optional(),
-  reduceOnly: z.boolean().optional(),
+  ...perpOptionFields,
   token: intentTokenSchema,
   holdings: z.array(holdingSchema).max(64),
   hyperliquid: hyperliquidSchema.nullable(),

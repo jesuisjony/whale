@@ -143,6 +143,11 @@ export type SwapIntent = {
   slippageBps: number;
   leverage?: number;
   reduceOnly?: boolean;
+  tif?: "Ioc" | "Gtc";
+  limitPx?: number;
+  takeProfitPx?: number;
+  stopLossPx?: number;
+  triggerMarket?: boolean;
   token: {
     symbol: string;
     address: string;
@@ -185,7 +190,7 @@ export type Held = { token: string; amount: string };
 
 export type SendResult =
   | { venue: "chain"; outcome: TxOutcome; txs: TxRecord[]; held: Held | null; shortfall: boolean; note?: string }
-  | { venue: "hypercore"; txs: TxRecord[]; fill: Fill | null; note?: string };
+  | { venue: "hypercore"; txs: TxRecord[]; fill: Fill | null; resting?: Array<{ oid?: number }>; note?: string };
 
 export type ExecutionReport = {
   idempotencyKey: string;

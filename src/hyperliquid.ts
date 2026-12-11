@@ -7,17 +7,27 @@ import type { Hex } from "viem";
 import { Secret } from "./redact.js";
 import { readVendorText, vendorResponse } from "./vendor-fetch.js";
 
+export type OrderTif = "Ioc" | "Gtc" | "Alo";
+export type TriggerTpsl = "tp" | "sl";
+export type OrderGrouping = "na" | "normalTpsl" | "positionTpsl";
+
+export type OrderTypeWire =
+  | { limit: { tif: OrderTif } }
+  | { trigger: { isMarket: boolean; triggerPx: string; tpsl: TriggerTpsl } };
+
+export type OrderWire = {
+  a: number;
+  b: boolean;
+  p: string;
+  s: string;
+  r: boolean;
+  t: OrderTypeWire;
+};
+
 export type OrderAction = {
   type: "order";
-  orders: Array<{
-    a: number;
-    b: boolean;
-    p: string;
-    s: string;
-    r: boolean;
-    t: { limit: { tif: "Ioc" | "Gtc" | "Alo" } };
-  }>;
-  grouping: "na";
+  orders: OrderWire[];
+  grouping: OrderGrouping;
 };
 
 export type CancelAction = {
@@ -69,7 +79,8 @@ export function buildOrder(input: {
   limitPx: number;
   size: number;
   reduceOnly?: boolean;
-}): OrderAction {
+  tif?: "Ioc" | "Gtc";
+}): OrderAction & { orders: [OrderWire & { t: { limit: { tif: "Ioc" | "Gtc" } } }]; grouping: "na" } {
   return {
     type: "order",
     orders: [
@@ -79,11 +90,42 @@ export function buildOrder(input: {
         p: floatToWire(input.limitPx),
         s: floatToWire(input.size),
         r: input.reduceOnly ?? false,
-        t: { limit: { tif: "Ioc" } },
+        t: { limit: { tif: input.tif ?? "Ioc" } },
       },
     ],
     grouping: "na",
   };
+}
+
+export function buildTriggerOrder(input: {
+  asset: number;
+  isBuy: boolean;
+  limitPx: number;
+  triggerPx: number;
+  size: number;
+  tpsl: TriggerTpsl;
+  isMarket?: boolean;
+}): OrderWire {
+  return {
+    a: input.asset,
+    b: input.isBuy,
+    p: floatToWire(input.limitPx),
+    s: floatToWire(input.size),
+    r: true,
+    t: {
+      trigger: {
+        isMarket: input.isMarket ?? true,
+        triggerPx: floatToWire(input.triggerPx),
+        tpsl: input.tpsl,
+      },
+    },
+  };
+}
+
+export function buildCancel(asset: number, oid: number): CancelAction {
+  if (!Number.isSafeInteger(asset) || asset < 0) throw new Error("cancel asset is not a non-negative integer");
+  if (!Number.isSafeInteger(oid) || oid < 0) throw new Error("cancel order id is not a non-negative integer");
+  return { type: "cancel", cancels: [{ a: asset, o: oid }] };
 }
 
 export function buildLeverage(asset: number, leverage: number): LeverageAction {
@@ -378,7 +420,7 @@ export async function readHyperliquidJson(response: Response): Promise<unknown> 
 
 export type ExchangeOutcome =
   | { status: "err"; error: string }
-  | { status: "ok"; statuses: Array<{ filled?: { totalSz: string; avgPx: string }; error?: string; resting?: unknown }> };
+  | { status: "ok"; statuses: Array<{ filled?: { totalSz: string; avgPx: string }; error?: string; resting?: { oid?: number }; success?: true }> };
 
 export function readExchangeResponse(body: unknown): ExchangeOutcome {
   if (typeof body !== "object" || body === null) return { status: "err", error: "hyperliquid response is not an object" };
@@ -387,13 +429,17 @@ export function readExchangeResponse(body: unknown): ExchangeOutcome {
   const data = (row.response as { data?: { statuses?: unknown } } | undefined)?.data;
   const raw = Array.isArray(data?.statuses) ? data.statuses : [];
   const statuses = raw.map((item: unknown) => {
+    if (item === "success") return { success: true as const };
     if (typeof item !== "object" || item === null) return { error: "unknown order status" };
-    const entry = item as { filled?: { totalSz?: unknown; avgPx?: unknown }; error?: unknown; resting?: unknown };
+    const entry = item as { filled?: { totalSz?: unknown; avgPx?: unknown }; error?: unknown; resting?: { oid?: unknown } };
     if (entry.error !== undefined) return { error: hyperliquidReason(entry.error) };
     if (entry.filled && typeof entry.filled.totalSz === "string" && typeof entry.filled.avgPx === "string") {
       return { filled: { totalSz: entry.filled.totalSz, avgPx: entry.filled.avgPx } };
     }
-    if (entry.resting !== undefined) return { resting: entry.resting };
+    if (entry.resting !== undefined) {
+      const oid = typeof entry.resting?.oid === "number" ? entry.resting.oid : undefined;
+      return { resting: oid !== undefined ? { oid } : {} };
+    }
     return { error: "unknown order status" };
   });
   return { status: "ok", statuses };

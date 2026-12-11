@@ -201,7 +201,8 @@
         "r": "0xadea26289572ebd05c8f972bbbf838242af407bb72b4944d97650ad1231f2373",
         "s": "0x2b0ce666b99ac503c4dcfa40a39764c60e353a80854516b09a3bb8fcd65b17db",
         "v": 27
-      }
+      },
+      "spent": {}
     },
     {
       "name": "a withdrawal to this wallet",
@@ -269,9 +270,9 @@
       "reason": "may only pay this wallet or a listed destination"
     },
     {
-      "name": "a resting order",
+      "name": "a resting gtc limit order",
       "job": {
-        "id": "a resting order",
+        "id": "a resting gtc limit order",
         "kind": "hypercore",
         "network": "testnet",
         "nonce": 1793664000000,
@@ -281,7 +282,7 @@
             {
               "a": 4,
               "b": true,
-              "p": "1",
+              "p": "10",
               "s": "1",
               "r": false,
               "t": {
@@ -294,8 +295,377 @@
           "grouping": "na"
         }
       },
+      "expect": "signed",
+      "signature": {
+        "r": "0xe6d81ae4c4a74e941e6e1ffde39ce1ae2f8e633f287c44ef0a8580a77415c97f",
+        "s": "0x2c123989394ac6a6d25e73757e34bdfc7c7e7de8581bf24a62dec893bdb122ba",
+        "v": 28
+      }
+    },
+    {
+      "name": "a post-only alo limit order",
+      "job": {
+        "id": "a post-only alo limit order",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 4,
+              "b": true,
+              "p": "10",
+              "s": "1",
+              "r": false,
+              "t": {
+                "limit": {
+                  "tif": "Alo"
+                }
+              }
+            }
+          ],
+          "grouping": "na"
+        }
+      },
       "expect": "refused",
-      "reason": "only immediate-or-cancel"
+      "reason": "only immediate-or-cancel or good-til-canceled"
+    },
+    {
+      "name": "a standalone reduce-only stop-loss trigger",
+      "job": {
+        "id": "a standalone reduce-only stop-loss trigger",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 4,
+              "b": false,
+              "p": "1500",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "trigger": {
+                  "isMarket": true,
+                  "triggerPx": "1520",
+                  "tpsl": "sl"
+                }
+              }
+            }
+          ],
+          "grouping": "na"
+        }
+      },
+      "expect": "signed",
+      "signature": {
+        "r": "0xa8d73ed1997dc4be10047babb6a7c7adf211572a48f25635b2ab6bb703037b70",
+        "s": "0x2b9aabca3255c4c563c0bb406212604799818f3f4d17134bb57a2c11b5f90271",
+        "v": 28
+      }
+    },
+    {
+      "name": "a normalTpsl entry with attached tp and sl triggers",
+      "job": {
+        "id": "a normalTpsl entry with attached tp and sl triggers",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 4,
+              "b": true,
+              "p": "2000",
+              "s": "0.01",
+              "r": false,
+              "t": {
+                "limit": {
+                  "tif": "Gtc"
+                }
+              }
+            },
+            {
+              "a": 4,
+              "b": false,
+              "p": "2450",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "trigger": {
+                  "isMarket": true,
+                  "triggerPx": "2500",
+                  "tpsl": "tp"
+                }
+              }
+            },
+            {
+              "a": 4,
+              "b": false,
+              "p": "1750",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "trigger": {
+                  "isMarket": true,
+                  "triggerPx": "1800",
+                  "tpsl": "sl"
+                }
+              }
+            }
+          ],
+          "grouping": "normalTpsl"
+        }
+      },
+      "expect": "signed",
+      "signature": {
+        "r": "0xd20549d356321baf8845427810cb00134d26c404aeb3096ff0b1e53e1b245ef0",
+        "s": "0x61d45c985200178d23dac787c527f3bb156cc98f158bde51ffea0513cce7e919",
+        "v": 27
+      },
+      "spent": {
+        "hypercore:usdc": "20000000",
+        "hypercore:perp:4:sold": "1000000"
+      }
+    },
+    {
+      "name": "a positionTpsl with tp and sl triggers",
+      "job": {
+        "id": "a positionTpsl with tp and sl triggers",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 4,
+              "b": false,
+              "p": "2500",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "trigger": {
+                  "isMarket": false,
+                  "triggerPx": "2500",
+                  "tpsl": "tp"
+                }
+              }
+            },
+            {
+              "a": 4,
+              "b": false,
+              "p": "1750",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "trigger": {
+                  "isMarket": true,
+                  "triggerPx": "1800",
+                  "tpsl": "sl"
+                }
+              }
+            }
+          ],
+          "grouping": "positionTpsl"
+        }
+      },
+      "expect": "signed",
+      "signature": {
+        "r": "0x4f5cf6cb8512c697eb422520fd862c19d886e97d749cdd033e4144c994803d2c",
+        "s": "0x32e5be6d9e2cf6d4e0de3046490477a11b63690903078e70ee636d09180a6265",
+        "v": 28
+      },
+      "spent": {
+        "hypercore:perp:4:sold": "1000000"
+      }
+    },
+    {
+      "name": "a positionTpsl buy closing a short charges the max trigger leg",
+      "job": {
+        "id": "a positionTpsl buy closing a short charges the max trigger leg",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 4,
+              "b": true,
+              "p": "1500",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "trigger": {
+                  "isMarket": false,
+                  "triggerPx": "1500",
+                  "tpsl": "tp"
+                }
+              }
+            },
+            {
+              "a": 4,
+              "b": true,
+              "p": "2200",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "trigger": {
+                  "isMarket": true,
+                  "triggerPx": "2180",
+                  "tpsl": "sl"
+                }
+              }
+            }
+          ],
+          "grouping": "positionTpsl"
+        }
+      },
+      "expect": "signed",
+      "signature": {
+        "r": "0xfaf7ffb4a47ca7d89f8abb32d4de017a74273a046d5ee5988c496bfc637c71c8",
+        "s": "0x683b7067b8944961d00d6f123b34af73760eca808736ca2771ee80244bd05ed8",
+        "v": 28
+      },
+      "spent": {
+        "hypercore:usdc": "22000000"
+      }
+    },
+    {
+      "name": "a non-reduce-only trigger order",
+      "job": {
+        "id": "a non-reduce-only trigger order",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 4,
+              "b": false,
+              "p": "1500",
+              "s": "0.01",
+              "r": false,
+              "t": {
+                "trigger": {
+                  "isMarket": true,
+                  "triggerPx": "1520",
+                  "tpsl": "sl"
+                }
+              }
+            }
+          ],
+          "grouping": "na"
+        }
+      },
+      "expect": "refused",
+      "reason": "trigger orders must be reduce-only"
+    },
+    {
+      "name": "a spot trigger order",
+      "job": {
+        "id": "a spot trigger order",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 10107,
+              "b": false,
+              "p": "12",
+              "s": "1",
+              "r": true,
+              "t": {
+                "trigger": {
+                  "isMarket": true,
+                  "triggerPx": "12.5",
+                  "tpsl": "tp"
+                }
+              }
+            }
+          ],
+          "grouping": "na"
+        }
+      },
+      "expect": "refused",
+      "reason": "trigger orders apply only to perps"
+    },
+    {
+      "name": "a normalTpsl whose child is not a trigger",
+      "job": {
+        "id": "a normalTpsl whose child is not a trigger",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 4,
+              "b": true,
+              "p": "2000",
+              "s": "0.01",
+              "r": false,
+              "t": {
+                "limit": {
+                  "tif": "Ioc"
+                }
+              }
+            },
+            {
+              "a": 4,
+              "b": false,
+              "p": "2500",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "limit": {
+                  "tif": "Gtc"
+                }
+              }
+            }
+          ],
+          "grouping": "normalTpsl"
+        }
+      },
+      "expect": "refused",
+      "reason": "normalTpsl child order must be a trigger"
+    },
+    {
+      "name": "a positionTpsl with a limit order",
+      "job": {
+        "id": "a positionTpsl with a limit order",
+        "kind": "hypercore",
+        "network": "testnet",
+        "nonce": 1793664000000,
+        "action": {
+          "type": "order",
+          "orders": [
+            {
+              "a": 4,
+              "b": false,
+              "p": "2500",
+              "s": "0.01",
+              "r": true,
+              "t": {
+                "limit": {
+                  "tif": "Gtc"
+                }
+              }
+            }
+          ],
+          "grouping": "positionTpsl"
+        }
+      },
+      "expect": "refused",
+      "reason": "positionTpsl orders must be triggers"
     },
     {
       "name": "a reduce-only perp sell",

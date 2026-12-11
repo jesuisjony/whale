@@ -421,6 +421,7 @@ const withdrawSignature = async (action) =>
   );
 const hlOrder = (a, p, sz, tif = "Ioc") => ({ type: "order", orders: [{ a, b: true, p, s: sz, r: false, t: { limit: { tif } } }], grouping: "na" });
 const hlWithdraw = (destination, amount) => ({ type: "withdraw3", hyperliquidChain: "Testnet", signatureChainId: "0x66eee", destination, amount, time: HL_NONCE });
+const hlTrigger = (a, b, p, sz, triggerPx, tpsl, isMarket = true, r = true) => ({ a, b, p, s: sz, r, t: { trigger: { isMarket, triggerPx, tpsl } } });
 const hypercoreCases = [
   ["isolated leverage 1", { type: "updateLeverage", asset: 4, isCross: false, leverage: 1 }, "signed"],
   ["isolated leverage 2", { type: "updateLeverage", asset: 4, isCross: false, leverage: 2 }, "signed"],
@@ -429,20 +430,29 @@ const hypercoreCases = [
   ["captured mainnet block 1000000286 tx 0x809a3421 BTC buy of 502 USD notional", { type: "order", orders: [{ a: 0, b: true, p: "78752", s: "0.00638", r: false, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "refused", "is above its whole 50000000 daily limit"],
   ["a perp ioc order", hlOrder(4, "1670.1", "0.0147"), "signed"],
   ["a spot ioc order", hlOrder(10107, "12.5", "1"), "signed"],
-  ["a cancel with a large order id", { type: "cancel", cancels: [{ a: 4, o: 91_000_000_000 }, { a: 300, o: 70_000 }] }, "signed"],
+  ["a cancel with a large order id", { type: "cancel", cancels: [{ a: 4, o: 91_000_000_000 }, { a: 300, o: 70_000 }] }, "signed", null, {}],
   ["a withdrawal to this wallet", hlWithdraw(own.toLowerCase(), "10"), "signed"],
   ["a withdrawal to a listed destination", hlWithdraw(DESTINATION, "1.5"), "signed"],
   ["a withdrawal to an attacker", hlWithdraw(ATTACKER, "1"), "refused", "may only pay this wallet or a listed destination"],
-  ["a resting order", hlOrder(4, "1", "1", "Gtc"), "refused", "only immediate-or-cancel"],
+  ["a resting gtc limit order", hlOrder(4, "10", "1", "Gtc"), "signed"],
+  ["a post-only alo limit order", hlOrder(4, "10", "1", "Alo"), "refused", "only immediate-or-cancel or good-til-canceled"],
+  ["a standalone reduce-only stop-loss trigger", { type: "order", orders: [hlTrigger(4, false, "1500", "0.01", "1520", "sl", true, true)], grouping: "na" }, "signed"],
+  ["a normalTpsl entry with attached tp and sl triggers", { type: "order", orders: [{ a: 4, b: true, p: "2000", s: "0.01", r: false, t: { limit: { tif: "Gtc" } } }, hlTrigger(4, false, "2450", "0.01", "2500", "tp", true, true), hlTrigger(4, false, "1750", "0.01", "1800", "sl", true, true)], grouping: "normalTpsl" }, "signed", null, { "hypercore:usdc": "20000000", "hypercore:perp:4:sold": "1000000" }],
+  ["a positionTpsl with tp and sl triggers", { type: "order", orders: [hlTrigger(4, false, "2500", "0.01", "2500", "tp", false, true), hlTrigger(4, false, "1750", "0.01", "1800", "sl", true, true)], grouping: "positionTpsl" }, "signed", null, { "hypercore:perp:4:sold": "1000000" }],
+  ["a positionTpsl buy closing a short charges the max trigger leg", { type: "order", orders: [hlTrigger(4, true, "1500", "0.01", "1500", "tp", false, true), hlTrigger(4, true, "2200", "0.01", "2180", "sl", true, true)], grouping: "positionTpsl" }, "signed", null, { "hypercore:usdc": "22000000" }],
+  ["a non-reduce-only trigger order", { type: "order", orders: [hlTrigger(4, false, "1500", "0.01", "1520", "sl", true, false)], grouping: "na" }, "refused", "trigger orders must be reduce-only"],
+  ["a spot trigger order", { type: "order", orders: [hlTrigger(10107, false, "12", "1", "12.5", "tp", true, true)], grouping: "na" }, "refused", "trigger orders apply only to perps"],
+  ["a normalTpsl whose child is not a trigger", { type: "order", orders: [{ a: 4, b: true, p: "2000", s: "0.01", r: false, t: { limit: { tif: "Ioc" } } }, { a: 4, b: false, p: "2500", s: "0.01", r: true, t: { limit: { tif: "Gtc" } } }], grouping: "normalTpsl" }, "refused", "normalTpsl child order must be a trigger"],
+  ["a positionTpsl with a limit order", { type: "order", orders: [{ a: 4, b: false, p: "2500", s: "0.01", r: true, t: { limit: { tif: "Gtc" } } }], grouping: "positionTpsl" }, "refused", "positionTpsl orders must be triggers"],
   ["a reduce-only perp sell", { type: "order", orders: [{ a: 4, b: false, p: "0.995", s: "5", r: true, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "signed"],
   ["a perp short", { type: "order", orders: [{ a: 4, b: false, p: "0.2", s: "250", r: false, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "signed"],
   ["a perp short with no size limit signs uncapped", { type: "order", orders: [{ a: 5, b: false, p: "0.2", s: "250", r: false, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "signed", null],
   ["a reduce-only perp dump at a near-zero price", { type: "order", orders: [{ a: 4, b: false, p: "0.00000001", s: "99999999999", r: true, t: { limit: { tif: "Ioc" } } }], grouping: "na" }, "refused", "above its whole 50000000000 daily limit"],
 ];
 const hypercore = [];
-for (const [name, action, expect, reason] of hypercoreCases) {
+for (const [name, action, expect, reason, spent] of hypercoreCases) {
   const signature = expect !== "signed" ? null : action.type === "withdraw3" ? await withdrawSignature(action) : await l1Signature(action, HL_NONCE);
-  hypercore.push({ name, job: { id: name, kind: "hypercore", network: "testnet", nonce: HL_NONCE, action }, expect, ...(reason ? { reason } : {}), ...(signature ? { signature } : {}) });
+  hypercore.push({ name, job: { id: name, kind: "hypercore", network: "testnet", nonce: HL_NONCE, action }, expect, ...(reason ? { reason } : {}), ...(signature ? { signature } : {}), ...(spent ? { spent } : {}) });
 }
 writeFileSync(`${out}chains.json`, `${JSON.stringify(signerChainTable(), null, 2)}\n`);
 const bridgeTokens = Object.entries(BRIDGE_TOKENS).flatMap(([symbol, byChain]) => Object.entries(byChain).map(([chainId, token]) => ({ symbol, chainId: Number(chainId), address: token.address.toLowerCase(), decimals: token.decimals })));
