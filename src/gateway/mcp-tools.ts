@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { z } from "zod";
-import { addressKey, chainByKey } from "../chains.js";
+import { addressKey, chainByKey, QUOTE_ASSETS } from "../chains.js";
 import { hostedAmount, type HostedCommand } from "../hosted-commands.js";
 import { audit } from "./accounts.js";
 import type { AgentContext } from "./agents.js";
@@ -24,6 +24,7 @@ export const HOSTED_TOOLS = [
   { name: "quote", description: "Quote a same-chain swap from the wallet. Moves no money.", inputSchema: { type: "object", properties: { chain, sellToken: token, buyToken: token, sellAmount: amount, slippageBps: { type: "integer", minimum: 1, maximum: 1000 } }, required: ["chain", "sellToken", "buyToken", "sellAmount"], additionalProperties: false } },
   { name: "swap", description: "Plan a swap and return the route it would take. Checks this agent's chains, actions, and per-transaction and daily USD caps, the wallet's daily USD cap, and the wallet's slippage and token list. Whale prices what it sells itself, from its own quote into the chain's dollar stablecoin, and refuses a swap it cannot price. Only above an approval threshold the owner set does it return approval_required: call again later with the same idempotencyKey. Hosted sends are dry-run: nothing is signed.", inputSchema: { type: "object", properties: { chain, sellToken: token, buyToken: token, sellAmount: amount, slippageBps: { type: "integer", minimum: 1, maximum: 1000 }, idempotencyKey: key }, required: ["chain", "sellToken", "buyToken", "sellAmount", "idempotencyKey"], additionalProperties: false } },
   { name: "transfer", description: "Plan a transfer to an address on the wallet's destination list. Checks this agent's chains and actions, its per-transaction and daily USD caps, the wallet's daily USD cap, and the wallet's token list. Whale prices the amount itself, from its own quote into the chain's dollar stablecoin for any token other than a stablecoin, and refuses a transfer it cannot price. Only above an approval threshold the owner set does it return approval_required: call again later with the same idempotencyKey. Hosted sends are dry-run: nothing is signed.", inputSchema: { type: "object", properties: { chain, token, to: { type: "string", description: "A destination the wallet owner listed in the dashboard." }, amount, idempotencyKey: key }, required: ["chain", "token", "to", "amount", "idempotencyKey"], additionalProperties: false } },
+  { name: "bridge", description: "Plan a USDC or USDT bridge between two enabled chains to an address on the wallet's destination list, with LI.FI, Across, and Relay quotes ranked by fee. Checks this agent's chains and actions, its per-transaction and daily USD caps, the wallet's daily USD cap, and the wallet's token list. Only above an approval threshold the owner set does it return approval_required: call again later with the same idempotencyKey. Hosted sends are dry-run: broadcast is always false and nothing is signed.", inputSchema: { type: "object", properties: { fromChain: chain, toChain: chain, asset: { type: "string", enum: ["USDC", "USDT"], description: "Stablecoin symbol to bridge: USDC or USDT." }, to: { type: "string", description: "A destination the wallet owner listed in the dashboard." }, amount, idempotencyKey: key }, required: ["fromChain", "toChain", "asset", "to", "amount", "idempotencyKey"], additionalProperties: false } },
   { name: "network_costs", description: "Estimate what a swap and a transfer cost right now on each chain this agent may use, cheapest first. Moves no money.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "x402_quote", description: "Read an x402 paid resource's payment challenge and mark each option fits, needs_approval, or refused by the hosted transfer tool's checks for the same payment plus the agent's and the wallet's USD caps. Pays nothing.", inputSchema: { type: "object", properties: { url: { type: "string", description: "The https URL that answers 402 Payment Required." } }, required: ["url"], additionalProperties: false } },
   { name: "pending_requests", description: "List this agent's approval requests that are still open: waiting for the owner, or approved and not yet sent. A request expires an hour after it is made. Moves no money.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
@@ -34,6 +35,7 @@ const cancelArgs = z.object({ approvalId: z.uuid() }).strict();
 const x402Args = z.object({ url: z.string().url().max(512) }).strict();
 const swapArgs = z.object({ chain: z.string(), sellToken: z.string(), buyToken: z.string(), sellAmount: hostedAmount, slippageBps: z.number().int().optional(), idempotencyKey: z.string().optional() }).strict();
 const transferArgs = z.object({ chain: z.string(), token: z.string(), to: z.string(), amount: hostedAmount, idempotencyKey: z.string() }).strict();
+const bridgeArgs = z.object({ fromChain: z.string(), toChain: z.string(), asset: z.enum(["USDC", "USDT"]), to: z.string(), amount: hostedAmount, idempotencyKey: z.string() }).strict();
 const chainArgs = z.object({ chain: z.string() }).strict();
 
 export type ToolEnv = { pool: pg.Pool; agent: AgentContext; wallet: WalletView; executor: ExecutorClient | null; fetch402?: Fetch402 };
@@ -61,6 +63,19 @@ function tokenAllowed(policy: WalletPolicy, chainKey: string, address: string): 
 // signer check again on a live send; this check is what gives the agent a clear reason.
 export function denyReason(agent: AgentContext, command: HostedCommand): string | null {
   const limits = effectiveLimits(agent.limits, agent.policy);
+  if (command.kind === "bridge") {
+    if (!limits.chains.includes(command.fromChainKey)) return `${command.fromChainKey} is outside this agent's chains (${limits.chains.join(", ") || "none"})`;
+    if (!limits.chains.includes(command.toChainKey)) return `${command.toChainKey} is outside this agent's chains (${limits.chains.join(", ") || "none"})`;
+    if (command.fromChainKey === command.toChainKey) return "the source and destination chains are the same";
+    if (!limits.actions.includes("bridge")) return "this agent may not bridge";
+    const sell = QUOTE_ASSETS[command.fromChainKey]?.find((entry) => entry.symbol === command.asset);
+    const buy = QUOTE_ASSETS[command.toChainKey]?.find((entry) => entry.symbol === command.asset);
+    if (!sell || !buy) return `${command.asset} is not a bridge asset on both ${command.fromChainKey} and ${command.toChainKey}`;
+    if (!(tokenAllowed(agent.policy, command.fromChainKey, sell.address) && tokenAllowed(agent.policy, command.toChainKey, buy.address))) return "a token is outside the wallet's token list";
+    const listed = agent.policy.destinations.some((entry) => entry.family === family(command.toChainKey) && sameAddress(command.toChainKey, entry.address, command.to));
+    if (!listed) return "the destination is not on the wallet's destination list. The owner adds destinations in the dashboard";
+    return null;
+  }
   if (!limits.chains.includes(command.chainKey)) return `${command.chainKey} is outside this agent's chains (${limits.chains.join(", ") || "none"})`;
   if (command.kind === "swap" && !limits.actions.includes("swap")) return "this agent may not swap";
   if (command.kind === "transfer" && !limits.actions.includes("transfer")) return "this agent may not transfer";
@@ -98,6 +113,16 @@ export function commandFor(name: string, args: unknown, wallet: WalletView, agen
     const parsed = transferArgs.safeParse(args);
     if (!parsed.success) return "arguments do not match the tool schema";
     return { kind: "transfer", chainKey: parsed.data.chain, token: parsed.data.token, to: parsed.data.to, amount: parsed.data.amount, idempotencyKey: parsed.data.idempotencyKey };
+  }
+  if (name === "bridge") {
+    const parsed = bridgeArgs.safeParse(args);
+    if (!parsed.success) return "arguments do not match the tool schema";
+    const { fromChain, toChain, asset, to, amount: value, idempotencyKey } = parsed.data;
+    const sender = addressOf(wallet, fromChain);
+    if (!sender && effectiveLimits(agent.limits, agent.policy).chains.includes(fromChain)) {
+      return "this wallet has no address on that chain yet. Finish wallet setup in the dashboard";
+    }
+    return { kind: "bridge", fromChainKey: fromChain, toChainKey: toChain, asset, to, amount: value, sender: sender ?? "", idempotencyKey };
   }
   const parsed = chainArgs.safeParse(args);
   if (!parsed.success) return "arguments do not match the tool schema";
@@ -150,13 +175,25 @@ export async function callHostedTool(env: ToolEnv, name: string, args: unknown):
   if (!HOSTED_TOOLS.some((tool) => tool.name === name)) return { ok: false, error: `unknown tool ${name}` };
   const command = commandFor(name, args, env.wallet, agent);
   if (typeof command === "string") return { ok: false, error: command };
-  const denied = chainByKey(command.chainKey) ? denyReason(agent, command) : `unknown chain ${command.chainKey}`;
+  const denied =
+    command.kind === "bridge"
+      ? !chainByKey(command.fromChainKey)
+        ? `unknown chain ${command.fromChainKey}`
+        : !chainByKey(command.toChainKey)
+          ? `unknown chain ${command.toChainKey}`
+          : denyReason(agent, command)
+      : chainByKey(command.chainKey)
+        ? denyReason(agent, command)
+        : `unknown chain ${command.chainKey}`;
   const scope = { accountId: agent.accountId, walletId: agent.walletId, agentId: agent.agentId, actor: "agent" as const };
   if (denied) {
     await audit(env.pool, { ...scope, action: "mcp.denied", detail: { tool: name, reason: denied } });
     return { ok: false, error: denied };
   }
   if (!env.executor) return { ok: false, error: "quotes are not configured on this deployment" };
-  if (command.kind === "swap" || command.kind === "transfer") return planSend(env.pool, env.executor, agent, name, command, addressOf(env.wallet, command.chainKey));
+  if (command.kind === "swap" || command.kind === "transfer" || command.kind === "bridge") {
+    const taker = command.kind === "bridge" ? command.sender : addressOf(env.wallet, command.chainKey);
+    return planSend(env.pool, env.executor, agent, name, command, taker);
+  }
   return { ok: true, value: await env.executor.run({ accountId: agent.accountId, walletId: agent.walletId, agentId: agent.agentId, command }) };
 }

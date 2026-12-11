@@ -23,16 +23,18 @@ test("the consent scope names the chains, caps, slippage, and destinations the a
     "Swap on base, up to 25 USD each and 500 USD a day, with slippage up to 50 bps",
     "Transfer on base, up to 25 USD each and 500 USD a day, only to the wallet's 1 saved destination",
   ]);
-  assert.ok(scope.cannot.includes("Sign or send anything while hosted sends are in beta. Swaps and transfers are planned only"));
+  assert.ok(scope.cannot.includes("Bridge"));
+  assert.ok(scope.cannot.includes("Sign or send anything while hosted sends are in beta. Swaps, transfers, and bridges are planned only"));
   assert.ok(scope.cannot.includes("Send to an address that is not on the wallet's destination list"));
 });
 
 test("an action left unchecked moves to cannot, and a token list and approval threshold are named", () => {
   const scope = agentScope({ ...policy, approvalAboveUsd: 1000, tokenAllowlist: [], actions: ["swap", "transfer", "bridge"] }, { ...limits, actions: ["swap", "bridge"] });
   assert.equal(scope.can[1], "Swap on base, up to 25 USD each and 500 USD a day, with slippage up to 50 bps, only tokens on the wallet's token list");
+  assert.equal(scope.can[2], "Bridge on base, up to 25 USD each and 500 USD a day, only to the wallet's 1 saved destination, only tokens on the wallet's token list");
   assert.ok(scope.can.includes("Ask you to approve with your passkey any send above 1,000 USD"));
   assert.ok(!scope.can.some((line) => line.startsWith("Transfer")));
-  assert.deepEqual(scope.cannot.slice(0, 2), ["Transfer", "Bridge. Hosted agents have no bridge tool yet"]);
+  assert.equal(scope.cannot[0], "Transfer");
 });
 
 test("limits wider than the wallet policy are shown at the policy's bound", () => {

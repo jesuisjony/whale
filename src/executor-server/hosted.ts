@@ -19,26 +19,47 @@ export function hostedServiceToken(env: NodeJS.ProcessEnv, executorTokens: reado
   return token;
 }
 
-async function defaultDeps(command: WalletCommand): Promise<CommandDeps> {
+async function defaultDeps(command: WalletCommand, hosted: HostedCommand): Promise<CommandDeps> {
+  if (hosted.kind === "bridge") {
+    const [{ fetchBridgeQuotes }, { loadConfig }] = await Promise.all([import("../aggregators.js"), import("../config.js")]);
+    const config = loadConfig(process.env);
+    return {
+      bridge: {
+        policy: {
+          enabledChainKeys: config.enabledChainKeys,
+          allowlist: [{ chainKey: hosted.toChainKey, address: hosted.to }],
+          senders: [{ chainKey: hosted.fromChainKey, address: hosted.sender }],
+          assets: config.quoteAssets,
+          maxBridgeUsd: config.maxBridgeUsd,
+          maxFeeBps: config.maxBridgeFeeBps,
+          dailyBridgeCap: config.dailyBridgeUsdCap,
+        },
+        quotes: (route) => fetchBridgeQuotes(config, route),
+      },
+    };
+  }
   const { commandDeps } = await import("../command-callers.js");
   const deps = commandDeps(process.env, command);
   return { ...(deps.quote ? { quote: deps.quote } : {}), ...(deps.readBalance ? { readBalance: deps.readBalance } : {}) };
 }
 
-// Only quote and balance readers reach run(). A hosted swap is a quote reported as the swap that would happen,
-// so nothing on this route can sign or post.
 export function registerHostedRoutes(
   app: FastifyInstance,
-  options: { token: string; databaseUrl?: string | null; now?: () => number; depsFor?: (command: WalletCommand) => Promise<CommandDeps>; costReaders?: CostReaders },
+  options: { token: string; databaseUrl?: string | null; now?: () => number; depsFor?: (command: WalletCommand, hosted: HostedCommand) => Promise<CommandDeps>; costReaders?: CostReaders },
 ): void {
   const depsFor = options.depsFor ?? defaultDeps;
   const costReaders = options.costReaders ?? envCostReaders(process.env);
   const journal = options.databaseUrl ? hostedJournal(options.databaseUrl) : null;
   const now = options.now ?? Date.now;
-  const answer = async (hosted: HostedCommand): Promise<WalletResult> => {
+  const answer = async (hosted: HostedCommand): Promise<WalletResult | (Extract<WalletResult, { kind: "bridge" }> & { broadcast: false })> => {
     const command = walletCommandOf(hosted);
-    const deps = await depsFor(command);
-    const result = await run(command, { ...(deps.quote ? { quote: deps.quote } : {}), ...(deps.readBalance ? { readBalance: deps.readBalance } : {}) });
+    const deps = await depsFor(command, hosted);
+    const result = await run(command, {
+      ...(deps.quote ? { quote: deps.quote } : {}),
+      ...(deps.readBalance ? { readBalance: deps.readBalance } : {}),
+      ...(deps.bridge ? { bridge: deps.bridge } : {}),
+    });
+    if (hosted.kind === "bridge" && result.kind === "bridge") return { ...result, broadcast: false };
     if (hosted.kind !== "swap" || result.kind !== "quote") return result;
     return result.status === "quoted"
       ? { kind: "swap", status: "would_swap", quote: result.quote, reason: DRY_RUN_SWAP_REASON }
@@ -53,7 +74,7 @@ export function registerHostedRoutes(
     if (!limit.isAllowed && limit.isExceeded) return reply.code(429).header("retry-after", limit.ttlInSeconds).send({ error: "rate limit" });
     const { command, issuedAt, ...scope } = parsed.data;
     if (command.kind === "costs") return { kind: "costs", networks: await cachedNetworkCosts(command.chainKeys, costReaders), skipped: skippedNetworks(command.chainKeys) };
-    if (command.kind !== "swap" && command.kind !== "transfer") return answer(command);
+    if (command.kind !== "swap" && command.kind !== "transfer" && command.kind !== "bridge") return answer(command);
     if (issuedAt === undefined) return reply.code(400).send({ error: "a hosted send needs issuedAt" });
     if (now() - Date.parse(issuedAt) > HOSTED_SEND_GRACE_MS) return reply.code(403).send({ error: "the request is older than the gateway waits for it" });
     if (!journal) return reply.code(403).send({ error: "hosted sends need the executor's DATABASE_URL" });

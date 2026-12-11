@@ -23,11 +23,16 @@ test("the hosted wire shape refuses a mode, fractional or zero amounts, and unkn
   }
 });
 
-test("a hosted swap becomes a quote and a hosted transfer stays a dry-run", () => {
+test("a hosted swap becomes a quote, a hosted transfer stays a dry-run, and a hosted bridge becomes a dry-run bridge plan", () => {
   const swap = walletCommandOf({ kind: "swap", chainKey: "base", sellToken: USDC, buyToken: WETH, sellAmount: "5", slippageBps: 50, taker: null, idempotencyKey: "swap-0001" });
   assert.equal(swap.kind, "quote");
   const transfer = walletCommandOf({ kind: "transfer", chainKey: "base", token: USDC, to: WETH, amount: "5", idempotencyKey: "xfer-0001" });
   assert.deepEqual(transfer.kind === "transfer" && transfer.mode, "dry_run");
+  const bridge = { kind: "bridge" as const, fromChainKey: "base", toChainKey: "arbitrum", asset: "USDC" as const, to: WETH, amount: "10000000", sender: USDC, idempotencyKey: "bridge-0001" };
+  assert.equal(hostedCommandSchema.safeParse(bridge).success, true);
+  assert.equal(hostedCommandSchema.safeParse({ ...bridge, mode: "live" }).success, false);
+  assert.equal(hostedCommandSchema.safeParse({ ...bridge, asset: "WETH" }).success, false);
+  assert.deepEqual(walletCommandOf(bridge), { kind: "bridge", fromChainKey: "base", destination: { chainKey: "arbitrum", address: WETH }, asset: "USDC", amount: "10000000" });
 });
 
 test("the hosted service token must be long and must differ from the executor token", () => {

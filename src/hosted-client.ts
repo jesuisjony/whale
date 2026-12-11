@@ -103,6 +103,7 @@ export function createHostedClient(options: HostedClientOptions) {
     quote: (args: { chain: string; sellToken: string; buyToken: string; sellAmount: string; slippageBps?: number }) => call<Record<string, unknown>>("quote", args),
     swap: (args: { chain: string; sellToken: string; buyToken: string; sellAmount: string; idempotencyKey: string; slippageBps?: number }) => call<Record<string, unknown>>("swap", args),
     transfer: (args: { chain: string; token: string; to: string; amount: string; idempotencyKey: string }) => call<Record<string, unknown>>("transfer", args),
+    bridge: (args: { fromChain: string; toChain: string; asset: "USDC" | "USDT"; to: string; amount: string; idempotencyKey: string }) => call<Record<string, unknown>>("bridge", args),
   };
 }
 

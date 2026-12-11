@@ -12,7 +12,7 @@ export type Approval = {
   walletId: string;
   agentId: string;
   agentName: string;
-  kind: "swap" | "transfer";
+  kind: "swap" | "transfer" | "bridge";
   command: HostedCommand;
   estimateUsd: number | null;
   reason: string;
@@ -31,7 +31,7 @@ const storedAs = (status: string | null) => (status === "expired" ? ["pending", 
 export async function requestApproval(
   pool: pg.Pool,
   agent: AgentContext,
-  input: { kind: "swap" | "transfer"; idempotencyKey: string; command: HostedCommand; estimateUsd: number | null; reason: string },
+  input: { kind: "swap" | "transfer" | "bridge"; idempotencyKey: string; command: HostedCommand; estimateUsd: number | null; reason: string },
   now = Date.now(),
 ): Promise<{ id: string; status: string; expiresAt: string }> {
   return inTransaction(pool, async (client) => {
@@ -149,7 +149,7 @@ export async function cancelRequest(pool: pg.Pool, agent: AgentContext, approval
   return inTransaction(pool, async (client) => {
     const found = await client.query<{ status: Approval["status"] }>(`SELECT ${statusAt("now()")} AS status FROM approvals a WHERE a.id = $1 AND a.agent_id = $2 FOR UPDATE`, [approvalId, agent.agentId]);
     const status = found.rows[0]?.status;
-    if (status === "claimed") return "the send for this request is already running, so it cannot be cancelled. Call swap or transfer again later with the same idempotencyKey to get its result";
+    if (status === "claimed") return "the send for this request is already running, so it cannot be cancelled. Call swap, transfer, or bridge again later with the same idempotencyKey to get its result";
     if (status !== "pending" && status !== "approved") return "this agent has no open request with that approvalId";
     await client.query("UPDATE approvals SET status = 'denied', decided_at = now() WHERE id = $1", [approvalId]);
     await audit(client, { accountId: agent.accountId, walletId: agent.walletId, agentId: agent.agentId, actor: "agent", action: "approval.denied", detail: { approvalId, reason: "cancelled by the agent" } });
@@ -162,7 +162,7 @@ export type ActivityStatus = (typeof ACTIVITY_STATUSES)[number];
 export type ActivityFilter = { walletId: string | null; agentId: string | null; status: ActivityStatus | null; before: number | null };
 
 const STATUS_ACTIONS: Record<ActivityStatus, string[]> = {
-  planned: ["mcp.swap_planned", "mcp.transfer_planned"],
+  planned: ["mcp.swap_planned", "mcp.transfer_planned", "mcp.bridge_planned"],
   refused: ["mcp.denied"],
   requested: ["approval.requested"],
   approved: ["approval.approved"],
