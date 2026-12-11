@@ -1,7 +1,7 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import type pg from "pg";
 import { audit, inTransaction } from "./accounts.js";
-import { storedLimitsSchema, storedPolicySchema, type AgentLimits, type WalletPolicy } from "./policy.js";
+import { effectiveLimits, lowerLimits, storedLimitsSchema, storedPolicySchema, type AgentLimits, type LimitUpdate, type WalletPolicy } from "./policy.js";
 
 const API_KEY = /^whale_([0-9a-f]{12})_([A-Za-z0-9_-]{43})$/;
 const TOUCH_AFTER_MS = 60_000;
@@ -163,5 +163,48 @@ export async function authenticateBearer(pool: pg.Pool, presented: string, audie
   const access = ACCESS_TOKEN.exec(presented);
   if (access) return contextFor(pool, access[1] as string, access[2] as string, "oauth_access", audience, now);
   return authenticateApiKey(pool, presented, now);
+}
+
+export async function lowerAgentLimits(
+  pool: pg.Pool,
+  agent: Pick<AgentContext, "agentId" | "accountId" | "walletId">,
+  update: LimitUpdate,
+): Promise<{ ok: true; limits: AgentLimits; policy: WalletPolicy; changed: boolean } | { ok: false; error: string }> {
+  return inTransaction(pool, async (client) => {
+    const found = await client.query<{ limits: unknown; document: unknown; wallet_status: string }>(
+      `SELECT a.limits, p.document, w.status AS wallet_status
+       FROM agents a
+       JOIN wallets w ON w.id = a.wallet_id AND w.account_id = a.account_id
+       JOIN policies p ON p.wallet_id = w.id
+       WHERE a.id = $1 AND a.account_id = $2 AND a.revoked_at IS NULL
+       FOR UPDATE OF a`,
+      [agent.agentId, agent.accountId],
+    );
+    const row = found.rows[0];
+    if (!row) return { ok: false, error: "this agent is no longer active" };
+    if (row.wallet_status === "frozen") return { ok: false, error: "this wallet is frozen" };
+    const currentLimits = storedLimitsSchema.safeParse(row.limits);
+    const policy = storedPolicySchema.safeParse(row.document);
+    if (!currentLimits.success || !policy.success) return { ok: false, error: "this agent is no longer active" };
+    const before = effectiveLimits(currentLimits.data, policy.data);
+    const next = lowerLimits(currentLimits.data, policy.data, update);
+    if (!next.ok) return next;
+    const after = effectiveLimits(next.limits, policy.data);
+    if (next.changed) {
+      await client.query("UPDATE agents SET limits = $3 WHERE id = $1 AND account_id = $2", [agent.agentId, agent.accountId, JSON.stringify(next.limits)]);
+      await audit(client, {
+        accountId: agent.accountId,
+        walletId: agent.walletId,
+        agentId: agent.agentId,
+        actor: "agent",
+        action: "agent.limits_lowered",
+        detail: {
+          before: { maxTxUsd: before.maxTxUsd, dailyUsd: before.dailyUsd },
+          after: { maxTxUsd: after.maxTxUsd, dailyUsd: after.dailyUsd },
+        },
+      });
+    }
+    return { ok: true, limits: after, policy: policy.data, changed: next.changed };
+  });
 }
 

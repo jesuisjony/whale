@@ -102,7 +102,7 @@ node dist/src/cli.js caps clear --all
 
 Caps are saved in `$XDG_CONFIG_HOME/whale/caps.json`, or `~/.config/whale/caps.json`, or the file `WHALE_CAPS_FILE` names. The file is written to a fresh 0600 file and renamed into place. A file that does not parse refuses to load, so a broken file never reads as unlimited. The CLI, the MCP server, the local signer path, and the executor read it at start, and the MCP server reads it again before each live send, so a change applies to the next send without a restart. The environment variables below still set caps. When both set the same cap, the stricter one wins, and `caps clear` cannot lift a cap the environment sets.
 
-whale-signer keeps its own policy file in token units. Any limit missing from it is unlimited too. The hosted gateway keeps its per-wallet policy, which the owner edits on the dashboard.
+whale-signer keeps its own policy file in token units. Any limit missing from it is unlimited too. The hosted gateway keeps its per-wallet policy, which the owner edits on the dashboard. A hosted agent can lower its own per-transaction (`maxTxUsd`) and daily (`dailyUsd`) caps through the hosted MCP tool `set_limits`; raising or clearing limits stays on the dashboard, where widening needs a passkey and a 24-hour wait.
 
 ## Readiness
 

@@ -92,7 +92,7 @@ A hosted Whale exposes one MCP endpoint, `https://<gateway>/mcp`. A client that 
 | Stdio-only clients | Run `node scripts/mcp-server.mjs` with `WHALE_GATEWAY_URL` set. The local server then forwards every message to the gateway instead of using local tools. With `WHALE_API_KEY` set it sends that agent key. Without one it signs in with OAuth. See [Stdio forwarder sign-in](#stdio-forwarder-sign-in) |
 | A bot written in TypeScript | `createHostedClient({ gatewayUrl, apiKey })` from this package: `walletStatus`, `depositAddress`, `balance`, `quote`, `swap`, `transfer`, `bridge`, or `call(tool, args)`. It has no dependencies |
 
-Every path reaches the same tools under the same agent limits, wallet policy, approvals, and audit trail. Hosted sends, including `bridge`, are dry-run until hosted live opens: `bridge` ranks LI.FI, Across, and Relay quotes by fee and always returns `broadcast: false`.
+Every path reaches the same hosted MCP tools (`wallet_status`, `deposit_address`, `balance`, `quote`, `swap`, `transfer`, `bridge`, `network_costs`, `x402_quote`, `pending_requests`, `cancel_request`, and `set_limits`) under the same agent limits, wallet policy, approvals, and audit trail. `set_limits` only lowers or keeps the agent's `maxTxUsd` and `dailyUsd` caps; raising or clearing limits happens in the Whale dashboard with a passkey and a 24-hour wait. Hosted sends, including `bridge`, are dry-run until hosted live opens: `bridge` ranks LI.FI, Across, and Relay quotes by fee and always returns `broadcast: false`.
 
 ### Stdio forwarder sign-in
 
