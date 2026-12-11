@@ -3,11 +3,11 @@ import { z } from "zod";
 import { addressKey, chainByKey } from "../chains.js";
 import { hostedAmount, type HostedCommand } from "../hosted-commands.js";
 import { audit } from "./accounts.js";
-import type { AgentContext } from "./agents.js";
+import { lowerAgentLimits, type AgentContext } from "./agents.js";
 import { cancelRequest, openRequests } from "./approvals.js";
 import type { ExecutorClient } from "./executor-client.js";
 import { dailyRefusal, perTxRefusal, planSend, thresholdReason, today } from "./mcp-sends.js";
-import { effectiveLimits, type WalletPolicy } from "./policy.js";
+import { effectiveLimits, WIDEN_IN_DASHBOARD, type WalletPolicy } from "./policy.js";
 import { remainingUsd } from "./send-ledger.js";
 import { x402Quote, type Fetch402, type X402Payment, type X402Verdict } from "./x402.js";
 import type { WalletView } from "./wallets.js";
@@ -28,9 +28,11 @@ export const HOSTED_TOOLS = [
   { name: "x402_quote", description: "Read an x402 paid resource's payment challenge and mark each option fits, needs_approval, or refused by the hosted transfer tool's checks for the same payment plus the agent's and the wallet's USD caps. Pays nothing.", inputSchema: { type: "object", properties: { url: { type: "string", description: "The https URL that answers 402 Payment Required." } }, required: ["url"], additionalProperties: false } },
   { name: "pending_requests", description: "List this agent's approval requests that are still open: waiting for the owner, or approved and not yet sent. A request expires an hour after it is made. Moves no money.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "cancel_request", description: "Cancel one of this agent's open approval requests. The owner sees it as denied. A retry with its idempotencyKey is refused, so use a new idempotencyKey for a new send. Moves no money.", inputSchema: { type: "object", properties: { approvalId: { type: "string", description: "The approvalId from approval_required or pending_requests." } }, required: ["approvalId"], additionalProperties: false } },
+  { name: "set_limits", description: "Lower this agent's per-transaction (maxTxUsd) and/or daily (dailyUsd) USD caps. Can only lower or keep limits; raising or clearing limits must be done in the Whale dashboard, where widening needs a passkey and a 24-hour wait. Writes an audit event on change. Moves no money.", inputSchema: { type: "object", properties: { maxTxUsd: { type: "number", exclusiveMinimum: 0, maximum: 1_000_000, description: "New per-transaction USD cap, at most the current cap." }, dailyUsd: { type: "number", exclusiveMinimum: 0, maximum: 1_000_000, description: "New daily USD cap, at most the current cap and at least maxTxUsd." } }, additionalProperties: false } },
 ] as const;
 
 const cancelArgs = z.object({ approvalId: z.uuid() }).strict();
+const setLimitsArgs = z.object({ maxTxUsd: z.number().finite().positive().max(1_000_000).nullable().optional(), dailyUsd: z.number().finite().positive().max(1_000_000).nullable().optional() }).strict();
 const x402Args = z.object({ url: z.string().url().max(512) }).strict();
 const swapArgs = z.object({ chain: z.string(), sellToken: z.string(), buyToken: z.string(), sellAmount: hostedAmount, slippageBps: z.number().int().optional(), idempotencyKey: z.string().optional() }).strict();
 const transferArgs = z.object({ chain: z.string(), token: z.string(), to: z.string(), amount: hostedAmount, idempotencyKey: z.string() }).strict();
@@ -134,6 +136,20 @@ export async function callHostedTool(env: ToolEnv, name: string, args: unknown):
     if (!parsed.success) return { ok: false, error: "arguments do not match the tool schema" };
     const cancelled = await cancelRequest(env.pool, agent, parsed.data.approvalId);
     return cancelled === true ? { ok: true, value: { approvalId: parsed.data.approvalId, status: "denied" } } : { ok: false, error: cancelled };
+  }
+  if (name === "set_limits") {
+    const parsed = setLimitsArgs.safeParse(args);
+    if (!parsed.success) return { ok: false, error: "arguments do not match the tool schema" };
+    if (parsed.data.maxTxUsd === null || parsed.data.dailyUsd === null) {
+      return { ok: false, error: `clearing a limit is not allowed here. ${WIDEN_IN_DASHBOARD}` };
+    }
+    const updated = await lowerAgentLimits(env.pool, agent, {
+      ...(parsed.data.maxTxUsd !== undefined ? { maxTxUsd: parsed.data.maxTxUsd } : {}),
+      ...(parsed.data.dailyUsd !== undefined ? { dailyUsd: parsed.data.dailyUsd } : {}),
+    });
+    if (!updated.ok) return updated;
+    const remainingTodayUsd = await remainingUsd(env.pool, { ...agent, limits: updated.limits, policy: updated.policy }, today());
+    return { ok: true, value: { limits: updated.limits, remainingTodayUsd, changed: updated.changed } };
   }
   if (name === "x402_quote") {
     const parsed = x402Args.safeParse(args);
