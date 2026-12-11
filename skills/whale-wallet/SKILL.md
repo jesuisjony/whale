@@ -5,7 +5,7 @@ description: Call the Whale wallet. Quote, dry-run swap, rank a bridge, read a b
 
 # Whale wallet
 
-Whale is a multichain wallet. The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `portfolio`, `find_token`, `send_bitcoin`, `caps`, and `ready`. Prefer the MCP tools. The CLI is `node dist/src/cli.js` (`quote`, `swap`, `bridge`, `balance`, `portfolio`, `find-token`, `perp-positions`, `transfer`, `caps`, and `ready`).
+Whale is a multichain wallet. The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `portfolio`, `find_token`, `send_bitcoin`, `caps`, `ready`, and `verify_tx`. Prefer the MCP tools. The CLI is `node dist/src/cli.js` (`quote`, `swap`, `bridge`, `balance`, `portfolio`, `find-token`, `verify-tx`, `perp-positions`, `transfer`, `caps`, and `ready`).
 
 ## Rules
 
@@ -24,6 +24,7 @@ Whale is a multichain wallet. The MCP tools are `wallet_status`, `quote`, `swap`
 - `perp` places an immediate-or-cancel Hyperliquid perp order sized from `notionalUsd` (in USD, not smallest units) and needs whale-signer. It trades on the account whale-signer's key signs for, and reads the position in `coin` from `HYPERLIQUID_ACCOUNT_ADDRESS` or whale-signer's EVM address, skipping when unreadable. When that address is another account, a dry run included, it refuses unless the key is an approved agent of it. With no position it sets 1x isolated leverage first. With a position open, the order runs at that position's margin mode and leverage, cross included. The order is not reduce-only, so a sell larger than the long closes it and opens a short with the rest. It takes no leverage argument. Hyperliquid refuses an order under 10 USD, so Whale refuses a `notionalUsd` under 10, and refuses every perp order while `MAX_USD_PER_TRADE` is under 10. `MAX_USD_PER_TRADE` and `DAILY_USD_CAP` have no default, and an unset one is unlimited. It also refuses an order whose size, rounded down to the coin's lot size, is worth under 10 USD at the mark or at its slippage-capped limit. As guidance, not a guarantee, leave room above the 10 USD venue minimum, and more for a coin with a coarse lot size such as BTC. A dry run does not check `HYPERCORE_SELL_LIMITS`, and a live sell is refused unless `HYPERCORE_SELL_LIMITS` sets `hypercore:perp:<asset>:sold`.
 - Never ask for a seed phrase, a private key, a passphrase, or a Turnkey secret. Never print one.
 - A quote is not a fill. Wait for a landed transaction hash before saying value moved.
+- After a live send returns a transaction hash or signature, call `verify_tx` with `chainKey` and `tx` (or run `node dist/src/cli.js verify-tx --chain <chain> --tx <hash-or-signature>`) to prove on-chain status (`confirmed`, `failed`, `pending`, or `not_found`), block or slot, confirmations, and the wallet's native and token balance changes. `not_found` is not `failed`: the transaction may still be pending or was dropped. It signs and sends nothing.
 
 ## Out of scope
 

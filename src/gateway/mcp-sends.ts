@@ -32,6 +32,10 @@ async function quotedUsd(executor: ExecutorClient, agent: AgentContext, chainKey
 }
 
 async function sendUsd(executor: ExecutorClient, agent: AgentContext, command: Send, taker: string | null): Promise<number | null> {
+  if (command.kind === "bridge") {
+    const asset = QUOTE_ASSETS[command.fromChainKey]?.find((entry) => entry.symbol === command.asset);
+    return asset ? Number(BigInt(command.amount)) / 10 ** asset.decimals : null;
+  }
   const [token, amount] = command.kind === "swap" ? [command.sellToken, command.sellAmount] : [command.token, command.amount];
   const asset = quoteAssetOf(QUOTE_ASSETS, command.chainKey, token);
   if (asset && DOLLAR_TOKENS.has(asset.symbol)) return Number(BigInt(amount)) / 10 ** asset.decimals;
@@ -99,9 +103,10 @@ export async function planSend(pool: pg.Pool, executor: ExecutorClient, agent: A
   if (approval === "expired") return deny("the approval request expired. Ask again with a new idempotencyKey");
   if (approval === "pending") return { ok: true, value: { status: "approval_pending", reason: "the owner has not answered yet. Call again later with the same idempotencyKey" } };
   const approved = approval === "approved";
-  const [what, verb] = command.kind === "swap" ? ["the swap", "sells"] : ["the transfer", "moves"];
+  const [what, verb] = command.kind === "swap" ? ["the swap", "sells"] : command.kind === "bridge" ? ["the bridge", "moves"] : ["the transfer", "moves"];
+  const chainKey = command.kind === "bridge" ? command.fromChainKey : command.chainKey;
   const estimate = await sendUsd(executor, agent, command, taker);
-  if (estimate === null) return deny(`${what} ${verb} a token Whale could not price on ${command.chainKey}, so Whale refused it. No approval was requested and nothing was sent`);
+  if (estimate === null) return deny(`${what} ${verb} a token Whale could not price on ${chainKey}, so Whale refused it. No approval was requested and nothing was sent`);
   const overCap = perTxRefusal(agent, estimate, `${what} ${verb} about`);
   if (overCap) return deny(overCap);
   const priced: Priced = { usd: estimate, day: today() };
@@ -126,7 +131,17 @@ export async function planSend(pool: pg.Pool, executor: ExecutorClient, agent: A
   await inTransaction(pool, async (client) => {
     const settlement = settlementOf(value);
     if (reservation.kind === "reserved") await settleSend(client, agent.agentId, command.idempotencyKey, settlement);
-    await audit(client, { ...scope, action: `mcp.${command.kind}_planned`, detail: { idempotencyKey: command.idempotencyKey, chain: command.chainKey, approved, settlement } });
+    await audit(client, {
+      ...scope,
+      action: `mcp.${command.kind}_planned`,
+      detail: {
+        idempotencyKey: command.idempotencyKey,
+        chain: chainKey,
+        ...(command.kind === "bridge" ? { toChain: command.toChainKey } : {}),
+        approved,
+        settlement,
+      },
+    });
   });
   return { ok: true, value };
 }

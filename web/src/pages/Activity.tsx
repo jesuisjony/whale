@@ -7,6 +7,7 @@ const LABELS: Record<string, string> = {
   "mcp.denied": "Refused",
   "mcp.swap_planned": "Swap planned",
   "mcp.transfer_planned": "Transfer planned",
+  "mcp.bridge_planned": "Bridge planned",
   "approval.requested": "Asked for approval",
   "approval.approved": "Approved",
   "approval.denied": "Denied",
