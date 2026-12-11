@@ -16,7 +16,7 @@
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
-    "displayName": "Rocket",
+    "displayName": "Whale",
     "shortDescription": "Secure multichain wallet for agents. Dry-run by default.",
     "category": "Finance"
   }

@@ -21,7 +21,7 @@ test("the Muse manifest declares the wallet skill and the MCP server", () => {
 });
 
 test("the dot-directory agents carry the same non-negotiable rules", () => {
-  const files = [".claude/agents/rocket-wallet.md", "agents/claude/rocket-wallet.md", "agents/muse/rocket-wallet.md", ".codex/agents/rocket-wallet.toml", "agents/codex/rocket-wallet.toml"];
+  const files = [".claude/agents/whale-wallet.md", "agents/claude/whale-wallet.md", "agents/muse/whale-wallet.md", ".codex/agents/whale-wallet.toml", "agents/codex/whale-wallet.toml"];
   for (const file of files) {
     const text = read(file);
     assert.ok(text.includes("wallet_status"), file);
