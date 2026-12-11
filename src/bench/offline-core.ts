@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { p2wpkh, Transaction } from "@scure/btc-signer";
@@ -18,7 +19,7 @@ import { SkipBenchmarkError, type BenchmarkTask } from "./runner.js";
 export const USDC_BASE = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
 export const WETH_BASE = "0x4200000000000000000000000000000000000006";
 export const BENCH_OWNER = "0x000000000000000000000000000000000000dEaD";
-export const BENCH_TOKEN = "bench-executor-token-123456";
+export const BENCH_TOKEN = randomBytes(16).toString("hex");
 const BASE_CHAIN = { kind: "evm" as const, chainId: 8453 };
 
 const BTC_TX_FIXTURE = fileURLToPath(new URL("../../../test/fixtures/bitcoin/tx.hex", import.meta.url));
