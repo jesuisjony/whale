@@ -1,18 +1,11 @@
 import { formatUnits } from "viem";
 import { z } from "zod";
 import { CAP_RULES, type CapView } from "./caps.js";
-import { chainByKey, type ChainSpec } from "./chains.js";
-import { SMALLEST_UNIT } from "./schemas.js";
+import { chainByKey } from "./chains.js";
+import { SMALLEST_UNIT, knownChain, parseRequest } from "./schemas.js";
 
 export const OPERATIONS = ["swap", "transfer", "bridge"] as const;
 export type Operation = (typeof OPERATIONS)[number];
-
-const knownChain = z.string().transform((key, ctx): ChainSpec => {
-  const spec = chainByKey(key);
-  if (spec) return spec;
-  ctx.addIssue({ code: "custom", message: `${key} is not a known chain` });
-  return z.NEVER;
-});
 
 export const readinessRequestSchema = z
   .strictObject({
@@ -35,9 +28,7 @@ export const readinessRequestSchema = z
 export type ReadinessRequest = z.output<typeof readinessRequestSchema>;
 
 export function parseReadiness(raw: unknown): ReadinessRequest {
-  const parsed = readinessRequestSchema.safeParse(raw);
-  if (parsed.success) return parsed.data;
-  throw new Error(parsed.error.issues.map((issue) => `${issue.path.join(".") || "request"}: ${issue.message}`).join("; "));
+  return parseRequest(readinessRequestSchema, raw);
 }
 
 export const SIGNER_UNREADABLE = "WHALE_SIGNER_KEYSTORE is set, but the keystore, its token, or the whale-signer settings cannot be read";

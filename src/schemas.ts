@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { nativeHoldingError } from "./balances.js";
-import { CHAINS, chainByKey } from "./chains.js";
+import { CHAINS, chainByKey, type ChainSpec } from "./chains.js";
 
 export const chainSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("solana") }),
@@ -121,6 +121,19 @@ export const rebalanceSchema = z.object({
   ownAddresses: z.array(chainAddressSchema).max(8),
   spentBridgeUsd: z.number().nonnegative().default(0),
 });
+
+export const knownChain = z.string().transform((key, ctx): ChainSpec => {
+  const spec = chainByKey(key);
+  if (spec) return spec;
+  ctx.addIssue({ code: "custom", message: `${key} is not a known chain` });
+  return z.NEVER;
+});
+
+export function parseRequest<T extends z.ZodType>(schema: T, raw: unknown): z.output<T> {
+  const parsed = schema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  throw new Error(parsed.error.issues.map((issue) => `${issue.path.join(".") || "request"}: ${issue.message}`).join("; "));
+}
 
 export const SMALLEST_UNIT = /^[1-9]\d{0,77}$/;
 
