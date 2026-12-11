@@ -126,10 +126,80 @@ export function parseMempoolTest(body: unknown, expected: string): void {
   if (!result.allowed) throw new SimulationRefused(`simulation rejected the transaction: ${result["reject-reason"] ? bitcoindReason(result["reject-reason"]) : "no reason given"}`);
 }
 
+export type EsploraTxDetail = {
+  readonly txid: string;
+  readonly confirmed: boolean;
+  readonly blockHeight: number | null;
+  readonly prevoutComplete: boolean;
+  readonly inputs: ReadonlyArray<{ readonly address: string | null; readonly sats: bigint }>;
+  readonly outputs: ReadonlyArray<{ readonly address: string | null; readonly sats: bigint }>;
+};
+
 const txStatus = z.object({ status: z.object({ confirmed: z.boolean() }).loose() }).loose();
+const txDetailSchema = z
+  .object({
+    txid,
+    vin: z
+      .array(
+        z
+          .object({
+            is_coinbase: z.boolean().optional(),
+            prevout: z.object({ scriptpubkey_address: z.string().nullish(), value: sats }).loose().nullish(),
+          })
+          .loose(),
+      )
+      .max(10_000),
+    vout: z.array(z.object({ scriptpubkey_address: z.string().nullish(), value: sats }).loose()).max(10_000),
+    status: z.object({ confirmed: z.boolean(), block_height: z.number().int().nonnegative().nullish() }).loose(),
+  })
+  .loose();
 
 export function parseTransactionStatus(body: unknown): "landed" | "pending" {
   return txStatus.parse(body).status.confirmed ? "landed" : "pending";
+}
+
+export function parseTransactionDetail(body: unknown, expected: string): EsploraTxDetail {
+  const parsed = txDetailSchema.parse(body);
+  if (parsed.txid !== expected) throw new Error(`esplora answered txid ${parsed.txid} for transaction ${expected}`);
+  const prevoutComplete = parsed.vin.every((input) => input.is_coinbase === true || input.prevout != null);
+  return {
+    txid: parsed.txid,
+    confirmed: parsed.status.confirmed,
+    blockHeight: parsed.status.confirmed && typeof parsed.status.block_height === "number" ? parsed.status.block_height : null,
+    prevoutComplete,
+    inputs: parsed.vin.map((input) => ({
+      address: input.prevout?.scriptpubkey_address ?? null,
+      sats: input.prevout?.value ?? 0n,
+    })),
+    outputs: parsed.vout.map((output) => ({
+      address: output.scriptpubkey_address ?? null,
+      sats: output.value,
+    })),
+  };
+}
+
+export function parseTipHeight(text: string): number {
+  const trimmed = text.trim();
+  if (!/^\d{1,9}$/.test(trimmed)) throw new Error("esplora blocks/tip/height answered an unexpected shape");
+  return Number(trimmed);
+}
+
+export async function readEsploraTxDetail(baseUrl: string, id: string, fetchImpl: typeof fetch = fetch): Promise<{ detail: EsploraTxDetail; tipHeight: number | null } | null> {
+  const expected = txid.parse(id);
+  const base = baseUrl.replace(/\/$/, "");
+  const request = (route: string) =>
+    withTimeout(ESPLORA_TIMEOUT_MS, async (signal) => {
+      const response = await vendorResponse(fetchImpl, `${base}${route}`, { method: "GET", signal });
+      return { status: response.status, ok: response.ok, text: await readVendorText(response) };
+    });
+  const response = await request(`/tx/${expected}`);
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`esplora tx read failed ${response.status}`);
+  const detail = decode("tx", response.text, (body) => parseTransactionDetail(body, expected));
+  if (!detail.confirmed) return { detail, tipHeight: null };
+  const tip = await request("/blocks/tip/height").catch(() => null);
+  const tipHeight = tip && tip.ok ? (() => { try { return parseTipHeight(tip.text); } catch { return null; } })() : null;
+  return { detail, tipHeight };
 }
 
 export function parseTransaction(body: string, expected: string): Uint8Array {
