@@ -88,7 +88,7 @@ A hosted Whale exposes one MCP endpoint, `https://<gateway>/mcp`. A client that 
 | Hermes | `~/.hermes/config.yaml`: `mcp_servers: { whale: { url: "https://<gateway>/mcp", auth: oauth } }`, or `headers` for a key. See [Hermes](#hermes-nous-research) |
 | VS Code | `.vscode/mcp.json`: `{ "servers": { "whale": { "type": "http", "url": "https://<gateway>/mcp" } } }` |
 | OpenAI Agents SDK | `MCPServerStreamableHttp(params={"url": "https://<gateway>/mcp", "headers": {"Authorization": "Bearer whale_..."}})` |
-| VPS, SSH, no browser | `WHALE_GATEWAY_URL=https://<gateway> node dist/src/cli.js login`. It prints a code and `https://<gateway>/device`. Approve it there from any signed-in phone or computer. The tokens go to `~/.config/whale/credentials` (or `$XDG_CONFIG_HOME/whale/credentials`, or `WHALE_CREDENTIALS`) with mode 0600 and are never printed. The stdio forwarder reads that file |
+| VPS, SSH, no browser | `WHALE_GATEWAY_URL=https://<gateway> node dist/src/cli.js login`. It prints a code and `https://<gateway>/device`. Approve it there from any signed-in phone or computer. The tokens go to `~/.config/whale/credentials` (or `$XDG_CONFIG_HOME/whale/credentials`, or `WHALE_CREDENTIALS`) with mode 0600 and are never printed. The stdio forwarder reads that file. Run `node dist/src/cli.js whoami` to inspect the stored sign-in, and `node dist/src/cli.js logout` to revoke it at the gateway and delete the file |
 | Stdio-only clients | Run `node scripts/mcp-server.mjs` with `WHALE_GATEWAY_URL` set. The local server then forwards every message to the gateway instead of using local tools. With `WHALE_API_KEY` set it sends that agent key. Without one it signs in with OAuth. See [Stdio forwarder sign-in](#stdio-forwarder-sign-in) |
 | A bot written in TypeScript | `createHostedClient({ gatewayUrl, apiKey })` from this package: `walletStatus`, `depositAddress`, `balance`, `quote`, `swap`, `transfer`, or `call(tool, args)`. It has no dependencies |
 
@@ -104,6 +104,7 @@ With `WHALE_GATEWAY_URL` set and `WHALE_API_KEY` unset, the forwarder uses the s
 - The gateway revokes the whole sign-in when a refresh token is used twice. Forwarders that share one file therefore take an exclusive `credentials.lock` beside it before they refresh, and a forwarder that waited reuses the token that the other one stored.
 - When the gateway refuses the refresh token, the forwarder deletes the file and starts a new device login.
 - A file signed in to another gateway is refused and never sent. Set `WHALE_CREDENTIALS` to keep one file per gateway.
+- `node dist/src/cli.js whoami` and `node dist/src/cli.js logout` read `WHALE_CREDENTIALS` or the same default path and take the same `credentials.lock`. `whoami` prints the gateway URL, wallet, agent name, and access-token expiry (refreshing under the lock if needed) and exits non-zero when no credentials exist. `logout` revokes the sign-in at `/oauth/revoke` on a best-effort basis and always deletes the credentials file.
 - No access token, refresh token, or device code is written to stdout, stderr, or an error message.
 
 An agent key in `WHALE_API_KEY` always takes precedence over a stored sign-in.

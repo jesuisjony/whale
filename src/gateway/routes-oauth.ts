@@ -2,11 +2,12 @@ import { randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyReply, FastifyRequest } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
+import { bearerOf } from "../bearer.js";
 import type { GatewayConfig } from "./config.js";
 import { perMinute, requireSession } from "./http.js";
 import { clientResolver, fetchMetadataDocument, isLoopbackRedirect, redirectMatches, registerClient, registrationSchema, type MetadataFetch } from "./oauth-clients.js";
 import { DEVICE_GRANT, pollDevice } from "./device-store.js";
-import type { NewAgent } from "./agents.js";
+import { authenticateBearer, type NewAgent } from "./agents.js";
 import { approveRequest, createRequest, denyRequest, exchangeCode, pendingRequest, refreshTokens, revokeToken } from "./oauth-store.js";
 import { agentLimitsSchema, limitsWithin } from "./policy.js";
 import { listWallets } from "./wallets.js";
@@ -164,5 +165,22 @@ export function registerOAuthRoutes(app: FastifyInstance, deps: { config: Gatewa
     const body = tokenBody.safeParse(request.body);
     if (body.success && body.data.token) await revokeToken(pool, body.data.token);
     return reply.code(200).send({});
+  });
+
+  app.get("/oauth/whoami", { config: perMinute(60) }, async (request, reply) => {
+    reply.header("cache-control", "no-store").header("pragma", "no-cache");
+    const token = bearerOf(request);
+    const agent = token ? await authenticateBearer(pool, token, resource, now()) : null;
+    if (!agent) return reply.code(401).send({ error: "invalid_token" });
+    const names = await pool.query<{ agent_name: string; wallet_label: string }>(
+      "SELECT a.name AS agent_name, w.label AS wallet_label FROM agents a JOIN wallets w ON w.id = a.wallet_id WHERE a.id = $1",
+      [agent.agentId],
+    );
+    const row = names.rows[0];
+    if (!row) return reply.code(401).send({ error: "invalid_token" });
+    return {
+      agent: { id: agent.agentId, name: row.agent_name },
+      wallet: { id: agent.walletId, label: row.wallet_label, status: "frozen" in agent ? "frozen" : agent.walletStatus },
+    };
   });
 }

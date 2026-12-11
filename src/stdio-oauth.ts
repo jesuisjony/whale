@@ -1,8 +1,6 @@
-import { mkdir, open, readFile, rm, stat } from "node:fs/promises";
-import { dirname } from "node:path";
-import { z } from "zod";
+import { rm } from "node:fs/promises";
 import { mcpEndpoint, type GatewayAuth } from "./hosted-client.js";
-import { CLI_CLIENT_ID, login, oauthError, postForm, tokens, writeCredentials, type Credentials } from "./login.js";
+import { EXPIRY_SLACK_MS, login, readStored, refreshCredentials, withLock, type Credentials } from "./login.js";
 
 export type OAuthDeps = {
   gatewayUrl: string;
@@ -13,62 +11,6 @@ export type OAuthDeps = {
   now?: () => number;
   sleep?: (ms: number) => Promise<void>;
 };
-
-const stored = z.object({
-  version: z.literal(1),
-  gateway: z.string(),
-  clientId: z.literal(CLI_CLIENT_ID),
-  accessToken: z.string().min(1),
-  refreshToken: z.string().min(1),
-  accessExpiresAt: z.iso.datetime(),
-});
-
-// A minute of slack so a token never expires between the check and the gateway reading it.
-const EXPIRY_SLACK_MS = 60_000;
-const LOCK_WAIT_MS = 20_000;
-const LOCK_STALE_MS = 30_000;
-const LOCK_POLL_MS = 50;
-
-async function readStored(path: string): Promise<Credentials | null> {
-  const text = await readFile(path, "utf8").catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return null;
-    throw error;
-  });
-  if (text === null) return null;
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    json = null;
-  }
-  const parsed = stored.safeParse(json);
-  if (!parsed.success) throw new Error(`the credentials in ${path} are not a Whale sign-in. Run \`whale login\` again`);
-  return parsed.data;
-}
-
-// The gateway revokes the whole sign-in when a refresh token is used twice, so two forwarders sharing one file must
-// never refresh at once. An exclusive lock file serializes them across processes.
-async function withLock<T>(path: string, sleep: (ms: number) => Promise<void>, work: () => Promise<T>): Promise<T> {
-  const lock = `${path}.lock`;
-  await mkdir(dirname(path), { recursive: true, mode: 0o700 });
-  for (let waited = 0; ; waited += LOCK_POLL_MS) {
-    try {
-      await (await open(lock, "wx", 0o600)).close();
-      break;
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
-      const held = await stat(lock).catch(() => null);
-      if (held && Date.now() - held.mtimeMs > LOCK_STALE_MS) await rm(lock, { force: true });
-      else if (waited >= LOCK_WAIT_MS) throw new Error(`another Whale process has held ${lock} for too long`);
-      else await sleep(LOCK_POLL_MS);
-    }
-  }
-  try {
-    return await work();
-  } finally {
-    await rm(lock, { force: true });
-  }
-}
 
 // The gateway allows only the device grant for whale-cli, so this reuses `whale login` rather than a loopback redirect.
 // Messages carry the user code at most. Tokens and the device code would let anyone holding the log act as the agent.
@@ -119,23 +61,14 @@ export function oauthAuth(deps: OAuthDeps): GatewayAuth {
       if (!current) return startSignIn();
       // Another forwarder may have rotated while this one waited for the lock.
       if (current.accessToken !== stale && Date.parse(current.accessExpiresAt) - now() > EXPIRY_SLACK_MS) return current.accessToken;
-      const answer = await postForm(fetchImpl, `${origin}/oauth/token`, { grant_type: "refresh_token", refresh_token: current.refreshToken, client_id: CLI_CLIENT_ID });
-      const granted = tokens.safeParse(answer.body);
-      if (answer.status === 200 && granted.success) {
-        await writeCredentials(deps.credentialsPath, {
-          ...current,
-          accessToken: granted.data.access_token,
-          refreshToken: granted.data.refresh_token,
-          accessExpiresAt: new Date(now() + granted.data.expires_in * 1000).toISOString(),
-        });
-        return granted.data.access_token;
-      }
-      if (oauthError.safeParse(answer.body).data?.error === "invalid_grant") {
-        // A dead refresh token is worth nothing, so a fresh device login replaces it.
+      const refreshed = await refreshCredentials(fetchImpl, deps.credentialsPath, origin, current, now);
+      if (refreshed.ok) return refreshed.credentials.accessToken;
+      if (refreshed.unreachable) throw new Error(`the gateway at ${origin} is unreachable`);
+      if (refreshed.invalidGrant) {
         await rm(deps.credentialsPath, { force: true });
         return startSignIn();
       }
-      throw new Error(`the gateway refused to refresh the sign-in (HTTP ${answer.status})`);
+      throw new Error(`the gateway refused to refresh the sign-in (HTTP ${refreshed.status})`);
     });
   }
 

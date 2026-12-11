@@ -78,7 +78,7 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     if (!idempotencyKey) throw new Error("--idempotency-key is required with --live");
     return { kind, ...liveBridgeSchema.parse({ ...request, idempotencyKey, mode: "live" }) };
   }
-  throw new Error("usage: quote | swap | bridge | balance | portfolio | find-token | perp-positions | transfer | caps | ready | login");
+  throw new Error("usage: quote | swap | bridge | balance | portfolio | find-token | perp-positions | transfer | caps | ready | login | logout | whoami");
 }
 
 export function readyArgs(argv: readonly string[]) {
@@ -154,6 +154,20 @@ if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
     .then(({ main }) => main(process.argv.slice(3), process.env))
     .catch((error: unknown) => {
       console.error(`whale login: ${error instanceof Error ? error.message : "failed"}`);
+      process.exit(1);
+    });
+} else if (entry.endsWith("cli.js") && process.argv[2] === "logout") {
+  import("./login.js")
+    .then(({ logoutMain }) => logoutMain(process.env))
+    .catch((error: unknown) => {
+      console.error(`whale logout: ${error instanceof Error ? error.message : "failed"}`);
+      process.exit(1);
+    });
+} else if (entry.endsWith("cli.js") && process.argv[2] === "whoami") {
+  import("./login.js")
+    .then(({ whoamiMain }) => whoamiMain(process.env))
+    .catch((error: unknown) => {
+      console.error(`whale whoami: ${error instanceof Error ? error.message : "failed"}`);
       process.exit(1);
     });
 } else if (entry.endsWith("cli.js")) {
