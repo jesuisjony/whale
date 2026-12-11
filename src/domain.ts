@@ -142,6 +142,7 @@ export type SwapIntent = {
   notionalUsd: number;
   slippageBps: number;
   leverage?: number;
+  reduceOnly?: boolean;
   token: {
     symbol: string;
     address: string;

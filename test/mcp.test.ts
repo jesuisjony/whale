@@ -139,12 +139,15 @@ test("perp tool text matches its flat vs open-position leverage rules and HYPERC
   assert.match(perpTool.description, /hyperliquid agent is not approved/);
   assert.match(perpTool.description, /With no position it sets 1x isolated leverage/);
   assert.match(perpTool.description, /With a position open, the order runs at that position's margin mode and leverage, cross included/);
-  assert.match(perpTool.description, /does not check HYPERCORE_SELL_LIMITS/);
   assert.match(perpTool.description, /hypercore:perp:<asset>:sold/);
   assert.match(perpTool.description, /not reduce-only, so a sell larger than the long closes it and opens a short/);
+  assert.match(perpTool.description, /With reduceOnly true, Whale reads the open position on the opposing side/);
+  assert.match(perpTool.description, /mode paper needs no whale-signer/);
   assert.doesNotMatch(perpTool.description, /side sell reduces a long/);
-  assert.match(perpTool.description, /refuses a notionalUsd under 10 before it signs, in dry_run too, and refuses every perp order while MAX_USD_PER_TRADE is under 10/);
-  assert.match(perpTool.description, /In mode live Whale refuses every order until MAX_USD_PER_TRADE, DAILY_USD_CAP and MAX_PERP_LEVERAGE are set/);
+  assert.doesNotMatch(perpTool.description, /refuses every order until MAX_USD_PER_TRADE/);
+  assert.doesNotMatch(perpTool.description, /A live sell is refused unless HYPERCORE_SELL_LIMITS/);
+  assert.match(perpTool.description, /refuses a notionalUsd under 10 before it signs, in dry_run and paper too, and refuses every perp order while MAX_USD_PER_TRADE is under 10/);
+  assert.match(perpTool.description, /caps \(MAX_USD_PER_TRADE, DAILY_USD_CAP, MAX_PERP_LEVERAGE, and HYPERCORE_SELL_LIMITS\) are optional and unlimited when unset/);
   assert.match(perpTool.description, /refuses an order whose size, rounded down to the coin's lot size, is worth under 10 USD at the mark or at its slippage-capped limit/);
   assert.match(perpTool.description, /As guidance, not a guarantee, use a notionalUsd of 11 or more under a MAX_USD_PER_TRADE of 11 or more/);
 

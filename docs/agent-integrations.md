@@ -49,7 +49,7 @@ Hermes starts the `whale` server as `node scripts/mcp-server.mjs` from the packa
 
 Each entry is written as `${NAME}`, so the file holds no value, and Hermes drops a variable that is unset. A test fails when the server reads one of these variables and `mcp.json` does not forward it. The retired `AUTH_TOKEN` is not forwarded. Use `EXECUTOR_AUTH_TOKEN`.
 
-Any other setting needs its own entry, such as `ENABLED_CHAINS`, `WHALE_SIGNER_KEYSTORE`, or `HYPERCORE_SELL_LIMITS`, without which a live `perp` sell is refused. Define the server in `~/.hermes/config.yaml` under `mcp_servers.whale`. That entry replaces the package's server, so list every variable the server needs:
+Any other setting needs its own entry, such as `ENABLED_CHAINS`, `WHALE_SIGNER_KEYSTORE`, or optional `HYPERCORE_SELL_LIMITS` to cap live `perp` sell sizes per asset. Define the server in `~/.hermes/config.yaml` under `mcp_servers.whale`. That entry replaces the package's server, so list every variable the server needs:
 
 ```yaml
 mcp_servers:
@@ -75,7 +75,7 @@ To use an agent API key instead of OAuth, replace `auth: oauth` with `headers: {
 
 ## Security
 
-No host integration adds a money path. Every host reaches the same executor. `swap` and `transfer` stay dry-run in the MCP server. A `swap` in `mode: "paper"` returns a simulated fill, writes nothing, and signs and sends nothing, even with `WHALE_BROADCAST` on. A live executor still requires `WHALE_BROADCAST` set to `true`, plus Turnkey, screening, simulation, the spend reservation, and the signing policy. No integration asks for a seed phrase or a key.
+No host integration adds a money path. Every host reaches the same executor. `swap`, `perp`, and `transfer` stay dry-run in the MCP server. A `swap` or `perp` in `mode: "paper"` returns a simulated fill, writes nothing, and signs and sends nothing, even with `WHALE_BROADCAST` on. A live executor still requires `WHALE_BROADCAST` set to `true`, plus Turnkey, screening, simulation, the spend reservation, and the signing policy. No integration asks for a seed phrase or a key.
 
 ## Hosted gateway
 

@@ -203,10 +203,10 @@ test("closing a 3x long with a sell that leaves out leverage sends only the sell
 
 test("captured clearinghouseState responses parse to the position Whale plans against", async () => {
   const read = (account: Clearinghouse, coin: string) => fetchPerpPosition(MAINNET, ACCOUNT, coin, stateFetch(account));
-  assert.deepEqual(await read(accounts.isolated, "ETH"), { side: "short", margin: "isolated", leverage: 3 });
-  assert.deepEqual(await read(accounts.isolated, "HYPE"), { side: "long", margin: "isolated", leverage: 3 });
-  assert.deepEqual(await read(accounts.cross, "ETH"), { side: "long", margin: "cross", leverage: 10 });
-  assert.deepEqual(await read(accounts.cross, "WLD"), { side: "short", margin: "cross", leverage: 10 });
+  assert.deepEqual(await read(accounts.isolated, "ETH"), { side: "short", size: 0.0427, margin: "isolated", leverage: 3 });
+  assert.deepEqual(await read(accounts.isolated, "HYPE"), { side: "long", size: 0.39, margin: "isolated", leverage: 3 });
+  assert.deepEqual(await read(accounts.cross, "ETH"), { side: "long", size: 0.7358, margin: "cross", leverage: 10 });
+  assert.deepEqual(await read(accounts.cross, "WLD"), { side: "short", size: 248, margin: "cross", leverage: 10 });
   assert.deepEqual(await read(accounts.flat, "ETH"), { side: "flat" });
   assert.deepEqual(await read(accounts.isolated, "BTC"), { side: "flat" });
   await assert.rejects(() => read({ assetPositions: [{ position: { coin: "ETH", szi: "1", leverage: { type: "margin", value: 3 } } }] }, "ETH"));
@@ -224,7 +224,7 @@ test("a position read and the agent check wait out a slow /info, and a read that
       })) as unknown as typeof fetch;
   const slow = fetchPerpPosition(MAINNET, ACCOUNT, "ETH", answerAfter(4_000));
   t.mock.timers.tick(4_000);
-  assert.deepEqual(await slow, { side: "long", margin: "cross", leverage: 10 });
+  assert.deepEqual(await slow, { side: "long", size: 0.7358, margin: "cross", leverage: 10 });
   const agent = `0x${"44".repeat(20)}`;
   const approval = assertApprovedAgent(MAINNET, ACCOUNT, agent, answerAfter(4_000, [{ address: agent, validUntil: null }]));
   t.mock.timers.tick(4_000);

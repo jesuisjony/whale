@@ -91,13 +91,18 @@ export function buildLeverage(asset: number, leverage: number): LeverageAction {
   return { type: "updateLeverage", asset, isCross: false, leverage };
 }
 
-export type PerpPosition = { side: "flat" } | { side: "long" | "short"; margin: "isolated" | "cross"; leverage: number };
+export type PerpPosition = { side: "flat" } | { side: "long" | "short"; size: number; margin: "isolated" | "cross"; leverage: number };
 
 export function tradeActions(market: { market: "perp" | "spot"; coin: string; assetIndex: number; maxLeverage: number }, order: OrderAction, leverage: number | undefined, position: PerpPosition | null): HyperliquidAction[] {
   if (market.market === "spot") return [order];
   if (leverage !== undefined && leverage > market.maxLeverage) throw new Error(`leverage ${leverage} exceeds the ${market.maxLeverage}x maxLeverage of ${market.coin}`);
   if (position === null) throw new Error("hyperliquid position unreadable");
   const isBuy = order.orders[0]?.b === true;
+  if (order.orders[0]?.r === true) {
+    const opposing = isBuy ? "short" : "long";
+    if (position.side !== opposing) throw new Error(`no open ${market.coin} ${opposing} position to reduce`);
+    return [order];
+  }
   if (position.side === "flat") return [buildLeverage(market.assetIndex, isBuy ? (leverage ?? 1) : 1), order];
   if (!isBuy || position.side === "short" || leverage === undefined) return [order];
   if (position.margin === "cross") throw new Error(`leverage cannot be set on the open cross ${market.coin} long`);
@@ -258,6 +263,16 @@ export function orderSize(notionalUsd: number, markPx: number, szDecimals: numbe
   return Number(size.toFixed(szDecimals));
 }
 
+export function capReduceOnlySize(requestedSize: number, positionSize: number, szDecimals: number): { size: number; closesPosition: boolean } {
+  if (!Number.isInteger(szDecimals) || szDecimals < 0) throw new Error("hyperliquid szDecimals missing");
+  const factor = 10 ** szDecimals;
+  const flooredPosition = Math.floor(Number((positionSize * factor).toPrecision(12))) / factor;
+  const capped = Math.min(requestedSize, flooredPosition);
+  if (!(capped > 0)) throw new Error("hyperliquid order size rounds to zero");
+  const size = Number(capped.toFixed(szDecimals));
+  return { size, closesPosition: size >= flooredPosition };
+}
+
 export function wirePrice(px: number, szDecimals: number, market: "perp" | "spot", isBuy: boolean): number {
   if (!(px > 0)) throw new Error("limit price is not positive");
   if (Number.isInteger(px)) return px;
@@ -304,7 +319,7 @@ export async function fetchPerpPosition(url: string, user: string, coin: string,
   const row = clearinghouseSchema.parse(body).assetPositions.find((item) => item.position.coin === coin)?.position;
   const size = row === undefined ? 0 : Number(row.szi);
   if (row === undefined || size === 0) return { side: "flat" };
-  return { side: size > 0 ? "long" : "short", margin: row.leverage.type, leverage: row.leverage.value };
+  return { side: size > 0 ? "long" : "short", size: Math.abs(size), margin: row.leverage.type, leverage: row.leverage.value };
 }
 
 const literal = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
