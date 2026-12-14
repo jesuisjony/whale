@@ -116,3 +116,20 @@ test("swap --paper parses like a dry run and needs no notional", () => {
   assert.equal("notionalUsd" in paper, false);
   assert.throws(() => parseCommand([...args, "--paper", "--live", "--notional-usd", "5"]), /not both/);
 });
+
+for (const [scenario, buyAmount] of [["zero quoted output", "0"], ["output rounded to zero after slippage", "1"]] as const) {
+  test(`a paper swap skips ${scenario}`, async () => {
+    const result = await run(paperCommand("empty"), deps({ ...QUOTE, buyAmount }));
+    assert.deepEqual(result, { kind: "swap", status: "skipped", quote: null, reason: "no positive output after slippage" });
+  });
+}
+
+test("a paper swap labels unknown price impact and skips the route", async () => {
+  const result = await run(paperCommand("unpriced"), deps({ ...QUOTE, priceImpactPct: null }));
+  assert.deepEqual(result, { kind: "swap", status: "skipped", quote: null, priceImpact: "unknown", reason: "price impact is unknown" });
+});
+
+test("a paper swap skips a failed quote provider without exposing its error", async () => {
+  const result = await run(paperCommand("failed"), { ...deps(), quote: async () => { throw new Error("provider details"); } });
+  assert.deepEqual(result, { kind: "swap", status: "skipped", quote: null, reason: "quote provider failed" });
+});
