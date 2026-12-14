@@ -1,3 +1,4 @@
+import { coversSell, sellInputError } from "../swap-sizing.js";
 import { QUOTE_ASSETS, chainByKey, feeRankOf } from "../chains.js";
 import type { Holding, PricedRoute, RaceQuote, RouteLeg, RoutePlan, RouteQuote, SwapIntent } from "../domain.js";
 import { combineHopImpact, planRoutes } from "../routing.js";
@@ -78,6 +79,24 @@ async function withChainDecimals(
 export async function sizedLive(intent: SwapIntent, token: SwapIntent["token"], deps: ExecutorDeps): Promise<{ intent: SwapIntent; token: SwapIntent["token"] } | string> {
   const checked = await withChainDecimals(token, intent.holdings, deps);
   if (typeof checked === "string") return checked;
+  if (intent.sellAmount !== undefined) {
+    const holding = checked.holdings[0];
+    if (!holding || intent.holdings.length !== 1 || holding.chainKey !== token.chainKey || !holdingFitsChain(holding, token.chainKey)) return "expected one sell asset on the trade chain";
+    const decimals = holding.native
+      ? matchedDecimals(holding.symbol, holding.decimals, token.chain.kind === "solana" ? 9 : 18)
+      : holding.decimals;
+    if (typeof decimals === "string") return decimals;
+    if (decimals === undefined || (!holding.native && !deps.readTokenDecimals)) return unreadDecimals(holding.symbol);
+    const sell = { ...holding, decimals };
+    const price = deps.priceOf?.(sell) ?? null;
+    const error = sellInputError(intent.sellAmount, decimals, price, intent.notionalUsd, intent.slippageBps);
+    if (error) return error;
+    const balance = await deps.readBalance?.(sell).catch(() => null);
+    if (balance == null || (typeof balance === "number" && !Number.isFinite(balance))) return "balance was not read";
+    const reserve = holding.native ? chainByKey(token.chainKey)?.minNativeReserve ?? 0 : 0;
+    if (!coversSell(balance, reserve, decimals, intent.sellAmount)) return "insufficient balance for requested sell input";
+    return { intent: { ...intent, holdings: [sell] }, token: checked.token };
+  }
   const sized = await holdingsForTrade(true, checked.holdings, deps.readBalance ?? null, token.chainKey, deps.priceOf ?? null);
   if (!sized.ok) return sized.reason;
   return { intent: { ...intent, holdings: sized.holdings }, token: checked.token };
@@ -177,6 +196,7 @@ export async function quotePlan(intent: SwapIntent, token: SwapIntent["token"], 
     holdings: intent.holdings,
     minNativeReserve: reserve,
     notionalUsd: intent.notionalUsd,
+    sellAmount: intent.sellAmount,
     quoteAssets: deps.config.quoteAssets ?? QUOTE_ASSETS,
     chainKey: token.chainKey,
   });

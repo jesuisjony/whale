@@ -4,6 +4,8 @@ import type { PerpAccount } from "./perp-state.js";
 import type { PortfolioResult } from "./portfolio.js";
 import { hasKnownImpact, pickRoute, signableRoute } from "./routing.js";
 import { bridgeRoute, planRebalance, type BridgePolicy, type BridgeQuote, type BridgeRequest, type BridgeRoute, type RebalancePlan } from "./rebalance.js";
+import { matchedDecimals } from "./token-decimals.js";
+import { sellInputError } from "./swap-sizing.js";
 import { intentSchema } from "./schemas.js";
 
 export type Asset = {
@@ -17,7 +19,7 @@ export type Asset = {
 export type WalletCommand =
   | { kind: "quote"; sell: Asset; buy: Asset; sellAmount: string; taker: string | null; slippageBps: number; purpose?: "price" }
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "dry_run" }
-  | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "paper" }
+  | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "paper"; notionalUsd?: number }
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "live"; notionalUsd: number }
   | ({ kind: "bridge" } & BridgeRequest)
   | { kind: "balance"; chainKey: string; address: string }
@@ -55,6 +57,7 @@ export type WalletResult =
   | PortfolioResult;
 
 export type CommandDeps = {
+  paperSell?: (asset: Asset) => Promise<{ decimals: number | null; price: number | null }>;
   quote?: (command: Extract<WalletCommand, { kind: "quote" }>) => Promise<RouteQuote | null>;
   execute?: (intent: SwapIntent) => Promise<ExecutionReport>;
   swapLimits?: { enabledChainKeys: ReadonlySet<string>; maxSlippageBps: number; executionReserveBps: number };
@@ -99,9 +102,20 @@ async function dryRunSwap(command: QuotedSwap, deps: CommandDeps): Promise<DryRu
   if (!deps.quote) return skip("no quote provider");
   let quote: RouteQuote | null;
   try {
+    const sell = { ...command.sell, chain: spec.chain };
+    if (command.mode === "paper") {
+      const reference = await deps.paperSell?.(sell);
+      if (reference) {
+        const decimals = matchedDecimals(sell.symbol, sell.decimals, reference.decimals);
+        if (typeof decimals === "string") return skip(decimals);
+        sell.decimals = decimals;
+      }
+      const error = sellInputError(command.sellAmount, sell.decimals, reference?.price ?? null, command.notionalUsd, command.slippageBps);
+      if (error) return skip(error);
+    }
     quote = await deps.quote({
       kind: "quote",
-      sell: { ...command.sell, chain: spec.chain },
+      sell,
       buy: { ...command.buy, chain: spec.chain },
       sellAmount: command.sellAmount,
       taker: null,
@@ -152,10 +166,10 @@ async function paperSwap(command: QuotedSwap, deps: CommandDeps): Promise<Wallet
 }
 
 export function swapIntent(command: Extract<WalletCommand, { kind: "swap"; mode: "live" }>, now: number): SwapIntent {
-  const sellAmount = Number(command.sellAmount);
   return intentSchema.parse({
     idempotencyKey: command.idempotencyKey,
     side: "buy",
+    sellAmount: command.sellAmount,
     notionalUsd: command.notionalUsd,
     slippageBps: command.slippageBps,
     token: {
@@ -170,7 +184,7 @@ export function swapIntent(command: Extract<WalletCommand, { kind: "swap"; mode:
       {
         symbol: command.sell.symbol,
         address: command.sell.address,
-        amount: Number.isFinite(sellAmount) ? sellAmount : 0,
+        amount: 0,
         usd: 0,
         native: false,
         ...(command.sell.decimals === null ? {} : { decimals: command.sell.decimals }),

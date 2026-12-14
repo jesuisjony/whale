@@ -5,7 +5,7 @@ import { BITCOIN_KEY, bitcoinWallet } from "./bitcoin/wallet.js";
 import { chainByKey } from "./chains.js";
 import { chooseLargestOutput, chooseSignableQuote, fetchBridgeQuotes } from "./aggregators.js";
 import { quoteHop } from "./clients.js";
-import type { BitcoinWalletView, CommandDeps, WalletCommand } from "./commands.js";
+import type { Asset, BitcoinWalletView, CommandDeps, WalletCommand } from "./commands.js";
 import { configSecrets, loadConfig, rpcLists, type AppConfig } from "./config.js";
 import type { ExecutionReport, Holding, RouteQuote, SwapIntent } from "./domain.js";
 import { readPerpAccount } from "./perp-state.js";
@@ -16,7 +16,8 @@ import { redactError, urlSecretForms } from "./redact.js";
 import { evmReadClient, solanaConnection } from "./rpc.js";
 import { NATIVE_ADDRESS } from "./broadcast/shared.js";
 import { WSOL_MINT } from "./signing-policy/constants.js";
-import { usdPrices } from "./usd-prices.js";
+import { resolveTokenDecimals } from "./token-decimals.js";
+import { holdingOf, isNativeAsset, usdPrices } from "./usd-prices.js";
 import { keystorePublic, whaleSignerEvmAddress } from "./whale-signer.js";
 
 const SPL_TOKEN_PROGRAMS = ["TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"] as const;
@@ -224,7 +225,15 @@ export function commandDeps(env: NodeJS.ProcessEnv, command: WalletCommand, fetc
   if (command.kind === "swap" && command.mode !== "live") {
     const config = loadConfig(env);
     const swapLimits = { enabledChainKeys: config.enabledChainKeys, maxSlippageBps: config.maxSlippageBps, executionReserveBps: config.minExecutionSlippageBps ?? 0 };
-    return quoteProviderConfigured(env) ? { swapLimits, quote: (item) => quoteWithHop(env, item) } : { swapLimits };
+    if (!quoteProviderConfigured(env)) return { swapLimits };
+    const paperSell = async (asset: Asset) => {
+      const decimals = isNativeAsset(asset)
+        ? (asset.chain.kind === "solana" ? 9 : 18)
+        : await resolveTokenDecimals(asset.chainKey, asset.address, asset.chain, config.rpcByChainKey[asset.chainKey]);
+      const price = command.mode === "paper" && command.notionalUsd !== undefined ? (await usdPrices(config, [asset]))(holdingOf(asset)) : null;
+      return { decimals, price };
+    };
+    return { swapLimits, paperSell, quote: (item) => quoteWithHop(env, item) };
   }
   if (command.kind === "swap" && command.mode === "live" && env.WHALE_BROADCAST === "true") return { execute: (intent) => postIntent(env, intent) };
   return {};

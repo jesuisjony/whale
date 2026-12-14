@@ -2,7 +2,7 @@ import bs58 from "bs58";
 import { addressKey, chainByKey } from "./chains.js";
 import type { Holding } from "./domain.js";
 
-export type BalanceReader = (holding: Holding) => Promise<number | null>;
+export type BalanceReader = (holding: Holding) => Promise<number | bigint | null>;
 
 export function applyBalance(holding: Holding, amount: number, unitUsd: number): Holding {
   return { ...holding, amount, usd: amount * unitUsd };
@@ -105,12 +105,13 @@ export async function holdingsForTrade(
     scoped.map(async (holding): Promise<Holding | "unpriced" | "failed"> => {
       const unitUsd = priceOf?.(holding) ?? null;
       if (unitUsd === null || !(unitUsd > 0)) return "unpriced";
-      let amount: number | null;
+      let amount: number | bigint | null;
       try {
         amount = await read(holding);
       } catch {
         return "failed";
       }
+      if (typeof amount === "bigint") amount = Number(amount) / 10 ** (holding.decimals ?? (tradeChainKey === "solana" ? 9 : 18));
       if (amount === null || !Number.isFinite(amount) || amount < 0) return "failed";
       return applyBalance(holding, amount, unitUsd);
     }),
@@ -124,7 +125,7 @@ export async function holdingsForTrade(
 export type BalanceCache = { read: BalanceReader; invalidate(chainKey: string): void };
 
 export function createBalanceCache(read: BalanceReader, ttlMs: number, now: () => number = Date.now): BalanceCache {
-  const rows = new Map<string, { chainKey: string; amount: Promise<number | null>; atMs: number }>();
+  const rows = new Map<string, { chainKey: string; amount: Promise<number | bigint | null>; atMs: number }>();
   return {
     read(holding) {
       const key = `${holding.chainKey ?? ""}:${holding.native ? "native" : addressKey(holding.chainKey ?? "", holding.address)}`;

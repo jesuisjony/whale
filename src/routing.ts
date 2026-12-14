@@ -24,14 +24,14 @@ function sizedHuman(holding: Holding, minNativeReserve: number, notionalUsd: num
   return spendable * (notionalUsd / spendableUsd);
 }
 
-function hop(holding: Holding, human: number, buySymbol: string, buyAddress: string): Hop {
+function hop(holding: Holding, sellAmount: string, buySymbol: string, buyAddress: string): Hop {
   const decimals = holding.decimals;
   return {
     sellSymbol: holding.symbol.toUpperCase(),
     sellAddress: holding.address,
     buySymbol: buySymbol.toUpperCase(),
     buyAddress,
-    sellAmount: typeof decimals === "number" ? sellBaseUnits(human, decimals) : "0",
+    sellAmount,
     ...(typeof decimals === "number" ? { sellDecimals: decimals } : {}),
   };
 }
@@ -51,6 +51,7 @@ export function planRoutes(input: {
   holdings: readonly Holding[];
   minNativeReserve: number;
   notionalUsd: number;
+  sellAmount?: string;
   quoteAssets: QuoteAssets;
   chainKey?: string;
 }): RoutePlan[] {
@@ -59,9 +60,13 @@ export function planRoutes(input: {
   for (const holding of input.holdings) {
     if (input.chainKey && holding.native && !holdingFitsChain(holding, input.chainKey)) continue;
     if (input.chainKey && holding.chainKey && holding.chainKey !== input.chainKey) continue;
-    const human = sizedHuman(holding, input.minNativeReserve, input.notionalUsd);
-    if (!(human > 0)) continue;
-    const direct = hop(holding, human, input.tokenSymbol, input.tokenAddress);
+    let sellAmount = input.sellAmount;
+    if (sellAmount === undefined) {
+      const human = sizedHuman(holding, input.minNativeReserve, input.notionalUsd);
+      if (!(human > 0)) continue;
+      sellAmount = holding.decimals === undefined ? "0" : sellBaseUnits(human, holding.decimals);
+    }
+    const direct = hop(holding, sellAmount, input.tokenSymbol, input.tokenAddress);
     plans.push({ id: `agg:${direct.sellSymbol}`, kind: "aggregator", hop: direct });
     if (!via) continue;
     const quote = via.asset.symbol.toUpperCase();
@@ -70,7 +75,7 @@ export function planRoutes(input: {
     plans.push({
       id: `two:${direct.sellSymbol}:${quote}`,
       kind: "two_hop",
-      first: hop(holding, human, quote, via.asset.address),
+      first: hop(holding, sellAmount, quote, via.asset.address),
       second: {
         sellSymbol: quote,
         sellAddress: via.asset.address,

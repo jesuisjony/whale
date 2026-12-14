@@ -88,6 +88,7 @@ export const perpOptionFields = {
 export const intentSchema = z.object({
   idempotencyKey: z.string().min(1).max(200),
   side: z.enum(["buy", "sell"]),
+  sellAmount: z.string().optional(),
   notionalUsd: z.number().positive(),
   slippageBps: z.number().int().nonnegative(),
   leverage: z.number().int().min(1).optional(),

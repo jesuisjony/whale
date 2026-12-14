@@ -20,7 +20,10 @@ export function chainReader(config: AppConfig, signer: TransactionSigner | null)
       if (!owner) return null;
       const { PublicKey } = await import("@solana/web3.js");
       const ownerKey = new PublicKey(owner);
-      if (holding.native) return firstOk(rpcs.map((rpc) => async () => (await solanaConnection(rpc).getBalance(ownerKey)) / 10 ** decimals));
+      if (holding.native) {
+        const balance = await firstOk(rpcs.map((rpc) => () => solanaConnection(rpc).getBalance(ownerKey)));
+        return Number.isSafeInteger(balance) ? BigInt(balance) : null;
+      }
       let mint;
       try {
         mint = new PublicKey(holding.address);
@@ -28,20 +31,20 @@ export function chainReader(config: AppConfig, signer: TransactionSigner | null)
         return null;
       }
       const accounts = await firstOk(rpcs.map((rpc) => () => solanaConnection(rpc).getParsedTokenAccountsByOwner(ownerKey, { mint })));
-      const ui = accounts.value[0]?.account.data.parsed?.info?.tokenAmount?.uiAmountString;
-      return typeof ui === "string" ? Number(ui) : null;
+      const raw = accounts.value[0]?.account.data.parsed?.info?.tokenAmount?.amount;
+      return typeof raw === "string" ? BigInt(raw) : null;
     }
     if (spec.chain.kind !== "evm") return null;
     const owner = signer.evmAddress();
     if (!owner) return null;
-    const { erc20Abi, formatUnits } = await import("viem");
+    const { erc20Abi } = await import("viem");
     const client = evmReadClient(spec.chain.chainId, rpcs);
     if (holding.native) {
       const raw = await client.getBalance({ address: owner as `0x${string}` });
-      return Number(formatUnits(raw, decimals));
+      return raw;
     }
     if (!/^0x[0-9a-fA-F]{40}$/.test(holding.address)) return null;
     const raw = await client.readContract({ address: holding.address as `0x${string}`, abi: erc20Abi, functionName: "balanceOf", args: [owner as `0x${string}`] });
-    return Number(formatUnits(raw, decimals));
+    return raw;
   });
 }

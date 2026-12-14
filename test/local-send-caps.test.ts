@@ -1,3 +1,6 @@
+import { swapIntent as commandIntent } from "../src/commands.js";
+import { swapTerms } from "../src/signing-policy/swap-terms.js";
+import { kyberData, landedSend } from "./fixtures.js";
 import assert from "node:assert/strict";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -492,3 +495,43 @@ test("cli transfer --live refuses a destination outside OWNER_WITHDRAW_ADDRESSES
     }
     assert.deepEqual([jobs.length, chain.sent.length], [0, 0]);
   }));
+
+test("a swap proposes exactly the authorized sell input or refuses before sending", async () => {
+  resetExecutorState();
+  const proposed: bigint[] = [];
+  async function propose(sellAmount: string, price: number, balance: number, decimals = 6, declared = decimals) {
+    const intent = commandIntent({
+      kind: "swap", mode: "live", idempotencyKey: randomUUID(), sell: onBase(USDC, "USDC", declared),
+      buy: onBase(TKN, "TKN", 6), sellAmount, slippageBps: 50, notionalUsd: 5,
+    }, Date.now());
+    const deps = liveSwapDeps([]);
+    return execute(intent, {
+      ...deps,
+      config: { ...deps.config, maxUsdPerTrade: null, dailyUsdCap: null },
+      priceOf: () => price,
+      readBalance: async () => balance,
+      readTokenDecimals: async ({ address }) => address === USDC ? decimals : 6,
+      quoteHop: async (hop) => ({
+        priceImpactPct: 0.1, feeUsd: 0, buyAmount: "5000000", provider: "kyberswap", quotedAtMs: Date.now(),
+        raw: kyberData("0x01", { recipient: DEST, buyToken: TKN, minOut: 1n, sellToken: hop.sellAddress, sellAmount: BigInt(hop.sellAmount) }),
+      }),
+      send: async ({ legs }) => {
+        const terms = swapTerms(legs[0]?.quote?.raw as Hex);
+        assert.ok(terms?.provider === "kyberswap");
+        const amount = terms.sellAmount;
+        assert.equal(amount, BigInt(legs[0]!.sellAmount));
+        proposed.push(amount);
+        return landedSend();
+      },
+    });
+  }
+  const moved = await propose("5000000", 0.996, 1000);
+  assert.equal(moved.decision, "sent", moved.reason);
+  assert.deepEqual(proposed, [5000000n]);
+  const precise = await propose("5000000000000000001", 1, 10, 18);
+  assert.equal(precise.decision, "sent", precise.reason);
+  assert.match((await propose("5000000", 1, 4.99)).reason, /insufficient/i);
+  assert.match((await propose("5000000", 1, 10, 6, 9)).reason, /decimals/);
+  for (const price of [0.99, 1.01]) assert.match((await propose("5000000", price, 1000)).reason, /notional/i);
+  assert.deepEqual(proposed, [5000000n, 5000000000000000001n]);
+});
