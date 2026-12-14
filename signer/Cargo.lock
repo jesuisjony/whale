@@ -1009,6 +1009,7 @@ dependencies = [
  "getrandom 0.4.3",
  "hex",
  "k256",
+ "libc",
  "scrypt",
  "serde_json",
  "sha2",

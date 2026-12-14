@@ -21,5 +21,8 @@ sha3 = "=0.12.0"
 ureq = { version = "=3.5.2", default-features = false, features = ["rustls"] }
 zeroize = "=1.9.2"
 
+[target.'cfg(unix)'.dependencies]
+libc = "=0.2.191"
+
 [profile.release]
 overflow-checks = true
