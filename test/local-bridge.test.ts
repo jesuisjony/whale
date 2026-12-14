@@ -24,7 +24,7 @@ const command = (overrides: Partial<LiveBridge> = {}): LiveBridge => ({
   ...overrides,
 });
 
-const quote = (provider: BridgeQuote["provider"], feeUsd: number): BridgeQuote => ({ provider, feeUsd, amountInUsd: 10, destination: { chainKey: "arbitrum", address: OWN } });
+const quote = (provider: BridgeQuote["provider"], feeUsd: number): BridgeQuote => ({ provider, executable: provider === "lifi" || provider === "across", feeUsd, amountInUsd: 10, destination: { chainKey: "arbitrum", address: OWN } });
 
 function spyRunner(quotes: BridgeQuote[]) {
   const calls: string[] = [];

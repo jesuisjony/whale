@@ -1,9 +1,10 @@
 import { addressKey, chainByKey } from "../chains.js";
 import type { AppConfig } from "../config.js";
-import { BRIDGE_PROVIDERS, type BridgeProvider, type BridgeQuote, type BridgeRoute } from "../rebalance.js";
+import { BRIDGE_PROVIDERS, isExecutableBridge, type BridgeProvider, type BridgeQuote, type BridgeRoute } from "../rebalance.js";
 import type { Hex } from "viem";
 import { z } from "zod";
-import type { ExecutableBridge } from "../signing-policy/bridge-terms.js";
+import { BRIDGE_CONTRACTS, type ExecutableBridge } from "../signing-policy/bridge-terms.js";
+import { bridgePair } from "../signing-policy/bridge-tokens.js";
 import { withTimeout } from "../timeout.js";
 import { acrossSchema, callProvider, lifiBridgeSchema, lifiHeaders, relayBridgeSchema } from "./shared.js";
 
@@ -41,7 +42,12 @@ function quoteFrom(provider: BridgeProvider, route: BridgeRoute, echo: Echo): Br
   if (costs.some((cost) => !Number.isFinite(cost) || cost < 0)) return null;
   const outUsd = Number(echo.amountOut) / 10 ** route.buy.decimals;
   const feeUsd = route.amountInUsd - outUsd + costs.reduce((sum, cost) => sum + cost, 0);
-  return { provider, feeUsd: Math.round(feeUsd * 1e6) / 1e6, amountInUsd: route.amountInUsd, destination: route.destination };
+  const source = chainByKey(route.source.chainKey)?.chain;
+  const destination = chainByKey(chainKey)?.chain;
+  const executable = isExecutableBridge(provider) && source?.kind === "evm" && destination?.kind === "evm"
+    && Boolean(BRIDGE_CONTRACTS[source.chainId]?.[provider])
+    && bridgePair(source.chainId, route.sell.address, destination.chainId, route.buy.address) !== null;
+  return { provider, executable, feeUsd: Math.round(feeUsd * 1e6) / 1e6, amountInUsd: route.amountInUsd, destination: route.destination };
 }
 
 function lifiUrl(config: AppConfig, route: BridgeRoute, ids: ChainIds): URL {

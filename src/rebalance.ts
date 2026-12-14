@@ -1,5 +1,6 @@
 import { addressFitsChain } from "./balances.js";
 import { CHAINS, addressKey, type QuoteAsset, type QuoteAssets } from "./chains.js";
+import type { ExecutableBridge } from "./signing-policy/bridge-terms.js";
 
 export const BRIDGE_PROVIDERS = ["lifi", "across", "relay", "debridge"] as const;
 
@@ -7,12 +8,19 @@ export type BridgeProvider = (typeof BRIDGE_PROVIDERS)[number];
 
 export type ChainAddress = { chainKey: string; address: string };
 
-export type BridgeQuote = {
+export function isExecutableBridge(provider: BridgeProvider): provider is ExecutableBridge {
+  return provider === "lifi" || provider === "across";
+}
+
+type QuoteInput = {
+  executable?: boolean;
   provider: BridgeProvider;
   feeUsd: number;
   amountInUsd: number;
   destination: ChainAddress;
 };
+
+export type BridgeQuote = QuoteInput & { executable: boolean };
 
 export type BridgeRequest = { fromChainKey: string; destination: ChainAddress; asset: string; amount: string };
 
@@ -65,10 +73,10 @@ export function bridgeRoute(request: BridgeRequest, policy: BridgePolicy): { kin
 
 export type RebalancePlan =
   | { kind: "skip"; reason: string; quote: null }
-  | { kind: "would_send"; reason: string; quote: BridgeQuote; broadcast: false };
+  | { kind: "would_send"; reason: string; quote: BridgeQuote; executableAlternative: BridgeQuote | null; broadcast: false };
 
 export function planRebalance(input: {
-  quotes: readonly BridgeQuote[];
+  quotes: readonly QuoteInput[];
   maxBridgeUsd: number | null;
   maxFeeBps: number | null;
   spentBridgeUsd: number;
@@ -83,15 +91,23 @@ export function planRebalance(input: {
     const feeBps = (quote.feeUsd / quote.amountInUsd) * 10_000;
     return Number.isFinite(feeBps) && (input.maxFeeBps === null || feeBps <= input.maxFeeBps) && quote.feeUsd >= 0;
   });
-  if (usable.length === 0) return { kind: "skip", reason: "no bridge quote inside the fee cap and allowlist", quote: null };
-  const next = usable.reduce((best, quote) => (quote.feeUsd < best.feeUsd ? quote : best));
+  const ranked = usable.sort((a, b) => a.feeUsd - b.feeUsd).map((quote) => ({
+    ...quote,
+    executable: quote.executable === true && isExecutableBridge(quote.provider),
+  }));
+  const next = ranked[0];
+  if (!next) return { kind: "skip", reason: "no bridge quote inside the fee cap and allowlist", quote: null };
   if (input.dailyBridgeCap !== null && input.spentBridgeUsd + next.amountInUsd > input.dailyBridgeCap) {
     return { kind: "skip", reason: "bridge daily cap", quote: null };
   }
+  const executableAlternative = next.executable ? null : ranked.find((quote) =>
+    quote.executable && quote.amountInUsd === next.amountInUsd && listed([next.destination], quote.destination)
+  ) ?? null;
   return {
     kind: "would_send",
-    reason: `${next.provider} fee ${next.feeUsd} USD`,
+    reason: `${next.provider}${next.executable ? "" : " (quote-only)"} fee ${next.feeUsd} USD`,
     quote: next,
+    executableAlternative,
     broadcast: false,
   };
 }

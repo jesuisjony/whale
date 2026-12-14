@@ -73,9 +73,9 @@ async function harness(options: {
             dailyBridgeCap: null,
           },
           quotes: async (route) => [
-            { provider: "lifi", feeUsd: 0.035, amountInUsd: route.amountInUsd, destination: route.destination },
-            { provider: "across", feeUsd: 0.015, amountInUsd: route.amountInUsd, destination: route.destination },
-            { provider: "relay", feeUsd: 0.022, amountInUsd: route.amountInUsd, destination: route.destination },
+            { provider: "lifi", executable: true, feeUsd: 0.035, amountInUsd: route.amountInUsd, destination: route.destination },
+            { provider: "across", executable: true, feeUsd: 0.015, amountInUsd: route.amountInUsd, destination: route.destination },
+            { provider: "relay", executable: false, feeUsd: 0.022, amountInUsd: route.amountInUsd, destination: route.destination },
           ],
         },
         execute: async () => {

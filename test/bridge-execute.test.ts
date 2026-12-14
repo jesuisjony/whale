@@ -11,6 +11,8 @@ import { liveBridge } from "../src/local-bridge.js";
 import { bridgeSpend } from "../src/bridge/spend.js";
 import type { BridgeStatus } from "../src/bridge/status.js";
 import { evmContext, type EvmReceipt, type EvmRpc, type SendIo } from "../src/broadcast/shared.js";
+import { commandDeps } from "../src/command-callers.js";
+import { run as runCommand } from "../src/commands.js";
 import { loadConfig } from "../src/config.js";
 import { withPolicy, type TransactionSigner } from "../src/managed-signer.js";
 import { createNonceManager } from "../src/nonce.js";
@@ -137,15 +139,35 @@ test("with MAX_BRIDGE_FEE_BPS unset a bridge has no fee floor and signs", async 
   assert.ok(run.raw.length > 0);
 });
 
+test("a cheaper quote-only Relay plan shows the cheapest executable alternative inside the fee cap", async () => {
+  const command = { kind: "bridge" as const, fromChainKey: "base", destination: route.destination, asset: "USDC", amount: route.amount };
+  const fetchImpl: typeof fetch = async (input) => {
+    const host = new URL(String(input)).host;
+    if (host === "li.quest") return Response.json({ action: { fromAmount: route.amount, toAddress: OWN }, estimate: { toAmount: "1990000" } });
+    if (host === "app.across.to") return Response.json({ inputAmount: route.amount, expectedOutputAmount: "1995000", fees: {} });
+    if (host === "api.relay.link") return Response.json({ details: { recipient: OWN, currencyIn: { amount: route.amount }, currencyOut: { amount: "1999000" } }, fees: {} });
+    throw new Error(`unexpected host ${host}`);
+  };
+  for (const maxFee of ["100", "10"]) {
+    const env = { OWNER_WITHDRAW_ADDRESSES: OWN, TURNKEY_EVM_ADDRESS: OWN, MAX_BRIDGE_FEE_BPS: maxFee };
+    const result = await runCommand(command, commandDeps(env, command, fetchImpl));
+    assert.equal(result.kind, "bridge");
+    assert.equal(result.plan.kind, "would_send");
+    assert.deepEqual(result.quotes.map(({ provider, executable }) => [provider, executable]), [["relay", false], ["across", true], ["lifi", true]]);
+    assert.deepEqual(result.plan.quote, result.quotes[0]);
+    assert.deepEqual(result.plan.executableAlternative, maxFee === "100" ? result.quotes[1] : null);
+  }
+});
+
 test("a local live bridge takes the cheapest LI.FI or Across quote, skips Relay, and ends signed and unsent", async () => {
   const run = harness();
   const orders: BridgeOrder[] = [];
   const env = { OWNER_WITHDRAW_ADDRESSES: OWN, ENABLED_CHAINS: "base,arbitrum", MAX_USD_PER_TRADE: "5", DAILY_USD_CAP: "10", MAX_BRIDGE_USD: "5", DAILY_BRIDGE_USD_CAP: "10", MAX_BRIDGE_FEE_BPS: "100" };
   const destination = { chainKey: "arbitrum", address: OWN };
   const quotes: BridgeQuote[] = [
-    { provider: "relay", feeUsd: 0.001, amountInUsd: 2, destination },
-    { provider: "across", feeUsd: 0.01, amountInUsd: 2, destination },
-    { provider: "lifi", feeUsd: 0.005, amountInUsd: 2, destination },
+    { provider: "relay", executable: false, feeUsd: 0.001, amountInUsd: 2, destination },
+    { provider: "across", executable: true, feeUsd: 0.01, amountInUsd: 2, destination },
+    { provider: "lifi", executable: true, feeUsd: 0.005, amountInUsd: 2, destination },
   ];
   const runner = { quotes: async () => quotes, execute: (item: BridgeOrder) => (orders.push(item), executeBridge(run.deps, item)) };
   const command = { kind: "bridge" as const, mode: "live" as const, idempotencyKey: "k1", fromChainKey: "base" as const, destination: { chainKey: "arbitrum" as const, address: OWN }, asset: "USDC", amount: lifi.route.amount };
