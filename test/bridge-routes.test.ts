@@ -177,6 +177,7 @@ test("a Solana destination keeps its case and a case variant is refused", async 
   const { fetchImpl, calls } = stubFetch({ lifi, across, relay });
   const result = await plan(bridge({ chainKey: "solana", address: solanaOwner }), fetchImpl);
   assert.deepEqual(calls.map((call) => call.provider).sort(), ["lifi", "relay"]);
+  assert.deepEqual(result.quotes.map((quote) => quote.executable), [false, false]);
   assert.equal(calls.find((call) => call.provider === "lifi")?.url.searchParams.get("toAddress"), solanaOwner);
   assert.equal(calls.find((call) => call.provider === "relay")?.body?.recipient, solanaOwner);
   assert.equal(result.plan.kind, "would_send");

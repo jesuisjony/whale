@@ -6,7 +6,7 @@ import { addressKey, chainByKey } from "../chains.js";
 import type { ChainRef, TxRecord } from "../domain.js";
 import { BroadcastError } from "../executor.js";
 import type { EvmSignInput } from "../managed-signer.js";
-import type { BridgeProvider, BridgeRoute } from "../rebalance.js";
+import { isExecutableBridge, type BridgeProvider, type BridgeRoute } from "../rebalance.js";
 import { guardRpc } from "../rpc-reason.js";
 import { redactError } from "../redact.js";
 import { readTransport } from "../rpc.js";
@@ -56,17 +56,15 @@ type Planned = { provider: ExecutableBridge; call: BridgeCall; spender: Hex; sel
 
 const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
-function executable(provider: BridgeProvider): ExecutableBridge | string {
-  if (provider === "lifi" || provider === "across") return provider;
+function quoteOnlyReason(provider: BridgeProvider): string {
   if (provider === "relay") return RELAY_QUOTE_ONLY;
   const entry = BRIDGE_ROUTE_REGISTRY[provider];
   return entry.calls ? `${provider} has no executable bridge call` : entry.reason;
 }
 
 async function plan(deps: BridgeDeps, order: BridgeOrder): Promise<Planned | string> {
-  const { route } = order;
-  const provider = executable(order.provider);
-  if (provider !== "lifi" && provider !== "across") return provider;
+  const { route, provider } = order;
+  if (!isExecutableBridge(provider)) return quoteOnlyReason(provider);
   const source = chainByKey(route.source.chainKey);
   const destination = chainByKey(route.destination.chainKey);
   if (source?.chain.kind !== "evm" || destination?.chain.kind !== "evm") return "bridge execution moves between EVM chains only";
