@@ -43,7 +43,7 @@ export type WalletResult =
   | { kind: "quote"; status: "skipped"; quote: null; reason: string }
   | { kind: "swap"; report: ExecutionReport }
   | { kind: "swap"; status: "would_swap"; quote: RouteQuote; reason: string }
-  | { kind: "swap"; status: "skipped"; quote: null; reason: string }
+  | { kind: "swap"; status: "skipped"; quote: null; reason: string; priceImpact?: "unknown" }
   | { kind: "swap"; status: "paper_fill"; fill: PaperFill; reason: string }
   | { kind: "bridge"; plan: RebalancePlan; quotes: BridgeQuote[] }
   | { kind: "balance"; holdings: Holding[]; reason?: string }
@@ -97,16 +97,23 @@ async function dryRunSwap(command: QuotedSwap, deps: CommandDeps): Promise<DryRu
   if (!enabledChainKeys.has(spec.key)) return skip(`chain ${spec.key} is disabled`);
   if (!(command.slippageBps >= 0 && command.slippageBps <= maxSlippageBps)) return skip(`slippage exceeds ${maxSlippageBps} bps`);
   if (!deps.quote) return skip("no quote provider");
-  const quote = await deps.quote({
-    kind: "quote",
-    sell: { ...command.sell, chain: spec.chain },
-    buy: { ...command.buy, chain: spec.chain },
-    sellAmount: command.sellAmount,
-    taker: null,
-    slippageBps: command.slippageBps,
-  });
+  let quote: RouteQuote | null;
+  try {
+    quote = await deps.quote({
+      kind: "quote",
+      sell: { ...command.sell, chain: spec.chain },
+      buy: { ...command.buy, chain: spec.chain },
+      sellAmount: command.sellAmount,
+      taker: null,
+      slippageBps: command.slippageBps,
+    });
+  } catch (error) {
+    if (command.mode !== "paper") throw error;
+    return skip("quote provider failed");
+  }
   if (!quote) return skip("no quote");
   if (!hasKnownImpact(quote)) {
+    if (command.mode === "paper") return { kind: "swap", status: "skipped", quote: null, priceImpact: "unknown", reason: "price impact is unknown" };
     return signableRoute(quote) ? { kind: "swap", status: "would_swap", quote, reason: DRY_RUN_SWAP_REASON } : skip("no signable route");
   }
   const route = pickRoute([quote], command.slippageBps, executionReserveBps);
@@ -116,13 +123,17 @@ async function dryRunSwap(command: QuotedSwap, deps: CommandDeps): Promise<DryRu
 
 export const PAPER_SWAP_REASON = "paper: a simulated fill from the best signable route Whale quotes now, less slippageBps. nothing was signed or sent";
 
+const WHOLE_OUTPUT = /^\d+$/;
+
 export function paperFill(command: QuotedSwap, quote: RouteQuote): PaperFill | null {
-  if (!/^\d+$/.test(quote.buyAmount)) return null;
+  if (!WHOLE_OUTPUT.test(quote.buyAmount)) return null;
   const quotedAmount = BigInt(quote.buyAmount);
+  const amount = (quotedAmount * BigInt(10_000 - command.slippageBps)) / 10_000n;
+  if (amount <= 0n) return null;
   return {
     chainKey: command.sell.chainKey,
     sell: { address: command.sell.address, symbol: command.sell.symbol, amount: command.sellAmount },
-    buy: { address: command.buy.address, symbol: command.buy.symbol, amount: ((quotedAmount * BigInt(10_000 - command.slippageBps)) / 10_000n).toString(), quotedAmount: quotedAmount.toString() },
+    buy: { address: command.buy.address, symbol: command.buy.symbol, amount: amount.toString(), quotedAmount: quotedAmount.toString() },
     route: quote.hops,
     quoteSource: quote.provider ?? quote.planId,
     slippageBps: command.slippageBps,
@@ -133,7 +144,10 @@ async function paperSwap(command: QuotedSwap, deps: CommandDeps): Promise<Wallet
   const quoted = await dryRunSwap(command, deps);
   if (quoted.status !== "would_swap") return quoted;
   const fill = paperFill(command, quoted.quote);
-  if (!fill) return { kind: "swap", status: "skipped", quote: null, reason: "the quote has no whole-number output" };
+  if (!fill) {
+    const reason = WHOLE_OUTPUT.test(quoted.quote.buyAmount) ? "no positive output after slippage" : "the quote has no whole-number output";
+    return { kind: "swap", status: "skipped", quote: null, reason };
+  }
   return { kind: "swap", status: "paper_fill", fill, reason: PAPER_SWAP_REASON };
 }
 
