@@ -133,3 +133,8 @@ test("a paper swap skips a failed quote provider without exposing its error", as
   const result = await run(paperCommand("failed"), { ...deps(), quote: async () => { throw new Error("provider details"); } });
   assert.deepEqual(result, { kind: "swap", status: "skipped", quote: null, reason: "quote provider failed" });
 });
+
+test("a paper swap skips when the provider returns no quote", async () => {
+  const result = await run(paperCommand("missing"), { ...deps(), quote: async () => null });
+  assert.deepEqual(result, { kind: "swap", status: "skipped", quote: null, reason: "no quote" });
+});
