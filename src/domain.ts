@@ -139,6 +139,7 @@ export type PricedRoute = RouteQuote & { priceImpactPct: number };
 export type SwapIntent = {
   idempotencyKey: string;
   side: "buy" | "sell";
+  sellAmount?: string;
   notionalUsd: number;
   slippageBps: number;
   leverage?: number;

@@ -41,11 +41,12 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     const live = rest.includes("--live");
     const paper = rest.includes("--paper");
     if (live && paper) throw new Error("pass --live or --paper, not both");
-    if (!live) return { kind, ...shared, idempotencyKey, mode: paper ? "paper" : "dry_run" };
+    if (!live && !paper) return { kind, ...shared, idempotencyKey, mode: "dry_run" };
+    if (paper && !rest.includes("--notional-usd")) return { kind, ...shared, idempotencyKey, mode: "paper" };
     const notional = flag(rest, "--notional-usd");
     const notionalUsd = notional === null ? Number.NaN : Number(notional);
     if (!(notionalUsd > 0) || !Number.isFinite(notionalUsd)) throw new Error("--notional-usd must be a positive number");
-    return { kind, ...shared, idempotencyKey, mode: "live", notionalUsd };
+    return { kind, ...shared, idempotencyKey, mode: paper ? "paper" : "live", notionalUsd };
   }
   if (kind === "balance") {
     const chainKey = flag(rest, "--chain");

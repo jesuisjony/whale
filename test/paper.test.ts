@@ -114,6 +114,7 @@ test("swap --paper parses like a dry run and needs no notional", () => {
   const paper = parseCommand([...args, "--paper"]);
   assert.ok(paper.kind === "swap" && paper.mode === "paper");
   assert.equal("notionalUsd" in paper, false);
+  assert.deepEqual(parseCommand([...args, "--paper", "--notional-usd", "5"]), { ...paper, notionalUsd: 5 });
   assert.throws(() => parseCommand([...args, "--paper", "--live", "--notional-usd", "5"]), /not both/);
 });
 
@@ -137,4 +138,15 @@ test("a paper swap skips a failed quote provider without exposing its error", as
 test("a paper swap skips when the provider returns no quote", async () => {
   const result = await run(paperCommand("missing"), { ...deps(), quote: async () => null });
   assert.deepEqual(result, { kind: "swap", status: "skipped", quote: null, reason: "no quote" });
+});
+
+test("paper keeps the exact input inside slippage and rejects inconsistent sizing before quoting", async () => {
+  const command = { ...paperCommand("sizing"), mode: "paper" as const, notionalUsd: 5 };
+  const provider = deps();
+  const simulate = (price: number | null, decimals = 6) => run(command, { ...provider, paperSell: async () => ({ decimals, price }) });
+  assert.deepEqual(await simulate(0.996), FILL);
+  for (const result of [await simulate(0.99), await simulate(1.01), await simulate(null), await simulate(1, 9), await run({ ...paperCommand("invalid"), sellAmount: "5.0" }, provider)]) {
+    assert.ok(result.kind === "swap" && "status" in result && result.status === "skipped");
+  }
+  assert.deepEqual(provider.quotes, [command.sellAmount]);
 });
