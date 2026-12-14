@@ -1,4 +1,5 @@
 import type { BalanceReader } from "./balances.js";
+import type { QuoteHop } from "./quote-hop.js";
 import type { ChainRef, ExecutionReport, Latency, PricedRoute, RouteLeg, RouteQuote, SendResult, SwapIntent, TxRecord } from "./domain.js";
 import { addressKey } from "./chains.js";
 import { checkLimits, type LimitConfig, type Liquidity } from "./limits.js";
@@ -14,6 +15,7 @@ import { hyperDryRunReason, hyperOrder, tokenHyperMarket, type HyperMarketOf } f
 import { liveTierBlocked, sendBlock, type SupportTier } from "./support.js";
 
 export type HopQuote = {
+  rejection?: "no route inside the slippage cap";
   priceImpactPct: number | null;
   feeUsd: number;
   buyAmount: string;
@@ -51,7 +53,7 @@ export type ExecutorDeps = {
   mode: "dry_run" | "live";
   spentTodayUsd: number;
   quoteHop: (
-    hop: { sellAddress: string; buyAddress: string; sellAmount: string; chain: ChainRef; sellDecimals?: number },
+    hop: QuoteHop,
     context: { spentUsd: number; priceUsd: number | null; decimals: number | null },
   ) => Promise<HopQuote>;
   markPrice: (midKey: string) => Promise<number | null>;

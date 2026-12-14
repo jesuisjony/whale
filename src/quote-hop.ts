@@ -5,6 +5,7 @@ export type QuoteHop = {
   buyAddress: string;
   sellAmount: string;
   chain: ChainRef;
+  slippageBps?: number;
   sellDecimals?: number;
   taker?: string | null;
 };

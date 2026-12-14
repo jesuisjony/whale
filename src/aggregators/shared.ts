@@ -132,12 +132,13 @@ export function empty(): HopQuote {
   return { priceImpactPct: null, feeUsd: 0, buyAmount: "0", signable: false };
 }
 
-export function withNet(quote: HopQuote, reference: Reference | null, chainKey: string, gasUsd: number | null): HopQuote {
-  if (quote.priceImpactPct === null || !reference || !/^\d+$/.test(quote.buyAmount)) return quote;
-  const human = Number(quote.buyAmount) / 10 ** reference.decimals;
-  if (!Number.isFinite(human)) return quote;
-  const gas = gasUsd ?? gasCeilingUsd(chainKey);
-  return { ...quote, gasUsd: gas, netOutputUsd: human * reference.priceUsd - quote.feeUsd - gas };
+export function withNet(quote: HopQuote, reference: Reference | null, chainKey: string, gasUsd: number | null = quote.gasUsd ?? null): HopQuote {
+  if (!validSellAmount(quote.buyAmount) || !Number.isFinite(quote.feeUsd) || quote.feeUsd < 0) return empty();
+  const gas = gasUsd !== null && Number.isFinite(gasUsd) && gasUsd >= 0 ? gasUsd : gasCeilingUsd(chainKey);
+  if (!reference) return { ...quote, gasUsd: gas };
+  const outputUsd = (Number(quote.buyAmount) / 10 ** reference.decimals) * reference.priceUsd;
+  if (!Number.isFinite(outputUsd) || outputUsd <= 0) return empty();
+  return { ...quote, gasUsd: gas, netOutputUsd: outputUsd - quote.feeUsd - gas };
 }
 
 export function chainKeyOf(chain: ChainRef): string {
@@ -262,7 +263,7 @@ export function lifiQuote(config: AppConfig, body: unknown, reference: Reference
   const parsed = readLifi(body as Parameters<typeof readLifi>[0], reference, chainId);
   if (!parsed.sameChain) return empty();
   const signable = config.lifiLive || lifiSignable(config, body, chainId);
-  return { priceImpactPct: parsed.priceImpactPct, feeUsd: parsed.feeUsd, buyAmount: parsed.buyAmount, raw: body, provider: "lifi", signable };
+  return { priceImpactPct: parsed.priceImpactPct, feeUsd: parsed.feeUsd, gasUsd: parsed.gasUsd, buyAmount: parsed.buyAmount, raw: body, provider: "lifi", signable };
 }
 
 export function kyberRoutesUrl(config: AppConfig, slug: string, hop: QuoteHop): string {
@@ -296,6 +297,6 @@ export async function quoteKyber(config: AppConfig, hop: QuoteHop, chainId: numb
   const body = await callProvider(config, "kyberswap", kyberRoutesUrl(config, slug, hop), { headers: { "x-client-id": config.keys.kyberClientId } }, fetchImpl, signal);
   const quote = kyberRouteQuote(body, reference);
   if (!quote) return empty();
-  return withNet(quote, reference, key, quote.gasUsd ?? null);
+  return withNet(quote, reference, key);
 }
 

@@ -109,8 +109,9 @@ async function quoteOnePlan(
   context: { spentUsd: number; priceUsd: number | null; decimals: number | null },
   deps: ExecutorDeps,
 ): Promise<PricedRoute | null> {
+  const slippageBps = Math.max(0, intent.slippageBps - (deps.config.minExecutionSlippageBps ?? 0));
   if (plan.kind === "aggregator") {
-    const hop = await deps.quoteHop({ ...plan.hop, chain: token.chain }, context);
+    const hop = await deps.quoteHop({ ...plan.hop, chain: token.chain, slippageBps }, context);
     if (hop.priceImpactPct === null) return null;
     return decorate({
       planId: plan.id,
@@ -131,15 +132,16 @@ async function quoteOnePlan(
     plan.quotePriceUsd !== null && plan.quoteDecimals !== null
       ? { spentUsd: intent.notionalUsd, priceUsd: plan.quotePriceUsd, decimals: plan.quoteDecimals }
       : { spentUsd: intent.notionalUsd, priceUsd: null, decimals: null };
-  const first = await deps.quoteHop({ ...plan.first, chain: token.chain }, firstContext);
+  const first = await deps.quoteHop({ ...plan.first, chain: token.chain, slippageBps }, firstContext);
   if (first.priceImpactPct === null || !/^[1-9][0-9]*$/.test(first.buyAmount)) return null;
   let secondSpent = intent.notionalUsd;
   if (plan.quotePriceUsd !== null && plan.quoteDecimals !== null) {
     const received = Number(first.buyAmount) / 10 ** plan.quoteDecimals;
     if (Number.isFinite(received) && received > 0) secondSpent = received * plan.quotePriceUsd;
   }
+  const remainingBps = first.priceImpactPct >= 100 ? 0 : Math.max(0, (slippageBps - first.priceImpactPct * 100) / (1 - first.priceImpactPct / 100));
   const second = await deps.quoteHop(
-    { ...plan.second, sellAmount: first.buyAmount, chain: token.chain },
+    { ...plan.second, sellAmount: first.buyAmount, chain: token.chain, slippageBps: remainingBps },
     { spentUsd: secondSpent, priceUsd: context.priceUsd, decimals: context.decimals },
   );
   if (second.priceImpactPct === null) return null;

@@ -5,9 +5,9 @@ import { BITCOIN_KEY, bitcoinWallet } from "./bitcoin/wallet.js";
 import { chainByKey } from "./chains.js";
 import { chooseLargestOutput, chooseSignableQuote, fetchBridgeQuotes } from "./aggregators.js";
 import { quoteHop } from "./clients.js";
-import type { Asset, BitcoinWalletView, CommandDeps, WalletCommand } from "./commands.js";
+import type { Asset, BitcoinWalletView, CommandDeps, QuoteResult, WalletCommand } from "./commands.js";
 import { configSecrets, loadConfig, rpcLists, type AppConfig } from "./config.js";
-import type { ExecutionReport, Holding, RouteQuote, SwapIntent } from "./domain.js";
+import type { ExecutionReport, Holding, SwapIntent } from "./domain.js";
 import { DelayedTransfer } from "./spot-outcome.js";
 import { readPerpAccount } from "./perp-state.js";
 import { readPortfolio, type PortfolioResult } from "./portfolio.js";
@@ -31,7 +31,7 @@ export function quoteProviderConfigured(env: NodeJS.ProcessEnv): boolean {
   });
 }
 
-async function quoteWithHop(env: NodeJS.ProcessEnv, command: Extract<WalletCommand, { kind: "quote" }>): Promise<RouteQuote | null> {
+async function quoteWithHop(env: NodeJS.ProcessEnv, command: Extract<WalletCommand, { kind: "quote" }>): Promise<QuoteResult> {
   const config = loadConfig(env);
   const hop = await quoteHop(
     config,
@@ -42,11 +42,13 @@ async function quoteWithHop(env: NodeJS.ProcessEnv, command: Extract<WalletComma
       chain: command.sell.chain,
       ...(command.sell.decimals === null ? {} : { sellDecimals: command.sell.decimals }),
       taker: command.taker,
+      slippageBps: command.slippageBps,
     },
     null,
     fetch,
     command.purpose === "price" ? chooseLargestOutput : chooseSignableQuote,
   );
+  if (hop.rejection) return { kind: "none", reason: hop.rejection, buyAmount: "0" };
   if (hop.buyAmount === "" || hop.buyAmount === "0") return null;
   return {
     planId: hop.provider ?? "hop",
@@ -59,7 +61,7 @@ async function quoteWithHop(env: NodeJS.ProcessEnv, command: Extract<WalletComma
     ...(hop.gasUsd !== undefined ? { gasUsd: hop.gasUsd } : {}),
     ...(hop.netOutputUsd !== undefined ? { netOutputUsd: hop.netOutputUsd } : {}),
     ...(hop.signable !== undefined ? { signable: hop.signable } : {}),
-    ...(hop.note ? { note: hop.note } : hop.priceImpactPct === null ? { note: "no price reference, so the price impact is unknown" } : {}),
+    ...(hop.note ? { note: hop.note } : {}),
     chain: command.sell.chain,
     chainKey: command.sell.chainKey,
   };

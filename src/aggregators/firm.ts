@@ -2,12 +2,12 @@ import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import type { QuoteHop } from "../quote-hop.js";
 import type { HopQuote } from "../executor.js";
-import { KYBER_SLUG, callFirm, empty, jupiterHeaders, jupiterQuote, jupiterQuoteUrl, kyberBuildSchema, kyberRoutesUrl, kyberRouteQuote, kyberSchema, lifiHeaders, lifiQuote, lifiUrl, zeroExHeaders, zeroExQuote, zeroExUrl, type Reference } from "./shared.js";
+import { chainKeyOf, withNet, KYBER_SLUG, callFirm, empty, jupiterHeaders, jupiterQuote, jupiterQuoteUrl, kyberBuildSchema, kyberRoutesUrl, kyberRouteQuote, kyberSchema, lifiHeaders, lifiQuote, lifiUrl, zeroExHeaders, zeroExQuote, zeroExUrl, type Reference } from "./shared.js";
 
 export async function firmJupiter(config: AppConfig, hop: QuoteHop, slippageBps: number, reference: Reference | null, fetchImpl: typeof fetch): Promise<HopQuote> {
   const body = await callFirm(config, "jupiter", jupiterQuoteUrl(config, hop, slippageBps), { headers: jupiterHeaders(config) }, fetchImpl);
   if (!body) return empty();
-  return jupiterQuote(config, body);
+  return withNet(jupiterQuote(config, body), reference, chainKeyOf(hop.chain));
 }
 
 const jupiterSwapSchema = z.object({ swapTransaction: z.string().min(1), lastValidBlockHeight: z.number().int().optional() }).loose();
@@ -57,7 +57,7 @@ export async function firmZeroEx(
   if (!config.keys.zeroEx) return empty();
   const body = await callFirm(config, "zeroex", zeroExUrl(config, hop, chainId, taker, slippageBps), { headers: zeroExHeaders(config) }, fetchImpl);
   if (!body) return empty();
-  return zeroExQuote(body, reference);
+  return withNet(zeroExQuote(body, reference), reference, chainKeyOf(hop.chain));
 }
 
 export async function firmLifi(
@@ -71,7 +71,7 @@ export async function firmLifi(
 ): Promise<HopQuote> {
   const body = await callFirm(config, "lifi", lifiUrl(config, hop, chainId, taker, slippageBps), { headers: lifiHeaders(config) }, fetchImpl);
   if (!body) return empty();
-  return lifiQuote(config, body, reference, chainId);
+  return withNet(lifiQuote(config, body, reference, chainId), reference, chainKeyOf(hop.chain));
 }
 
 export async function firmKyber(
@@ -104,7 +104,7 @@ export async function kyberFromRoute(
   const parsed = kyberSchema.parse(body);
   const built = await buildKyberSwap(config, chainId, parsed.data.routeSummary, sender, fetchImpl, slippageBps);
   if (!built) return empty();
-  return { ...quote, raw: { route: body, build: built }, prepared: { to: built.to, data: built.data, value: built.value } };
+  return withNet({ ...quote, raw: { route: body, build: built }, prepared: { to: built.to, data: built.data, value: built.value } }, reference, chainKeyOf({ kind: "evm", chainId }));
 }
 
 export async function buildKyberSwap(

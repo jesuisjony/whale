@@ -57,7 +57,7 @@ export function readJupiter(body: JupiterQuote, unit: "fraction" | "percent"): {
 }
 
 export type LifiQuote = {
-  estimate?: { toAmount?: string; feeCosts?: Array<{ amountUSD?: string }>; gasCosts?: Array<{ amountUSD?: string }> };
+  estimate?: { toAmount?: string; feeCosts?: Array<{ amountUSD?: string; included?: boolean }>; gasCosts?: Array<{ amountUSD?: string }> };
   transactionRequest?: { to?: string; data?: string; value?: string; chainId?: number };
 };
 
@@ -68,6 +68,7 @@ export function readLifi(
 ): {
   priceImpactPct: number | null;
   feeUsd: number;
+  gasUsd?: number;
   buyAmount: string;
   sameChain: boolean;
 } {
@@ -75,8 +76,10 @@ export function readLifi(
   const requestChain = body.transactionRequest?.chainId;
   const sameChain = requestChain === undefined || requestChain === expectedChainId;
   if (!toAmount || !sameChain) return { priceImpactPct: null, feeUsd: 0, buyAmount: "0", sameChain };
-  const fees = [...(body.estimate?.feeCosts ?? []), ...(body.estimate?.gasCosts ?? [])];
-  const feeUsd = fees.reduce((sum, fee) => sum + (fee.amountUSD ? Number(fee.amountUSD) : 0), 0);
+  const fees = (body.estimate?.feeCosts ?? []).filter((fee) => !fee.included);
+  const gas = body.estimate?.gasCosts;
+  const feeUsd = fees.reduce((sum, fee) => sum + Number(fee.amountUSD ?? 0), 0);
+  const gasUsd = gas?.length ? gas.reduce((sum, cost) => sum + Number(cost.amountUSD), 0) : undefined;
   let impact: number | null = null;
   if (reference) {
     const human = Number(toAmount) / 10 ** reference.decimals;
@@ -84,7 +87,8 @@ export function readLifi(
   }
   return {
     priceImpactPct: impact,
-    feeUsd: Number.isFinite(feeUsd) ? feeUsd : 0,
+    feeUsd,
+    gasUsd,
     buyAmount: toAmount,
     sameChain,
   };
