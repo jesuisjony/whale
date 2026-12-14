@@ -1,4 +1,4 @@
-export type BenchmarkCategory = "quote" | "swap" | "transfer" | "portfolio" | "token" | "verify" | "dispatch";
+export type BenchmarkCategory = "paper" | "quote" | "swap" | "transfer" | "portfolio" | "token" | "verify" | "dispatch";
 export type BenchmarkSurface = "core" | "cli" | "mcp" | "executor" | "live";
 export type BenchmarkMode = "offline" | "live";
 export type BenchmarkRunMode = BenchmarkMode | "all";
@@ -13,6 +13,30 @@ export type LatencyStats = {
   meanMs: number;
 };
 
+export type PaperPath = {
+  strategy: "lee" | "fomo" | "ichiro";
+  phase: "cold" | "warm";
+};
+
+export type PaperSample = {
+  outcome: "fill" | "skip" | "unpriced" | "failure";
+  queueMs: number;
+  quoteMs: number;
+  quoteAgeMs: number | null;
+};
+
+export function summarizePaper(path: PaperPath, samples: readonly PaperSample[]) {
+  const ages = samples.flatMap((sample) => sample.quoteAgeMs ?? []);
+  return {
+    ...path,
+    skips: samples.filter(({ outcome }) => outcome === "skip" || outcome === "unpriced").length,
+    unpriced: samples.filter(({ outcome }) => outcome === "unpriced").length,
+    queue: samples.length ? summarizeSamples(samples.map((sample) => sample.queueMs)) : null,
+    quote: samples.length ? summarizeSamples(samples.map((sample) => sample.quoteMs), 6) : null,
+    quoteAge: ages.length ? summarizeSamples(ages) : null,
+  };
+}
+
 export type BenchmarkResult = {
   id: string;
   category: BenchmarkCategory;
@@ -26,6 +50,7 @@ export type BenchmarkResult = {
   workCount: number;
   stats: LatencyStats | null;
   reason?: string;
+  paper?: ReturnType<typeof summarizePaper>;
 };
 
 export type HostInfo = {
@@ -55,11 +80,12 @@ export type BenchmarkReport = {
   broadcast: false;
   host: HostInfo;
   results: BenchmarkResult[];
+  paperDayUtc?: string;
   comparison?: ComparisonRow[];
 };
 
-function roundMs(value: number): number {
-  return Math.round(value * 1000) / 1000;
+function roundMs(value: number, decimals = 3): number {
+  return Math.round(value * 10 ** decimals) / 10 ** decimals;
 }
 
 export function percentile(sorted: readonly number[], p: number): number {
@@ -72,17 +98,18 @@ export function percentile(sorted: readonly number[], p: number): number {
   return sorted[low]! * (1 - weight) + sorted[high]! * weight;
 }
 
-export function summarizeSamples(samplesMs: readonly number[]): LatencyStats {
+export function summarizeSamples(samplesMs: readonly number[], decimals = 3): LatencyStats {
   if (samplesMs.length === 0) throw new Error("cannot summarize empty samples");
+  const round = (ms: number) => roundMs(ms, decimals);
   const sorted = [...samplesMs].sort((a, b) => a - b);
   const sum = sorted.reduce((acc, value) => acc + value, 0);
   return {
-    minMs: roundMs(sorted[0]!),
-    p50Ms: roundMs(percentile(sorted, 50)),
-    p95Ms: roundMs(percentile(sorted, 95)),
-    p99Ms: roundMs(percentile(sorted, 99)),
-    maxMs: roundMs(sorted[sorted.length - 1]!),
-    meanMs: roundMs(sum / sorted.length),
+    minMs: round(sorted[0]!),
+    p50Ms: round(percentile(sorted, 50)),
+    p95Ms: round(percentile(sorted, 95)),
+    p99Ms: round(percentile(sorted, 99)),
+    maxMs: round(sorted[sorted.length - 1]!),
+    meanMs: round(sum / sorted.length),
   };
 }
 
@@ -114,7 +141,8 @@ export function compareReports(baseline: BenchmarkReport, current: BenchmarkRepo
 }
 
 function fmt(value: number | undefined): string {
-  return value === undefined ? "-" : value.toFixed(3);
+  if (value === undefined) return "-";
+  return value.toFixed(value > 0 && value < 0.001 ? 6 : 3);
 }
 
 function fmtSigned(value: number, suffix: string): string {
@@ -148,6 +176,14 @@ export function formatTable(report: BenchmarkReport): string {
     fmt(row.stats?.meanMs),
   ]);
   const lines = [header, "", renderGrid(columns, rows, new Set([4, 5, 6, 7, 8, 9, 10]))];
+  const paperRows = report.results.flatMap(({ id, errors, paper }) => paper ? [[
+    id, String(errors), String(paper.skips), String(paper.unpriced),
+    ...[paper.queue, paper.quote, paper.quoteAge].flatMap((stats) => [fmt(stats?.p50Ms), fmt(stats?.p95Ms)]),
+  ]] : []);
+  if (paperRows.length) {
+    const headers = ["id", "failures", "skips", "unpriced", "queue p50", "queue p95", "quote p50", "quote p95", "age p50", "age p95"];
+    lines.push("", `paper ${report.paperDayUtc} UTC (ms)`, renderGrid(headers, paperRows, new Set([1, 2, 3, 4, 5, 6, 7, 8, 9])));
+  }
   const notes = report.results.filter((row) => row.reason).map((row) => `  ${row.id} (${row.status}): ${row.reason}`);
   if (notes.length > 0) lines.push("", "notes:", ...notes);
   if (report.comparison && report.comparison.length > 0) {

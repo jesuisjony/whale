@@ -3,6 +3,9 @@ import { performance } from "node:perf_hooks";
 import { commandErrorText } from "../command-callers.js";
 import {
   summarizeSamples,
+  summarizePaper,
+  type PaperSample,
+  type PaperPath,
   type BenchmarkCategory,
   type BenchmarkMode,
   type BenchmarkReport,
@@ -37,9 +40,11 @@ export type BenchmarkTask = {
   defaultIterations: number;
   defaultWarmup: number;
   setup?: (ctx: BenchmarkContext) => Promise<void>;
-  run: (iteration: number) => Promise<number>;
   teardown?: () => Promise<void>;
-};
+} & (
+  | { paper?: never; run: (iteration: number) => Promise<number> }
+  | { paper: PaperPath; category: "paper"; mode: "offline"; run: (iteration: number) => Promise<PaperSample> }
+);
 
 export class SkipBenchmarkError extends Error {
   constructor(reason: string) {
@@ -133,11 +138,16 @@ export async function measureTask(
   const warmup = overrides.warmup ?? task.defaultWarmup;
   const base = { id: task.id, category: task.category, surface: task.surface, mode: task.mode, iterations, warmup };
 
+  const samples: PaperSample[] = [];
+  function result(fields: Omit<BenchmarkResult, keyof typeof base>): BenchmarkResult {
+    return { ...base, ...fields, ...(task.paper ? { paper: summarizePaper(task.paper, samples) } : {}) };
+  }
+
   try {
     if (task.setup) await task.setup(ctx);
     for (let i = 0; i < warmup; i += 1) {
       const worked = await task.run(-(i + 1));
-      if (!(worked > 0)) throw new Error("warmup iteration performed no work");
+      if (typeof worked === "number" ? !(worked > 0) : worked.outcome === "failure") throw new Error("warmup iteration performed no work");
     }
     const samplesMs: number[] = [];
     let ok = 0;
@@ -150,37 +160,43 @@ export async function measureTask(
       try {
         const worked = await task.run(i);
         const elapsed = performance.now() - started;
-        if (!(worked > 0)) throw new Error("iteration performed no work");
+        if (typeof worked !== "number") {
+          if (worked.outcome === "failure") throw new Error("paper replay failed");
+          samples.push(worked);
+          if (worked.outcome !== "fill") continue;
+        } else if (!(worked > 0)) throw new Error("iteration performed no work");
         samplesMs.push(elapsed);
         ok += 1;
-        workCount += worked;
+        workCount += typeof worked === "number" ? worked : 1;
       } catch (error) {
         if (error instanceof SkipBenchmarkError) {
-          return { ...base, status: "skipped", ok, errors, workCount, stats: null, reason: error.message.slice(0, 200) };
+          return result({ status: "skipped", ok, errors, workCount, stats: null, reason: error.message.slice(0, 200) });
         }
         errors += 1;
         firstError ??= boundedReason(ctx.env, error);
       }
     }
 
+    if (ok === 0 && !errors) {
+      return result({ status: "skipped", ok, errors, workCount, stats: null });
+    }
     if (ok === 0) {
-      return { ...base, status: "failed", ok, errors, workCount, stats: null, reason: firstError ?? "all iterations failed" };
+      return result({ status: "failed", ok, errors, workCount, stats: null, reason: firstError ?? "all iterations failed" });
     }
     const status = errors > 0 ? "failed" : "ok";
-    return {
-      ...base,
+    return result({
       status,
       ok,
       errors,
       workCount,
       stats: summarizeSamples(samplesMs),
       ...(firstError ? { reason: firstError } : {}),
-    };
+    });
   } catch (error) {
     if (error instanceof SkipBenchmarkError) {
-      return { ...base, status: "skipped", ok: 0, errors: 0, workCount: 0, stats: null, reason: error.message.slice(0, 200) };
+      return result({ status: "skipped", ok: 0, errors: 0, workCount: 0, stats: null, reason: error.message.slice(0, 200) });
     }
-    return { ...base, status: "failed", ok: 0, errors: 1, workCount: 0, stats: null, reason: boundedReason(ctx.env, error) };
+    return result({ status: "failed", ok: 0, errors: 1, workCount: 0, stats: null, reason: boundedReason(ctx.env, error) });
   } finally {
     if (task.teardown) await task.teardown().catch(() => undefined);
   }
@@ -203,9 +219,11 @@ export async function runSuite(tasks: readonly BenchmarkTask[], options: BenchOp
   for (const task of selected) {
     results.push(await measureTask(task, { env }, { iterations: options.iterations, warmup: options.warmup }));
   }
+  const timestamp = new Date().toISOString();
   return {
     schemaVersion: 1,
-    timestamp: new Date().toISOString(),
+    timestamp,
+    ...(results.some((row) => row.paper) ? { paperDayUtc: timestamp.slice(0, 10) } : {}),
     mode: options.mode,
     broadcast: false,
     host: hostInfo(),

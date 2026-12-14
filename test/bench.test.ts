@@ -203,3 +203,62 @@ test("live token benchmark fails when the vendor endpoint is unreachable instead
   assert.equal(report.results[0]?.status, "failed");
   assert.equal(report.results[0]?.errors, 1);
 });
+
+test("paper replay writes matched cold and warm rows with recorded quote ages", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "whale-paper-bench-"));
+  const out = path.join(dir, "daily.json");
+  try {
+    await runBenchmarks(parseBenchArgs(["--filter", "paper:", "--iterations", "4", "--warmup", "0", "--out", out]), {});
+    const report = JSON.parse(readFileSync(out, "utf8")) as BenchmarkReport;
+    assert.equal(report.paperDayUtc, report.timestamp.slice(0, 10));
+    assert.equal(report.broadcast, false);
+    assert.equal(report.results.length, 6);
+    for (const [strategy, age] of Object.entries({ lee: 120, fomo: 180, ichiro: 240 })) {
+      for (const phase of ["cold", "warm"]) {
+        const row = report.results.find(({ paper }) => paper?.strategy === strategy && paper.phase === phase);
+        assert.ok(row?.paper);
+        assert.equal(row.mode, "offline");
+        assert.equal(row.status, "ok", row.reason);
+        const skipped = strategy === "lee" ? 0 : 1;
+        assert.equal(row.ok, 4 - skipped);
+        assert.equal(row.errors, 0);
+        assert.equal(row.paper.skips, skipped);
+        assert.equal(row.paper.unpriced, skipped);
+        assert.equal(row.paper.quoteAge?.p50Ms, age);
+        assert.equal(row.paper.quoteAge?.p95Ms, age);
+        for (const stats of [row.stats, row.paper.queue, row.paper.quote]) {
+          assert.ok(stats && stats.p50Ms >= 0 && stats.p95Ms >= stats.p50Ms);
+        }
+      }
+    }
+    assert.match(formatTable(report), /failures +skips +unpriced +queue p50 +queue p95 +quote p50 +quote p95 +age p50 +age p95/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("paper statistics exclude warmups and count failures separately from skips", async () => {
+  const task: BenchmarkTask = {
+    id: "paper:test",
+    category: "paper",
+    surface: "core",
+    mode: "offline",
+    paper: { strategy: "lee", phase: "warm" },
+    defaultIterations: 5,
+    defaultWarmup: 1,
+    async run(i) {
+      if (i === 4) throw new Error("provider unavailable");
+      const outcome = (["fill", "skip", "unpriced", "failure"] as const)[i] ?? "fill";
+      return { outcome, queueMs: i + 1, quoteMs: 10 * (i + 1), quoteAgeMs: outcome === "fill" ? 50 : null };
+    },
+  };
+  const row = await measureTask(task, { env: {} });
+  assert.equal(row.status, "failed");
+  assert.equal(row.ok, 1);
+  assert.equal(row.errors, 2);
+  assert.equal(row.paper?.skips, 2);
+  assert.equal(row.paper?.unpriced, 1);
+  assert.equal(row.paper?.queue?.p50Ms, 2);
+  assert.equal(row.paper?.quote?.p95Ms, 29);
+  assert.equal(row.paper?.quoteAge?.p50Ms, 50);
+});
