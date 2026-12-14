@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { AppConfig } from "../config.js";
 import { createBinanceFuturesClient, type BinanceFuturesClient } from "./client.js";
 import { applySlippagePrice, computeNotionalUsd, sizeAlgoOrder, sizeOrder } from "./math.js";
+import { submitAlgoOrder, submitOrder } from "./submission.js";
 import { binancePerpInputSchema, type BinancePerpRequest, type SymbolFilters } from "./types.js";
 
 export { parseBinancePerp } from "./parse.js";
@@ -161,7 +162,7 @@ export async function runBinancePerp(request: BinancePerpRequest, deps: BinanceP
     case "order": {
       const blocked = gateWrite(request.mode, deps);
       if (blocked) return skip("order", blocked);
-      if (request.mode !== "paper") {
+      if (!request.reduceOnly && request.mode !== "paper") {
         const levErr = checkLeverageCap(deps, request.leverage);
         if (levErr) return skip("order", levErr);
       }
@@ -260,13 +261,10 @@ export async function runBinancePerp(request: BinancePerpRequest, deps: BinanceP
         margin = await client.setMarginType(request.symbol, "ISOLATED");
         leverage = await client.setLeverage(request.symbol, request.leverage);
       }
-      const order = await client.placeOrder(wireOrder);
       return {
         kind: "binance_perp",
         action: "order",
-        status: "sent",
-        broadcast: true,
-        order,
+        ...await submitOrder(client, wireOrder),
         ...(margin ? { margin } : {}),
         ...(leverage ? { leverage } : {}),
       };
@@ -323,7 +321,7 @@ export async function runBinancePerp(request: BinancePerpRequest, deps: BinanceP
         };
       }
       await client.assertOneWayMode();
-      const algoOrder = await client.placeAlgoOrder({
+      const result = await submitAlgoOrder(client, {
         symbol: request.symbol,
         side: request.side,
         type: request.type,
@@ -332,7 +330,7 @@ export async function runBinancePerp(request: BinancePerpRequest, deps: BinanceP
         reduceOnly: true,
         ...(request.clientAlgoId ? { clientAlgoId: request.clientAlgoId } : {}),
       });
-      return { kind: "binance_perp", action: "algo_order", status: "sent", broadcast: true, algoOrder };
+      return { kind: "binance_perp", action: "algo_order", ...result };
     }
     case "cancel": {
       const blocked = gateWrite(request.mode, deps);

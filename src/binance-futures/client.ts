@@ -1,6 +1,5 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import { redactText } from "../redact.js";
 import { withTimeout } from "../timeout.js";
 import { readVendorText, vendorResponse } from "../vendor-fetch.js";
 import {
@@ -97,17 +96,6 @@ export function extractSymbolFilters(raw: z.output<typeof rawExchangeInfoSchema>
   };
 }
 
-function parseBinanceError(text: string): { code: number | null; msg: string } {
-  try {
-    const parsed = JSON.parse(text) as { code?: unknown; msg?: unknown };
-    const code = typeof parsed.code === "number" ? parsed.code : null;
-    const msg = typeof parsed.msg === "string" ? parsed.msg : text.slice(0, 200);
-    return { code, msg };
-  } catch {
-    return { code: null, msg: text.slice(0, 200) };
-  }
-}
-
 export type PlaceOrderParams = {
   symbol: string;
   side: "BUY" | "SELL";
@@ -157,7 +145,6 @@ export function createBinanceFuturesClient(options: BinanceFuturesClientOptions 
   const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
   const fetchImpl = options.fetchImpl ?? fetch;
   const now = options.now ?? Date.now;
-  const secrets = [apiKey, apiSecret].filter((value): value is string => typeof value === "string" && value.length >= 8);
   const hasCredentials = Boolean(apiKey && apiSecret);
 
   function requireCredentials(): { apiKey: string; apiSecret: string } {
@@ -184,19 +171,24 @@ export function createBinanceFuturesClient(options: BinanceFuturesClientOptions 
     }
     const url = query.length > 0 ? `${baseUrl}${endpoint}?${query}` : `${baseUrl}${endpoint}`;
     return withTimeout(timeoutMs, async (signal) => {
-      const response = await vendorResponse(fetchImpl, url, { method, headers, signal });
-      const text = await readVendorText(response);
-      if (!response.ok) {
-        const parsed = parseBinanceError(text);
-        const safeMsg = redactText(parsed.msg, secrets);
+      let response: Response;
+      let body: unknown;
+      try {
+        response = await vendorResponse(fetchImpl, url, { method, headers, signal }, !signed);
+        body = JSON.parse(await readVendorText(response));
+      } catch {
+        throw new Error(`Binance Futures ${method} ${endpoint} failed without a readable response`);
+      }
+      const code = body && typeof body === "object" && "code" in body && typeof body.code === "number" ? body.code : null;
+      if (!response.ok || (code !== null && code < 0)) {
         throw new BinanceApiError(
-          `Binance Futures ${method} ${endpoint} failed (${response.status}${parsed.code !== null ? ` code ${parsed.code}` : ""}): ${safeMsg}`,
+          `Binance Futures ${method} ${endpoint} failed (${response.status}${code !== null ? ` code ${code}` : ""}): [redacted]`,
           response.status,
-          parsed.code,
-          safeMsg,
+          code,
+          "[redacted]",
         );
       }
-      return JSON.parse(text) as unknown;
+      return body;
     });
   }
 
@@ -317,7 +309,11 @@ export function createBinanceFuturesClient(options: BinanceFuturesClientOptions 
       reduceOnly: "true",
       ...(params.clientAlgoId ? { clientAlgoId: params.clientAlgoId } : {}),
     };
-    return rawAlgoOrderSchema.parse(await requestJson("POST", "/fapi/v1/algoOrder", query, true));
+    return rawAlgoOrderSchema.extend({
+      algoStatus: z.string(),
+      workingType: z.string(),
+      reduceOnly: z.boolean(),
+    }).parse(await requestJson("POST", "/fapi/v1/algoOrder", query, true));
   }
 
   async function cancelOrder(params: { symbol: string; orderId?: number; origClientOrderId?: string }): Promise<CancelOrderResult> {
