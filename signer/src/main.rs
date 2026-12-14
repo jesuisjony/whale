@@ -3,14 +3,16 @@ use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
 use whale_signer::{btc, evm, keystore, ledger, net, policy, run_job, solana};
+use zeroize::Zeroizing;
 
 const USAGE: &str = "whale-signer <init|address|upgrade|sign|connect|serve> --keystore FILE [--network NAME] [--policy FILE] [--ledger FILE]
-  init     create a new encrypted keystore (passphrase from WHALE_SIGNER_PASSPHRASE)
+  init     create a new encrypted keystore
   address  print the EVM and Solana addresses and the bitcoin public key; with --network bitcoin|testnet|signet|regtest, also the bitcoin address
-  upgrade  add the bitcoin public key to a keystore made before bitcoin support (passphrase from WHALE_SIGNER_PASSPHRASE)
+  upgrade  add the bitcoin public key to a keystore made before bitcoin support
   sign     read one job as JSON on stdin, check it against the policy, and sign it or refuse
   connect  register with a hosted gateway (--gateway URL --wallet ID --code CODE)
-  serve    answer jobs from a gateway or the local MCP queue (--gateway URL --policy FILE --ledger FILE [--once])";
+  serve    answer jobs from a gateway or the local MCP queue (--gateway URL --policy FILE --ledger FILE [--once])
+Unlock with WHALE_SIGNER_PASSPHRASE_FILE (Unix) or WHALE_SIGNER_PASSPHRASE_FD (Linux).";
 
 #[cfg(not(unix))]
 const NON_UNIX_KEYSTORE_WARNING: &str = "warning: this platform has no Unix file modes, so the keystore inherits the permissions of its directory";
@@ -60,8 +62,77 @@ fn write_private(path: &PathBuf, contents: &str) -> Result<(), String> {
         .map_err(|error| format!("cannot write {}: {error}", path.display()))
 }
 
-fn passphrase() -> Result<String, String> {
-    std::env::var("WHALE_SIGNER_PASSPHRASE").map_err(|_| "set WHALE_SIGNER_PASSPHRASE".to_string())
+#[cfg(unix)]
+fn private_file(path: std::ffi::OsString) -> Result<std::fs::File, String> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+
+    let file = std::fs::File::options()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+        .map_err(|_| "cannot open passphrase file")?;
+    let metadata = file
+        .metadata()
+        .map_err(|_| "cannot inspect passphrase file")?;
+    if !metadata.is_file()
+        || metadata.uid() != unsafe { libc::geteuid() }
+        || metadata.mode() & 0o077 != 0
+    {
+        return Err(
+            "passphrase file must be an owner-only regular file owned by the signer".into(),
+        );
+    }
+    Ok(file)
+}
+
+#[cfg(target_os = "linux")]
+fn inherited_file(value: std::ffi::OsString, command: &str) -> Result<std::fs::File, String> {
+    let fd = value
+        .to_str()
+        .and_then(|s| s.parse::<u32>().ok())
+        .filter(|&fd| fd >= 3 || (fd == 0 && command != "sign"))
+        .ok_or("invalid passphrase descriptor")?;
+    std::fs::File::open(format!("/proc/self/fd/{fd}"))
+        .map_err(|_| "cannot open passphrase descriptor".into())
+}
+
+#[cfg(unix)]
+fn read_passphrase(mut file: std::fs::File) -> Result<Zeroizing<String>, String> {
+    let mut secret = Zeroizing::new(String::new());
+    file.read_to_string(&mut secret)
+        .map_err(|_| "cannot read passphrase")?;
+    if secret.ends_with('\n') {
+        secret.pop();
+        if secret.ends_with('\r') {
+            secret.pop();
+        }
+    }
+    Ok(secret)
+}
+
+fn passphrase(_command: &str) -> Result<Zeroizing<String>, String> {
+    match (
+        std::env::var_os("WHALE_SIGNER_PASSPHRASE_FILE"),
+        std::env::var_os("WHALE_SIGNER_PASSPHRASE_FD"),
+    ) {
+        (Some(_), Some(_)) => Err("choose either a passphrase file or a descriptor".into()),
+        #[cfg(unix)]
+        (Some(path), None) => read_passphrase(private_file(path)?),
+        #[cfg(not(unix))]
+        (Some(_), None) => Err("passphrase files require Unix".into()),
+        #[cfg(target_os = "linux")]
+        (None, Some(value)) => read_passphrase(inherited_file(value, _command)?),
+        #[cfg(not(target_os = "linux"))]
+        (None, Some(_)) => Err("passphrase descriptors require Linux".into()),
+        (None, None) => {
+            let secret = std::env::var("WHALE_SIGNER_PASSPHRASE")
+                .map_err(|_| "configure a signer passphrase")?;
+            eprintln!(
+                "warning: WHALE_SIGNER_PASSPHRASE can leak through inherited environments. Prefer a private file or descriptor."
+            );
+            Ok(Zeroizing::new(secret))
+        }
+    }
 }
 
 fn create_private(path: &PathBuf) -> Result<std::fs::File, String> {
@@ -114,7 +185,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             #[cfg(not(unix))]
             eprintln!("{NON_UNIX_KEYSTORE_WARNING}");
             let keys = keystore::generate()?;
-            let sealed = keystore::seal(&keys, &passphrase()?)?;
+            let sealed = keystore::seal(&keys, &passphrase(command)?)?;
             create_private(&keystore_path)?
                 .write_all(sealed.to_string().as_bytes())
                 .map_err(|error| format!("cannot write the keystore: {error}"))?;
@@ -147,7 +218,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
         }
         "upgrade" => {
             let mut file = read_json(&keystore_path)?;
-            let keys = keystore::open(&file, &passphrase()?)?;
+            let keys = keystore::open(&file, &passphrase(command)?)?;
             let public = keystore::bitcoin_public_key(&keys.evm);
             match file.get("bitcoinPublicKey") {
                 Some(existing) if existing.as_str() == Some(public.as_str()) => {}
@@ -170,7 +241,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
                 &flag(args, "--policy").ok_or("sign needs --policy")?,
             )?)?;
             let ledger_path = flag(args, "--ledger").ok_or("sign needs --ledger")?;
-            let keys = keystore::open(&read_json(&keystore_path)?, &passphrase()?)?;
+            let keys = keystore::open(&read_json(&keystore_path)?, &passphrase(command)?)?;
             let mut input = String::new();
             std::io::stdin()
                 .read_to_string(&mut input)
@@ -188,7 +259,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             let gateway = net::Gateway::new(&text_flag(args, "--gateway").ok_or(USAGE)?)?;
             let wallet = text_flag(args, "--wallet").ok_or(USAGE)?;
             let code = text_flag(args, "--code").ok_or(USAGE)?;
-            let keys = keystore::open(&read_json(&keystore_path)?, &passphrase()?)?;
+            let keys = keystore::open(&read_json(&keystore_path)?, &passphrase(command)?)?;
             let message = net::registration_message(&wallet, &code);
             let body = serde_json::json!({
                 "code": code,
@@ -218,7 +289,7 @@ fn run(args: &[String]) -> Result<ExitCode, String> {
             let ledger_path = flag(args, "--ledger").ok_or("serve needs --ledger")?;
             let token = std::fs::read_to_string(token_file(args, &keystore_path))
                 .map_err(|_| "no token file; run connect first")?;
-            let keys = keystore::open(&read_json(&keystore_path)?, &passphrase()?)?;
+            let keys = keystore::open(&read_json(&keystore_path)?, &passphrase(command)?)?;
             let once = args.iter().any(|arg| arg == "--once");
             loop {
                 match gateway.next_job(token.trim(), if once { 0 } else { 25 }) {

@@ -1,17 +1,55 @@
 # whale-signer
 
-The `self_hosted` signing level from [ADR 0003](../docs/adr/0003-hosted-control-plane.md). The keys and the policy live on the user's machine. Whale can ask for a signature. It cannot read a key, edit the policy, or reset the daily totals.
+## Default VPS deployment
+
+Run the local Rust signer on the bot VPS under a dedicated service user. This is the [self-hosted custody model](../docs/adr/0003-hosted-control-plane.md). Turnkey is an opt-in managed alternative.
+
+Keep the signer directory private (mode 0700). Only the signer user should have access to the encrypted keystore, unlock input, policy and ledger. Run the bot and MCP server under a different user with a separate service environment. Leave broadcast disabled.
+
+### Unlock the signer
+
+On Unix, set `WHALE_SIGNER_PASSPHRASE_FILE` in the signer service to a regular file owned by the signer user with mode 0400 or 0600. The signer rejects symlinks and group or other permissions. For example, put these directives in the signer's systemd service and keep the source file readable only by root.
+
+```ini
+[Service]
+User=whale-signer
+LoadCredential=unlock:/etc/whale-signer/unlock
+Environment=WHALE_SIGNER_PASSPHRASE_FILE=%d/unlock
+```
+
+On Linux, a launcher can instead pass a readable file or pipe and set `WHALE_SIGNER_PASSPHRASE_FD` to its inherited descriptor number (3 or higher). The signer opens it through `/proc/self/fd` and reads to EOF. Close the pipe writer after delivery. Descriptor 0 also works except for `sign`, which reads the job from stdin.
+
+Use at least 12 UTF-8 characters. File and descriptor input drop one trailing LF or CRLF. Configure only one source. An invalid source stops the command. With neither configured, the signer accepts the legacy `WHALE_SIGNER_PASSPHRASE` value and warns on stderr. Remove that variable from shared environments.
 
 ## Use
 
 ```bash
 cargo build --release --locked
-export WHALE_SIGNER_PASSPHRASE='at least twelve characters'
+export WHALE_SIGNER_PASSPHRASE_FILE=/run/credentials/whale-signer.service/unlock
 ./target/release/whale-signer init --keystore keystore.json
 ./target/release/whale-signer address --keystore keystore.json
 ./target/release/whale-signer address --keystore keystore.json --network bitcoin
 ./target/release/whale-signer sign --keystore keystore.json --policy policy.json --ledger ledger.json < job.json
 ```
+
+### Connect the local bot
+
+1. As the signer user, save the output of `whale-signer address --keystore keystore.json` as `public.json`. Give the bot a copy of only this public file in its own directory.
+2. Generate a random queue token of at least 32 characters. Install separate copies as `keystore.token` beside the signer's keystore and `public.token` beside the bot's public file. Give each copy mode 0600 and its respective service owner.
+3. Set `WHALE_SIGNER_KEYSTORE` in the bot service to the absolute path of `public.json`. Start the local MCP server. It queues jobs on loopback and authenticates the signer with the token.
+4. Run the signer from its private directory. It polls the queue and applies its own policy before signing.
+
+```bash
+./target/release/whale-signer serve --keystore keystore.json --gateway http://127.0.0.1:8790 --policy policy.json --ledger ledger.json
+```
+
+Check that the bot user can read its public file and token and cannot read the signer's files.
+
+### Offline restore drill
+
+From the signer directory, run `cargo test --locked --offline --test cli offline_restore` on Unix after fetching dependencies. The test creates a disposable keystore, backs it up, removes the original and restores the encrypted copy. It derives all three public identities and verifies a signed challenge against the original Solana identity. It needs no deployed files or network service. Keep real encrypted backups and their unlock material separately under owner control.
+
+### Optional hosted gateway
 
 To work with a hosted gateway, ask the dashboard for a connection code (it takes your passkey), then:
 
@@ -19,14 +57,6 @@ To work with a hosted gateway, ask the dashboard for a connection code (it takes
 ./target/release/whale-signer connect --keystore keystore.json --gateway https://<gateway> --wallet <wallet id> --code wreg_...
 ./target/release/whale-signer serve --keystore keystore.json --gateway https://<gateway> --policy policy.json --ledger ledger.json
 ```
-
-To work with the local Whale MCP server instead, write a random token of at least 32 characters to `keystore.token` with mode 0600, start the MCP server with `WHALE_SIGNER_KEYSTORE=keystore.json`, then:
-
-```bash
-./target/release/whale-signer serve --keystore keystore.json --gateway http://127.0.0.1:8790 --policy policy.json --ledger ledger.json
-```
-
-The MCP server reads only the public addresses from the keystore. It never holds the passphrase or the policy.
 
 `connect` signs the registration text (wallet id plus code) with both keys. The EVM key uses EIP-191. The gateway checks both signatures before it takes these addresses, and stores the returned token next to the keystore with owner-only permissions. `serve` long-polls `/signer/v1/jobs` over https, so no inbound port is opened. It checks each job with the same code as `sign` and posts the decision back. `--once` handles at most one job, for testing.
 
@@ -47,7 +77,7 @@ A keystore made before bitcoin support has no `bitcoinPublicKey`. Run `upgrade` 
 ./target/release/whale-signer upgrade --keystore keystore.json
 ```
 
-`upgrade` opens the keystore with `WHALE_SIGNER_PASSPHRASE` and derives the key from the sealed secret. It writes a temporary file with mode 0600, flushes it, and renames it over the keystore, so a crash leaves the old file or the new one. A second run changes nothing. If the file already has a `bitcoinPublicKey` that does not match the sealed key, `upgrade` refuses and leaves the file unchanged.
+`upgrade` opens the keystore with the configured unlock source and derives the key from the sealed secret. It writes a temporary file with mode 0600, flushes it, and renames it over the keystore, so a crash leaves the old file or the new one. A second run changes nothing. If the file already has a `bitcoinPublicKey` that does not match the sealed key, `upgrade` refuses and leaves the file unchanged.
 
 ## Jobs
 
