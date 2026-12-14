@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { addressKey, dexscreenerSlugMap, quoteAssetOf, type QuoteAssets } from "../chains.js";
+import { addressKey, quoteAssetOf, type QuoteAssets } from "../chains.js";
 import type { AppConfig } from "../config.js";
 import type { SwapIntent } from "../domain.js";
 import type { ExecutorDeps } from "../executor.js";
 import type { Liquidity } from "../limits.js";
-import { withTimeout } from "../timeout.js";
-import { readVendorText, vendorResponse } from "../vendor-fetch.js";
+import { readPairs } from "../pairs.js";
 
 export type LiquidityOf = (token: { chainKey: string; address: string }) => Promise<number | null>;
 
@@ -40,23 +39,11 @@ export function deepestQuotedPoolUsd(pairs: readonly Pair[], chainKey: string, s
 }
 
 export function dexscreenerLiquidity(config: LiquidityConfig, fetchImpl: typeof fetch = fetch): LiquidityOf {
-  const slugs = new Map<string, string>();
-  for (const [slug, chainKey] of dexscreenerSlugMap(config.dexscreenerSlugOverrides)) slugs.set(chainKey, slug);
-  const base = config.dexscreenerBase.replace(/\/$/, "");
   return async ({ chainKey, address }) => {
-    const slug = slugs.get(chainKey);
-    if (!slug) return null;
-    try {
-      const pairs = await withTimeout(config.priceTimeoutMs, async (signal) => {
-        const url = `${base}/token-pairs/v1/${encodeURIComponent(slug)}/${encodeURIComponent(address)}`;
-        const response = await vendorResponse(fetchImpl, url, { signal });
-        if (!response.ok) throw new Error(`liquidity lookup failed ${response.status}`);
-        return pairsSchema.parse(JSON.parse(await readVendorText(response)));
-      });
-      return deepestQuotedPoolUsd(pairs, chainKey, slug, address, config.quoteAssets);
-    } catch {
-      return null;
-    }
+    const found = await readPairs(config, chainKey, address, fetchImpl).catch(() => null);
+    if (!found) return null;
+    const pairs = pairsSchema.safeParse(found.pairs);
+    return pairs.success ? deepestQuotedPoolUsd(pairs.data, chainKey, found.slug, address, config.quoteAssets) : null;
   };
 }
 

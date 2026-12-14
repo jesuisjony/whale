@@ -3,6 +3,8 @@ import { rememberApproval } from "./approvals.js";
 import { configuredBitcoinSender, HELD, type BitcoinOverrides, type BitcoinSendResult, type SendBitcoin } from "./bitcoin/send.js";
 import { chainByKey } from "./chains.js";
 import { capFields, dailyCapReason, perTxRefusal } from "./caps.js";
+import { resolvePairs } from "./pairs.js";
+import { fundingAssets } from "./portfolio.js";
 import { swapIntent, type WalletCommand } from "./commands.js";
 import { configSecrets, loadConfig, withdrawListed, type AppConfig } from "./config.js";
 import { delayed, DelayedTransfer, spotOutcome, type SpotOutcome } from "./spot-outcome.js";
@@ -81,25 +83,29 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
   }
 
   async function swap(command: Extract<LocalSend, { kind: "swap" }>): Promise<LocalSendResult> {
-    for (const chainKey of [command.sell.chainKey, command.buy.chainKey]) {
+    for (const chainKey of command.sell === "auto" ? [command.buy.chainKey] : [command.sell.chainKey, command.buy.chainKey]) {
       const spec = chainByKey(chainKey);
       if (!spec) return { kind: "swap", status: "skipped", reason: `chain ${chainKey} is disabled`, broadcast: false, jobs: [], txs: [] };
       const blocked = sendBlock("live", tierFor, spec.key, config.enabledChainKeys, false);
       if (blocked) return { kind: "swap", status: "skipped", reason: blocked, broadcast: false, jobs: [], txs: [] };
     }
-    const priceOf = await usdPrices(config, [command.sell, command.buy]);
-    if (priceOf(holdingOf(command.sell)) === null) return { kind: "swap", status: "skipped", reason: `no USD price for ${command.sell.symbol}, so the caps cannot be checked`, broadcast: false, jobs: [], txs: [] };
+    const assets = command.sell === "auto" ? fundingAssets(command.buy, config.quoteAssets) : [command.sell];
+    const base = swapIntent(command, Date.now(), assets);
+    const [priceOf, pairMap] = await Promise.all([
+      usdPrices(config, [...assets, command.buy]),
+      resolvePairs(config, command.buy.chainKey, command.buy.address),
+    ]);
+    if (command.sell !== "auto" && priceOf(holdingOf(command.sell)) === null) return { kind: "swap", status: "skipped", reason: `no USD price for ${command.sell.symbol}, so the caps cannot be checked`, broadcast: false, jobs: [], txs: [] };
     const buyPriceUsd = priceOf(holdingOf(command.buy));
     if (buyPriceUsd === null) return { kind: "swap", status: "skipped", reason: `no USD price for ${command.buy.symbol}, so the minimum output cannot be checked`, broadcast: false, jobs: [], txs: [] };
     const jobs: SignerJobRecord[] = [];
     const signer = signerFor(jobs);
-    const base = swapIntent(command, Date.now());
-    const top = { poolAddress: "", dex: "whale-price", chainKey: command.buy.chainKey, baseSymbol: command.buy.symbol, baseAddress: command.buy.address, quoteSymbol: "USD", quoteAddress: "", liquidityUsd: 0, priceUsd: buyPriceUsd, baseDecimals: command.buy.decimals };
-    const intent = { ...base, token: { ...base.token, pairMap: { pools: [], top } }, holdings: base.holdings.map((holding) => ({ ...holding, native: isNativeAsset(command.sell) })) };
+    const intent = { ...base, token: { ...base.token, pairMap } };
     let uncertain: TxRecord | undefined;
     const report = await executor.execute(intent, {
       mode: "live",
       priceOf,
+      buyPriceUsd,
       send: async (request, onTx) => {
         let latest: TxRecord | undefined;
         try {

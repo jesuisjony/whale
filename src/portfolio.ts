@@ -1,8 +1,10 @@
 import { addressFitsChain } from "./balances.js";
 import { btcHolding } from "./bitcoin/read.js";
 import { BITCOIN_KEY } from "./bitcoin/wallet.js";
-import { chainByKey } from "./chains.js";
-import type { BitcoinWalletView } from "./commands.js";
+import { NATIVE_ADDRESS } from "./broadcast/shared.js";
+import { WSOL_MINT } from "./signing-policy.js";
+import { addressKey, chainByKey, type QuoteAssets } from "./chains.js";
+import type { Asset, BitcoinWalletView } from "./commands.js";
 import type { Holding } from "./domain.js";
 import type { PriceOf } from "./prices.js";
 import { rpcReason } from "./rpc-reason.js";
@@ -99,4 +101,20 @@ export function portfolio(reads: readonly ChainHoldings[], priceOf: PriceOf): Po
   });
   const usd = chains.reduce((sum, chain) => sum + (chain.status === "read" ? chain.usd : 0), 0);
   return { kind: "portfolio", status: "read", chains, total: { usd, excluded } };
+}
+
+export function fundingAssets(buy: Asset, quotes: QuoteAssets): Asset[] {
+  const spec = chainByKey(buy.chainKey);
+  if (!spec) return [];
+  const solana = spec.chain.kind === "solana";
+  const native = { symbol: spec.nativeSymbol, address: solana ? WSOL_MINT : NATIVE_ADDRESS, decimals: solana ? 9 : 18 };
+  const seen = new Set([addressKey(spec.key, buy.address)]);
+  const assets: Asset[] = [];
+  for (const asset of [native, ...(quotes[spec.key] ?? [])]) {
+    const key = addressKey(spec.key, asset.address);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    assets.push({ ...asset, chainKey: spec.key, chain: spec.chain });
+  }
+  return assets;
 }

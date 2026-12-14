@@ -1,3 +1,4 @@
+import { coversSell, fundedSellUnits } from "./swap-sizing.js";
 import { holdingFitsChain } from "./balances.js";
 import { addressKey, quoteAssetOf, type QuoteAsset, type QuoteAssets } from "./chains.js";
 import type { Holding, Hop, PairMap, Pool, PricedRoute, RoutePlan, RouteQuote } from "./domain.js";
@@ -16,12 +17,14 @@ export function sellBaseUnits(human: number, decimals: number): string {
   return BigInt(`${whole}${frac}`).toString();
 }
 
-function sizedHuman(holding: Holding, minNativeReserve: number, notionalUsd: number): number {
-  const spendable = spendableAmount(holding, minNativeReserve);
-  if (!(spendable > 0) || !(holding.amount > 0) || !(holding.usd > 0)) return 0;
-  const spendableUsd = holding.usd * (spendable / holding.amount);
-  if (!Number.isFinite(spendableUsd) || spendableUsd + 1e-8 < notionalUsd) return 0;
-  return spendable * (notionalUsd / spendableUsd);
+function fundedAmount(holding: Holding, minNativeReserve: number, notionalUsd: number): string | null {
+  if (!Number.isFinite(holding.amount) || holding.amount <= 0 || holding.usd <= 0) return null;
+  const price = holding.usd / holding.amount;
+  if (holding.decimals === undefined) return spendableAmount(holding, minNativeReserve) * price >= notionalUsd ? "0" : null;
+  const amount = fundedSellUnits(notionalUsd, price, holding.decimals);
+  if (amount === "0") return null;
+  const balance = holding.raw === undefined ? holding.amount : BigInt(holding.raw);
+  return coversSell(balance, holding.native ? minNativeReserve : 0, holding.decimals, amount) ? amount : null;
 }
 
 function hop(holding: Holding, sellAmount: string, buySymbol: string, buyAddress: string): Hop {
@@ -36,12 +39,17 @@ function hop(holding: Holding, sellAmount: string, buySymbol: string, buyAddress
   };
 }
 
-function deepestAllowedQuote(pairMap: PairMap, quoteAssets: QuoteAssets): { pool: Pool; asset: QuoteAsset } | null {
+function allowedQuotes(pairMap: PairMap, quoteAssets: QuoteAssets, tokenAddress: string, chainKey?: string) {
+  const quotes = new Map<string, { pool: Pool; asset: QuoteAsset }>();
   for (const pool of pairMap.pools) {
+    if (chainKey && pool.chainKey !== chainKey) continue;
+    const token = addressKey(pool.chainKey, tokenAddress);
+    const quote = addressKey(pool.chainKey, pool.quoteAddress);
+    if (addressKey(pool.chainKey, pool.baseAddress) !== token || quote === token || !(pool.liquidityUsd > 0)) continue;
     const asset = quoteAssetOf(quoteAssets, pool.chainKey, pool.quoteAddress);
-    if (asset) return { pool, asset };
+    if (asset && !quotes.has(quote)) quotes.set(quote, { pool, asset });
   }
-  return null;
+  return quotes;
 }
 
 export function planRoutes(input: {
@@ -56,37 +64,42 @@ export function planRoutes(input: {
   chainKey?: string;
 }): RoutePlan[] {
   const plans: RoutePlan[] = [];
-  const via = deepestAllowedQuote(input.pairMap, input.quoteAssets);
+  const quotes = allowedQuotes(input.pairMap, input.quoteAssets, input.tokenAddress, input.chainKey);
+  const ids = new Set<string>();
+  function planId(id: string, addresses: string): string {
+    if (ids.has(id)) return `${id}:${addresses}`;
+    ids.add(id);
+    return id;
+  }
   for (const holding of input.holdings) {
     if (input.chainKey && holding.native && !holdingFitsChain(holding, input.chainKey)) continue;
     if (input.chainKey && holding.chainKey && holding.chainKey !== input.chainKey) continue;
-    let sellAmount = input.sellAmount;
-    if (sellAmount === undefined) {
-      const human = sizedHuman(holding, input.minNativeReserve, input.notionalUsd);
-      if (!(human > 0)) continue;
-      sellAmount = holding.decimals === undefined ? "0" : sellBaseUnits(human, holding.decimals);
-    }
+    const chainKey = input.chainKey ?? holding.chainKey ?? "";
+    const sell = addressKey(chainKey, holding.address);
+    if (sell === addressKey(chainKey, input.tokenAddress)) continue;
+    const sellAmount = input.sellAmount ?? fundedAmount(holding, input.minNativeReserve, input.notionalUsd);
+    if (sellAmount === null) continue;
     const direct = hop(holding, sellAmount, input.tokenSymbol, input.tokenAddress);
-    plans.push({ id: `agg:${direct.sellSymbol}`, kind: "aggregator", hop: direct });
-    if (!via) continue;
-    const quote = via.asset.symbol.toUpperCase();
-    const chainKey = via.pool.chainKey;
-    if (quote === direct.sellSymbol || addressKey(chainKey, holding.address) === addressKey(chainKey, via.asset.address)) continue;
-    plans.push({
-      id: `two:${direct.sellSymbol}:${quote}`,
-      kind: "two_hop",
-      first: hop(holding, sellAmount, quote, via.asset.address),
-      second: {
-        sellSymbol: quote,
-        sellAddress: via.asset.address,
-        buySymbol: direct.buySymbol,
-        buyAddress: direct.buyAddress,
-        sellAmount: "0",
-        sellDecimals: via.asset.decimals,
-      },
-      quotePriceUsd: via.pool.quotePriceUsd ?? null,
-      quoteDecimals: via.asset.decimals,
-    });
+    plans.push({ id: planId(`agg:${direct.sellSymbol}`, sell), kind: "aggregator", hop: direct });
+    for (const [address, via] of quotes) {
+      if (address === addressKey(via.pool.chainKey, holding.address)) continue;
+      const quote = via.asset.symbol.toUpperCase();
+      plans.push({
+        id: planId(`two:${direct.sellSymbol}:${quote}`, `${sell}:${address}`),
+        kind: "two_hop",
+        first: hop(holding, sellAmount, quote, via.asset.address),
+        second: {
+          sellSymbol: quote,
+          sellAddress: via.asset.address,
+          buySymbol: direct.buySymbol,
+          buyAddress: direct.buyAddress,
+          sellAmount: "0",
+          sellDecimals: via.asset.decimals,
+        },
+        quotePriceUsd: via.pool.quotePriceUsd ?? null,
+        quoteDecimals: via.asset.decimals,
+      });
+    }
   }
   return plans;
 }

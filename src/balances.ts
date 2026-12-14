@@ -111,9 +111,10 @@ export async function holdingsForTrade(
       } catch {
         return "failed";
       }
+      const raw = typeof amount === "bigint" ? amount.toString() : undefined;
       if (typeof amount === "bigint") amount = Number(amount) / 10 ** (holding.decimals ?? (tradeChainKey === "solana" ? 9 : 18));
       if (amount === null || !Number.isFinite(amount) || amount < 0) return "failed";
-      return applyBalance(holding, amount, unitUsd);
+      return applyBalance({ ...holding, raw }, amount, unitUsd);
     }),
   );
   const holdings = rows.filter((row): row is Holding => typeof row !== "string");

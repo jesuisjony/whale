@@ -202,11 +202,13 @@ export async function quotePlan(intent: SwapIntent, token: SwapIntent["token"], 
   });
   const context = {
     spentUsd: intent.notionalUsd,
-    priceUsd: intent.token.pairMap.top?.priceUsd ?? null,
+    priceUsd: deps.buyPriceUsd ?? intent.token.pairMap.top?.priceUsd ?? null,
     decimals: await buyDecimals(token, deps),
   };
-  const quoted = await Promise.all(plans.map((plan) => quoteOnePlan(intent, token, plan, context, deps)));
-  const quotes = quoted.filter((quote): quote is PricedRoute => quote !== null);
+  const quoted = await Promise.allSettled(plans.map((plan) => quoteOnePlan(intent, token, plan, context, deps)));
+  const quotes = quoted.flatMap((result) => result.status === "fulfilled" && result.value ? [result.value] : []);
+  const failed = quoted.find((result) => result.status === "rejected");
+  if (!quotes.length && failed) throw failed.reason;
   const unsized =
     plans.length > 0 &&
     plans.every((plan) => (plan.kind === "aggregator" ? plan.hop.sellAmount === "0" : plan.first.sellAmount === "0"));

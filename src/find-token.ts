@@ -3,6 +3,8 @@ import { jupiterHeaders, lifiHeaders } from "./aggregators/shared.js";
 import { addressFitsChain } from "./balances.js";
 import { QUOTE_ASSETS, addressKey, type ChainSpec, type QuoteAsset } from "./chains.js";
 import type { AppConfig } from "./config.js";
+import type { PairMap } from "./domain.js";
+import { resolvePairs } from "./pairs.js";
 import { knownChain, parseRequest } from "./schemas.js";
 import { BRIDGE_TOKENS } from "./signing-policy/bridge-tokens.js";
 import { withTimeout } from "./timeout.js";
@@ -10,7 +12,7 @@ import { readVendorText, vendorResponse } from "./vendor-fetch.js";
 
 export type VendorSource = "lifi" | "jupiter";
 
-type TokenFields = { chainKey: string; address: string; symbol: string; decimals: number; name: string | null };
+type TokenFields = { pairMap?: PairMap; chainKey: string; address: string; symbol: string; decimals: number; name: string | null };
 
 export type TokenMatch = TokenFields & ({ source: "whale"; verified: true } | { source: VendorSource; verified: false });
 
@@ -30,8 +32,8 @@ const VENDOR_TIMEOUT_MS = 10_000;
 const VENDOR_NAMES: Readonly<Record<VendorSource, string>> = { lifi: "LI.FI", jupiter: "Jupiter" };
 
 export const findTokenRequestSchema = z
-  .strictObject({ chainKey: knownChain, symbol: z.string().trim().min(1).max(SYMBOL_CHARS) })
-  .transform(({ chainKey, symbol }) => ({ chain: chainKey, symbol }));
+  .strictObject({ chainKey: knownChain, symbol: z.string().trim().min(1).max(SYMBOL_CHARS), includePools: z.boolean().optional() })
+  .transform(({ chainKey, ...rest }) => ({ chain: chainKey, ...rest }));
 
 export type FindTokenRequest = z.output<typeof findTokenRequestSchema>;
 
@@ -141,12 +143,17 @@ export async function findToken(config: AppConfig, request: FindTokenRequest, fe
     }
   }
   const matches = firstPerAddress(chain.key, symbol, [...canonical, ...listed]);
+  if (request.includePools) {
+    await Promise.all(matches.map(async (match) => {
+      match.pairMap = await resolvePairs(config, chain.key, match.address, fetchImpl);
+    }));
+  }
   return { kind: "find_token", chainKey: chain.key, symbol, matches, ambiguous: matches.length > 1, unavailable };
 }
 
 export const FIND_TOKEN_TOOL = {
   name: "find_token",
   description:
-    "Find the token for a symbol on one chain before you use its address. symbol matches case-insensitively. It returns every match with its chainKey, address, symbol, decimals, name, source, and verified. verified is true only for Whale's built-in tokens (source whale), which come first. Matches from LI.FI's token list on an EVM chain or Jupiter's token search on Solana have verified false. A lookalike with the same symbol and another address is listed as one of them and never replaces a built-in token. ambiguous is true when there is more than one match: Whale never picks one, so ask the user which address to use. A symbol with no match returns an empty matches list, not an error. A token list that cannot be read is named in unavailable with the reason, and the built-in matches still return. It only reads: it signs nothing, sends nothing, and moves no money.",
+    "Find the token for a symbol on one chain before you use its address. symbol matches case-insensitively. Set includePools to true to read each contract’s Dexscreener pairMap. pools lists quote assets in descending liquidity order. top is the deepest pool or null if no pools are available. It returns every match with its chainKey, address, symbol, decimals, name, source, and verified. verified is true only for Whale's built-in tokens (source whale), which come first. Matches from LI.FI's token list on an EVM chain or Jupiter's token search on Solana have verified false. A lookalike with the same symbol and another address is listed as one of them and never replaces a built-in token. ambiguous is true when there is more than one match: Whale never picks one, so ask the user which address to use. A symbol with no match returns an empty matches list, not an error. A token list that cannot be read is named in unavailable with the reason, and the built-in matches still return. It only reads: it signs nothing, sends nothing, and moves no money.",
   inputSchema: z.toJSONSchema(findTokenRequestSchema, { io: "input" }),
 } as const;
