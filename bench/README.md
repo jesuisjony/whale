@@ -2,6 +2,35 @@
 
 Times whale's hot paths in dry-run against a local mock of every vendor and RPC, so network I/O does not dominate.
 
+## Replay paper requests offline
+
+Run the paper suite from the repository root. The trailing colon selects only the strategy rows.
+
+```sh
+bun run bench --filter paper: --out paper-day.json
+```
+
+Add `--json` for JSON on stdout. Use `--compare paper-day.json` on a later run to compare fill latency. Use the same iteration count, warmup count, fixtures and host for both runs.
+
+The suite calls Whale's paper handlers with fixed requests and synthetic provider recordings. Lee submits a Binance perpetual order. Fomo swaps on Solana. Ichiro submits a forward paper swap on Base. Every fourth swap lacks a price so the report exercises unpriced skips. These fixtures describe local replay conditions. They cannot establish live provider latency or strategy performance.
+
+Each strategy has two rows. Cold decodes provider data on each request. Warm reuses decoded data even with `--warmup 0`. Both run in the same process. Warmup requests do not contribute samples.
+
+### Read the daily JSON
+
+Save one report per UTC day. `paperDayUtc` is the run completion date. Select `results[]` by `paper.strategy` and `paper.phase`. Each report covers one invocation. Whale keeps no history. Strategy repositories own signal timing, booking and PnL.
+
+| Field | Meaning |
+| --- | --- |
+| `ok`, `errors`, `paper.skips` | Fills, failures and skipped requests. A failure makes the command exit nonzero. |
+| `paper.unpriced` | Skips with no price, already included in `paper.skips`. |
+| `stats` | End-to-end time for fills, including queue and quote. |
+| `paper.queue` | Event loop wait before dispatch for fills and skips. |
+| `paper.quote` | Local provider lookup time for fills and skips, including cold decoding. |
+| `paper.quoteAge` | Age at replay in the recorded timeline. Missing prices contribute no age. |
+
+Read `p50Ms` for the median and `p95Ms` for the 95th percentile. An empty distribution is `null`. Queue and quote percentiles describe separate distributions and need not sum to total latency.
+
 ## Run it
 
 ```sh
