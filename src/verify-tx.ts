@@ -4,6 +4,7 @@ import { readEsploraTxDetail } from "./bitcoin/esplora.js";
 import { BITCOIN_KEY, bitcoinWallet, destinationScript } from "./bitcoin/wallet.js";
 import { chainByKey, type ChainSpec } from "./chains.js";
 import { configSecrets, type AppConfig } from "./config.js";
+import { verifiedOutcome, type SpotOutcome } from "./spot-outcome.js";
 import { redactError } from "./redact.js";
 import { rpcReason } from "./rpc-reason.js";
 import { keystorePublic } from "./whale-signer.js";
@@ -44,6 +45,17 @@ export async function verifyTx(
   request: VerifyTxRequest,
   fetchImpl: typeof fetch = fetch,
   readers: VerifyTxReaders = {},
+): Promise<VerifyTxResult & { outcome: SpotOutcome }> {
+  const result = await readTx(config, env, request, fetchImpl, readers);
+  return { ...result, outcome: verifiedOutcome(result) };
+}
+
+async function readTx(
+  config: AppConfig,
+  env: NodeJS.ProcessEnv,
+  request: VerifyTxRequest,
+  fetchImpl: typeof fetch,
+  readers: VerifyTxReaders,
 ): Promise<VerifyTxResult> {
   const wallet = resolveWallet(config, env, request);
   const secrets = configSecrets(config);
@@ -79,6 +91,6 @@ export async function verifyTx(
 export const VERIFY_TX_TOOL = {
   name: "verify_tx",
   description:
-    "Verify a transaction hash or signature on-chain through the configured RPCs (EVM receipt and status, Solana signature status, Bitcoin through the Esplora indexer). Returns status (confirmed, failed, pending, or not_found), the block or slot, confirmations, and the wallet's balance change for the native asset and each token the transaction touched when it can be derived from the receipt or pre/post token balances. not_found is not failed: it means the transaction may still be pending or was dropped. Optional address overrides the configured wallet address for deriving balance changes. It only reads: it signs nothing, sends nothing, and moves no money.",
+    "Verify a transaction hash or signature on-chain through the configured RPCs (EVM receipt and status, Solana signature status, Bitcoin through the Esplora indexer). Returns status (confirmed, failed, pending, or not_found), the block or slot, confirmations, and the wallet's balance change for the native asset and each token the transaction touched when it can be derived from the receipt or pre/post token balances. not_found is not failed: it means the transaction may still be pending or was dropped. For reconciliation, outcome.state is confirmed, reverted, or delayed. Only confirmed outcomes include outcome.delta. Optional address overrides the configured wallet address for deriving balance changes. It only reads: it signs nothing, sends nothing, and moves no money.",
   inputSchema: z.toJSONSchema(verifyTxRequestSchema, { io: "input" }),
 } as const;
