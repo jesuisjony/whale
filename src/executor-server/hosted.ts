@@ -39,8 +39,7 @@ async function defaultDeps(command: WalletCommand, hosted: HostedCommand): Promi
     };
   }
   const { commandDeps } = await import("../command-callers.js");
-  const deps = commandDeps(process.env, command);
-  return { ...(deps.quote ? { quote: deps.quote } : {}), ...(deps.readBalance ? { readBalance: deps.readBalance } : {}) };
+  return commandDeps(process.env, command);
 }
 
 export function registerHostedRoutes(
@@ -55,6 +54,8 @@ export function registerHostedRoutes(
     const command = walletCommandOf(hosted);
     const deps = await depsFor(command, hosted);
     const result = await run(command, {
+      ...(deps.swapLimits ? { swapLimits: deps.swapLimits } : {}),
+      ...(deps.paperSell ? { paperSell: deps.paperSell } : {}),
       ...(deps.quote ? { quote: deps.quote } : {}),
       ...(deps.readBalance ? { readBalance: deps.readBalance } : {}),
       ...(deps.bridge ? { bridge: deps.bridge } : {}),
@@ -69,7 +70,7 @@ export function registerHostedRoutes(
   app.post("/hosted/commands", { config: { rateLimit: false } }, async (request, reply) => {
     if (!anyTokenMatches(bearerOf(request), [options.token])) return reply.code(401).send({ error: "unauthorized" });
     const parsed = hostedRequestSchema.safeParse(request.body);
-    if (!parsed.success) return reply.code(400).send({ error: "invalid request" });
+    if (!parsed.success) return reply.code(400).send({ error: "invalid or unsupported hosted command. Only swap supports paper simulation. Live writes are unsupported" });
     const limit = await perAccount(request);
     if (!limit.isAllowed && limit.isExceeded) return reply.code(429).header("retry-after", limit.ttlInSeconds).send({ error: "rate limit" });
     const { command, issuedAt, ...scope } = parsed.data;

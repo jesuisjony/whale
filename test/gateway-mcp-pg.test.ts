@@ -2,12 +2,16 @@ import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import test from "node:test";
 import type pg from "pg";
+import { run, type Asset, type CommandDeps } from "../src/commands.js";
+import { registerHostedRoutes } from "../src/executor-server/hosted.js";
 import { audit } from "../src/gateway/accounts.js";
 import { createAgent } from "../src/gateway/agents.js";
 import { buildGateway } from "../src/gateway/app.js";
 import type { ExecutorClient } from "../src/gateway/executor-client.js";
 import { createWallet } from "../src/gateway/wallets.js";
 import type { HostedRequest } from "../src/hosted-commands.js";
+import { buildApp } from "../src/http.js";
+import { closeSpendPools } from "../src/spend.js";
 import { gatewayConfig, ORIGIN, signedInAccount } from "./gateway-fixtures.js";
 import { migratedSchema, TEST_DATABASE_URL } from "./pg-schema.js";
 import { softAuthenticator } from "./webauthn-fixtures.js";
@@ -30,7 +34,7 @@ function countQueries(pool: pg.Pool) {
 
 const randomKey = () => `whale_${randomBytes(6).toString("hex")}_${randomBytes(32).toString("base64url").slice(0, 43)}`;
 
-async function harness(options: { approvalAboveUsd?: number | null } = {}) {
+async function harness(options: { approvalAboveUsd?: number | null; execute?: ExecutorClient["run"] } = {}) {
   const { pool, drop } = await migratedSchema();
   const sent: HostedRequest[] = [];
   const journal = new Map<string, unknown>();
@@ -41,6 +45,7 @@ async function harness(options: { approvalAboveUsd?: number | null } = {}) {
     },
     run: async (request) => {
       sent.push(request);
+      if (options.execute) return options.execute(request);
       const value = { kind: "swap", status: "sent", quote: { buyAmount: "42" } };
       if ("idempotencyKey" in request.command) journal.set(request.command.idempotencyKey, value);
       return value;
@@ -100,11 +105,63 @@ test("MCP over HTTP authenticates the agent, negotiates the version, and refuses
   }
 });
 
+test("hosted paper swaps match local fills and skips, while previews never return fills", { skip: !TEST_DATABASE_URL }, async () => {
+  const deps: CommandDeps = {
+    swapLimits: { enabledChainKeys: new Set(["base"]), maxSlippageBps: 300, executionReserveBps: 0 },
+    paperSell: async () => ({ decimals: 6, price: 1 }),
+    quote: async () => ({ planId: "route", kind: "aggregator", hops: ["USDC->WETH"], priceImpactPct: 0.1, feeUsd: 0, buyAmount: "20000", provider: "0x", signable: true, chainKey: "base" }),
+  };
+  const token = randomKey();
+  const executor = await buildApp({ authTokens: [randomKey()], logger: false });
+  registerHostedRoutes(executor, { token, databaseUrl: TEST_DATABASE_URL, depsFor: async () => deps });
+  const { call, sent, drop } = await harness({
+    execute: async (payload) => {
+      const response = await executor.inject({ method: "POST", url: "/hosted/commands", headers: { authorization: `Bearer ${token}` }, payload });
+      assert.equal(response.statusCode, 200);
+      return response.json();
+    },
+  });
+  try {
+    const asset = (address: string): Asset => ({ chain: { kind: "evm", chainId: 8453 }, chainKey: "base", address, symbol: "?", decimals: null });
+    const args = { chain: "base", sellToken: USDC, buyToken: WETH, sellAmount: "1000000", slippageBps: 50, idempotencyKey: "swap-paper" };
+    for (const [name, input] of [["swap", { ...args, mode: "live" }], ["transfer", { mode: "paper" }], ["bridge", { broadcast: true }]] as const) {
+      const denied = await call(name, input);
+      assert.equal(denied.isError, true);
+      assert.match(denied.content[0].text, /unsupported/i);
+    }
+    assert.equal(sent.length, 0);
+    const paper = { mode: "paper" as const, sellAmount: args.sellAmount, slippageBps: args.slippageBps, idempotencyKey: args.idempotencyKey };
+    const sell = { ...asset(USDC), symbol: "USDC", decimals: 6 };
+    const buy = { ...asset(WETH), symbol: "WETH", decimals: 18 };
+    for (const [notionalUsd, status] of [[1, "paper_fill"], [2, "skipped"]] as const) {
+      const input = { ...paper, sell, buy, notionalUsd };
+      const local = await run({ kind: "swap", ...input }, deps);
+      assert.equal("status" in local && local.status, status);
+      const hosted = await call("swap", input);
+      assert.equal(hosted.isError, false);
+      assert.deepEqual(JSON.parse(hosted.content[0].text), local);
+    }
+    const flat = await call("swap", { ...args, mode: "paper" });
+    assert.equal(flat.isError, false);
+    assert.deepEqual(JSON.parse(flat.content[0].text), await run({ kind: "swap", sell: asset(USDC), buy: asset(WETH), ...paper }, deps));
+    const preview = JSON.parse((await call("swap", args)).content[0].text);
+    assert.equal(preview.status, "would_swap");
+    assert.equal("fill" in preview, false);
+    const explicit = await call("swap", { ...args, mode: "dry_run" });
+    assert.deepEqual(JSON.parse(explicit.content[0].text), preview);
+  } finally {
+    await drop();
+    await executor.close();
+    await closeSpendPools();
+  }
+});
+
 test("hosted tools stay inside the agent's limits and the wallet policy before reaching the executor", { skip: !TEST_DATABASE_URL }, async () => {
   const { pool, sent, call, rpc, app, agentId, accountId, drop } = await harness();
   try {
     const status = JSON.parse((await call("wallet_status", {})).content[0].text);
     assert.equal(status.mode, "dry_run");
+    assert.deepEqual(status.supportedModes, { swap: ["dry_run", "paper"], transfer: ["dry_run"], bridge: ["dry_run"] });
     assert.deepEqual(status.limits.chains, ["base"]);
     assert.equal(JSON.parse((await call("deposit_address", { chain: "base" })).content[0].text).address, OWN);
 

@@ -2,8 +2,6 @@ import { z } from "zod";
 import { chainByKey } from "./chains.js";
 import type { Asset, WalletCommand } from "./commands.js";
 
-// The wire shape between the public gateway and the private executor. It carries no mode field: every hosted
-// command converts to a dry-run until ADR 0003 opens hosted live.
 export const hostedAmount = z.string().regex(/^[1-9]\d{0,77}$/, "an amount is a positive integer in the token's smallest unit");
 const address = z.string().min(32).max(64);
 const chainKey = z.string().min(1).max(32).refine((key) => chainByKey(key) !== undefined, "unknown chain");
@@ -13,8 +11,13 @@ const instant = z.iso.datetime();
 
 export const HOSTED_SEND_GRACE_MS = 60_000;
 
+const metadata = z.object({ symbol: z.string().min(1).max(64), decimals: z.number().int().min(0).max(255).nullable() }).strict();
+export const paperAsset = metadata.extend({ chainKey, address, chain: z.object({}).optional() });
+export const paperFields = { mode: z.literal("paper"), sellAmount: hostedAmount, slippageBps, idempotencyKey, notionalUsd: z.number().positive().optional() };
+
 export const hostedCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("quote"), chainKey, sellToken: address, buyToken: address, sellAmount: hostedAmount, slippageBps, taker: address.nullable(), purpose: z.literal("price").optional() }).strict(),
+  z.object({ kind: z.literal("paper_swap"), chainKey, sellToken: address, buyToken: address, sellMetadata: metadata.optional(), buyMetadata: metadata.optional(), ...paperFields }).strict(),
   z.object({ kind: z.literal("swap"), chainKey, sellToken: address, buyToken: address, sellAmount: hostedAmount, slippageBps, taker: address.nullable(), idempotencyKey }).strict(),
   z.object({ kind: z.literal("transfer"), chainKey, token: address, to: address, amount: hostedAmount, idempotencyKey }).strict(),
   z.object({ kind: z.literal("bridge"), fromChainKey: chainKey, toChainKey: chainKey, asset: z.enum(["USDC", "USDT"]), to: address, amount: hostedAmount, sender: address, idempotencyKey }).strict(),
@@ -47,6 +50,14 @@ function asset(key: string, tokenAddress: string): Asset {
 }
 
 export function walletCommandOf(command: HostedCommand): WalletCommand {
+  if (command.kind === "paper_swap") {
+    const { chainKey, sellToken, buyToken, sellMetadata, buyMetadata, idempotencyKey, sellAmount, slippageBps, notionalUsd } = command;
+    return {
+      kind: "swap", mode: "paper", idempotencyKey, sellAmount, slippageBps, notionalUsd,
+      sell: { ...asset(chainKey, sellToken), ...sellMetadata },
+      buy: { ...asset(chainKey, buyToken), ...buyMetadata },
+    };
+  }
   if (command.kind === "quote" || command.kind === "swap") {
     const quote = { kind: "quote" as const, sell: asset(command.chainKey, command.sellToken), buy: asset(command.chainKey, command.buyToken), sellAmount: command.sellAmount, taker: command.taker, slippageBps: command.slippageBps };
     return command.kind === "quote" && command.purpose ? { ...quote, purpose: command.purpose } : quote;
