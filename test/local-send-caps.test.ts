@@ -18,6 +18,8 @@ import { loadConfig } from "../src/config.js";
 import type { SwapIntent } from "../src/domain.js";
 import { execute, resetExecutorState, type ExecutorDeps } from "../src/executor.js";
 import { createExecutor } from "../src/executor-server.js";
+import { commandErrorText } from "../src/command-callers.js";
+import { DelayedTransfer } from "../src/spot-outcome.js";
 import { localSender } from "../src/local-sends.js";
 import { runCaps } from "../src/caps-command.js";
 import { liveSendFromCli, parseCommand } from "../src/cli.js";
@@ -167,6 +169,7 @@ test("a live transfer with no caps set is signed uncapped and, with WHALE_BROADC
   withLocalSender({}, async (send, chain, jobs) => {
     const result = await send({ kind: "transfer", idempotencyKey: "no-caps", mode: "live", asset: onBase(ETH, "ETH", 18), to: DEST, amount: "1000000000000000" });
     assert.deepEqual([result.status, result.broadcast], ["signed", false]);
+    assert.deepEqual(result.outcome, { chainKey: "base", tx: result.txs[0]?.txHash, state: "held" });
     assert.deepEqual([jobs.length, chain.sent.length], [1, 0]);
   }));
 
@@ -190,7 +193,13 @@ test("a refused or held transfer gives its reservation back", () =>
 test("a transfer whose broadcast may have gone out keeps its reservation", () =>
   withLocalSender({ WHALE_BROADCAST: "true", MAX_USD_PER_TRADE: "5", DAILY_USD_CAP: "5" }, async (send) => {
     const one = (key: string) => send({ kind: "transfer", idempotencyKey: key, mode: "live", asset: onBase(ETH, "ETH", 18), to: DEST, amount: "1500000000000000" });
-    await assert.rejects(one("lost"));
+    await assert.rejects(one("lost"), (error: unknown) => {
+      assert.ok(error instanceof DelayedTransfer);
+      assert.deepEqual(JSON.parse(commandErrorText({}, error)).outcome, error.outcome);
+      assert.match(error.outcome.tx, /^0x[0-9a-f]{64}$/);
+      assert.deepEqual(error.outcome, { state: "delayed", chainKey: "base", tx: error.outcome.tx });
+      return true;
+    });
     assert.equal((await one("next")).reason, "daily cap 5 USD");
   }, true));
 

@@ -8,6 +8,7 @@ import { quoteHop } from "./clients.js";
 import type { Asset, BitcoinWalletView, CommandDeps, WalletCommand } from "./commands.js";
 import { configSecrets, loadConfig, rpcLists, type AppConfig } from "./config.js";
 import type { ExecutionReport, Holding, RouteQuote, SwapIntent } from "./domain.js";
+import { DelayedTransfer } from "./spot-outcome.js";
 import { readPerpAccount } from "./perp-state.js";
 import { readPortfolio, type PortfolioResult } from "./portfolio.js";
 import type { PriceOf } from "./prices.js";
@@ -246,5 +247,6 @@ export function commandErrorText(env: NodeJS.ProcessEnv, error: unknown): string
   } catch {
     secrets = Object.values(rpcLists(env)).flat().flatMap(urlSecretForms);
   }
-  return redactError(error, secrets);
+  const message = redactError(error, secrets);
+  return error instanceof DelayedTransfer ? JSON.stringify({ error: message, outcome: error.outcome }) : message;
 }

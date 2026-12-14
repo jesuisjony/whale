@@ -5,6 +5,8 @@ import { chainByKey } from "./chains.js";
 import { capFields, dailyCapReason, perTxRefusal } from "./caps.js";
 import { swapIntent, type WalletCommand } from "./commands.js";
 import { configSecrets, loadConfig, withdrawListed, type AppConfig } from "./config.js";
+import { delayed, DelayedTransfer, spotOutcome, type SpotOutcome } from "./spot-outcome.js";
+import { verifyTx } from "./verify-tx.js";
 import type { TxRecord } from "./domain.js";
 import { broadcastRoute, recoverToken, withdrawNative } from "./broadcast.js";
 import { submitEvm } from "./broadcast/evm.js";
@@ -37,6 +39,7 @@ export type LocalSendResult = {
   broadcast: boolean;
   jobs: SignerJobRecord[];
   txs: TxRecord[];
+  outcome?: SpotOutcome;
 };
 
 export type LocalSendOutcome<C extends LocalSend = LocalSend> = C extends SendBitcoin ? BitcoinSendResult : C extends LiveBridge ? LiveBridgeResult : LocalSendResult;
@@ -70,6 +73,13 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     liveTierBlocked(command.mode, tierFor, "bitcoin") ? { kind: "send_bitcoin", status: "skipped", reason: "chain is not enabled for live sends", jobs: [] } : bitcoinSend(command);
   const perpAccount = config.hyperliquidAccount?.trim() || setup.evmAddress;
 
+  async function spot(result: LocalSendResult): Promise<LocalSendResult> {
+    const last = result.txs.at(-1);
+    if (!last) return result;
+    const outcome = await spotOutcome(last, (request) => verifyTx(config, env, request));
+    return { ...result, outcome };
+  }
+
   async function swap(command: Extract<LocalSend, { kind: "swap" }>): Promise<LocalSendResult> {
     for (const chainKey of [command.sell.chainKey, command.buy.chainKey]) {
       const spec = chainByKey(chainKey);
@@ -86,12 +96,31 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     const base = swapIntent(command, Date.now());
     const top = { poolAddress: "", dex: "whale-price", chainKey: command.buy.chainKey, baseSymbol: command.buy.symbol, baseAddress: command.buy.address, quoteSymbol: "USD", quoteAddress: "", liquidityUsd: 0, priceUsd: buyPriceUsd, baseDecimals: command.buy.decimals };
     const intent = { ...base, token: { ...base.token, pairMap: { pools: [], top } }, holdings: base.holdings.map((holding) => ({ ...holding, native: isNativeAsset(command.sell) })) };
+    let uncertain: TxRecord | undefined;
     const report = await executor.execute(intent, {
       mode: "live",
       priceOf,
-      send: (request, onTx) => broadcastRoute(config, signer, request, config.maxSlippageBps / 100, fetch, secrets, { onTx, hold }),
+      send: async (request, onTx) => {
+        let latest: TxRecord | undefined;
+        try {
+          return await broadcastRoute(config, signer, request, config.maxSlippageBps / 100, fetch, secrets, {
+            hold,
+            onTx: async (record) => {
+              await onTx(record);
+              latest = record;
+            },
+          });
+        } catch (error) {
+          if (error instanceof BroadcastError && error.broadcast) uncertain = latest;
+          throw error;
+        }
+      },
     });
-    return settled("swap", jobs, report.txs ?? [], report.reason);
+    const result = settled("swap", jobs, report.txs ?? [], report.reason);
+    const last = result.txs.at(-1);
+    if (uncertain) return { ...result, outcome: delayed(uncertain) };
+    if (report.held && last?.outcome === "landed") return { ...result, outcome: delayed(last) };
+    return spot(result);
   }
 
   async function transfer(command: Extract<LocalSend, { kind: "transfer" }>): Promise<LocalSendResult> {
@@ -127,13 +156,15 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
       done = await (native ? withdrawNative(input) : recoverToken({ ...input, mint: asset.address, decimals }));
     } catch (error) {
       const maybeSent = error instanceof BroadcastError ? error.broadcast : txs.some((tx) => tx.outcome === "pending");
+      const last = txs.at(-1);
+      if (maybeSent && last && error instanceof Error) throw new DelayedTransfer(error, last);
       if (!maybeSent) await executor.spend.release(command.idempotencyKey).catch(() => undefined);
       if (!jobs.some((job) => job.decision === "refused")) throw error;
       done = null;
     }
     if (done?.outcome === "landed") await executor.spend.commit(command.idempotencyKey).catch(() => undefined);
     else if (done?.outcome !== "pending") await executor.spend.release(command.idempotencyKey).catch(() => undefined);
-    return settled("transfer", jobs, done ? [done] : txs, done ? `transfer ${done.outcome}` : "transfer refused");
+    return spot(settled("transfer", jobs, done ? [done] : txs, done ? `transfer ${done.outcome}` : "transfer refused"));
   }
 
   async function perp(command: LocalPerpOrder): Promise<LocalSendResult> {
@@ -228,15 +259,19 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     const evm = evmContext({ config, signer, io: defaultIo(config), onTx: async (tx) => { txs.push(tx); }, fetchImpl: fetch, secrets, hold }, spec.key, rpcs);
     try {
       const submitted = await submitEvm(evm, { to: command.token as Hex, data, value: 0n, gas: null, purpose: "approve", approval: { token: command.token, amount } }, null);
-      if (hold) return settled("approve", jobs, txs.length > 0 ? txs : [submitted.record], HELD);
+      if (hold) return spot(settled("approve", jobs, txs.length > 0 ? txs : [submitted.record], HELD));
       const confirmed = await submitted.confirm();
       if (confirmed.records.some((record) => record.outcome === "landed")) {
         rememberApproval({ chainId: spec.chain.chainId, token: command.token, spender: command.spender, owner: setup.evmAddress }, amount);
       }
       const records = confirmed.records.length > 0 ? confirmed.records : txs;
-      return settled("approve", jobs, records, `approve ${records[records.length - 1]?.outcome ?? "pending"}`);
+      return spot(settled("approve", jobs, records, `approve ${records[records.length - 1]?.outcome ?? "pending"}`));
     } catch (error) {
-      if (error instanceof BroadcastError && !jobs.some((job) => job.decision === "refused")) return skip(error.message, jobs, txs);
+      if (error instanceof BroadcastError && !jobs.some((job) => job.decision === "refused")) {
+        const result = skip(error.message, jobs, txs);
+        const last = txs.at(-1);
+        return last ? { ...result, outcome: delayed(last) } : result;
+      }
       const refused = jobs.find((job) => job.decision === "refused");
       if (refused) throw new SignerRefusal(refused.id, refused.reasons ?? []);
       throw error;

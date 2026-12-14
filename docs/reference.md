@@ -77,6 +77,26 @@ It listens on `WHALE_SIGNER_PORT` for `whale-signer serve` until the send ends. 
 
 The daily USD total for local sends is kept in `<keystore name>.spend.json` beside `WHALE_SIGNER_KEYSTORE`, so a restarted MCP server counts what was already spent today. With `WHALE_BROADCAST` and `DATABASE_URL` set, it is kept in Postgres instead. Whale refuses every live local send while that file is not a Whale spend file. whale-signer's own ledger is a second limit, and it also survives a restart.
 
+### Local spot outcomes
+
+Local swaps, transfers and approvals keep `status`, `broadcast`, `jobs` and `txs`. A send with a transaction record also returns `outcome` with `chainKey`, `tx` and `state`. A skip before signing has no transaction ID or outcome. Neither `status: "sent"` nor `broadcast: true` proves execution.
+
+| `outcome.state` | Meaning |
+|---|---|
+| `held` | Whale signed but did not broadcast. Broadcast is off by default. |
+| `submitted` | Whale submitted the transaction and has no final receipt yet. |
+| `delayed` | Verification is unresolved or the route stopped at an intermediate asset. |
+| `reverted` | The transaction failed on chain. |
+| `confirmed` | The chain confirmed success. Only this state includes `outcome.delta`. |
+
+Save `outcome.chainKey` and `outcome.tx` (hash or signature). After a restart, pass those fields to MCP `verify_tx` or run `node dist/src/cli.js verify-tx --chain <chainKey> --tx <tx>`. Pass `address` (CLI `--address`) with the original sender address if the configured account changed. Verification only reads the chain. A held signature has no submission to reconcile.
+
+If a transfer may have reached the network but the RPC failed, the local sender still throws. Its error carries a `delayed` outcome when the transaction ID is known. CLI stderr and MCP error text contain JSON with `error` and `outcome` in this case.
+
+Verification keeps its existing fields and adds the same `outcome` object. Both `pending` and `not_found` map to `delayed`. Check again before retrying a send. A lookup covers one transaction. For replacements or multi-leg swaps, check the relevant IDs in `txs` and verify the intended output asset before recording a fill.
+
+`outcome.delta` contains `nativeChange` and `tokenChanges` from verification. Each change has a signed `delta` string in smallest units. A null native change or empty token list can mean the RPC lacked details. Never substitute a quote for a missing change. Strategies own reconciliation and fill records.
+
 ## Caps
 
 Whale has no caps or limits by default. An unset cap is unlimited, so with no caps a live send signs whatever the other checks allow. A cap you set refuses anything over it, with the same refusal text as before. `WHALE_BROADCAST` stays off by default and dry run stays the default mode, so nothing is broadcast until you turn that on.

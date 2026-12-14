@@ -12,6 +12,7 @@ import type { Hex } from "viem";
 import { BTC_PARAMS } from "../src/bitcoin/wallet.js";
 import { verifyTxArgs } from "../src/cli.js";
 import { loadEnvConfig } from "../src/config.js";
+import { spotOutcome } from "../src/spot-outcome.js";
 import { createHandler } from "../src/mcp-server.js";
 import {
   parseVerifyTx,
@@ -19,7 +20,6 @@ import {
   type EvmVerifyReader,
   type SolanaVerifyReader,
   type VerifyTxReaders,
-  type VerifyTxResult,
 } from "../src/verify-tx.js";
 
 const WALLET_EVM = "0x1111111111111111111111111111111111111111";
@@ -34,6 +34,8 @@ const SOL_USDC = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
 const BTC_TXID = "cd".repeat(32);
 const BTC_WALLET = p2wpkh(secp256k1.getPublicKey(new Uint8Array(32).fill(5), true), BTC_PARAMS.regtest).address!;
 const BTC_DEST = p2wpkh(secp256k1.getPublicKey(new Uint8Array(32).fill(6), true), BTC_PARAMS.regtest).address!;
+
+const localTx = { chainKey: "base", txHash: EVM_HASH, from: WALLET_EVM, to: OTHER_EVM, value: "0" };
 
 function topicAddress(address: string): string {
   return `0x${address.toLowerCase().slice(2).padStart(64, "0")}`;
@@ -78,7 +80,18 @@ test("a fake EVM receipt returns confirmed with the native and ERC-20 balance ch
     { TURNKEY_EVM_ADDRESS: WALLET_EVM },
     { evm: () => reader },
   );
+  const outcome = await spotOutcome({ ...localTx, outcome: "landed" }, async (request) => {
+    assert.deepEqual(request, { chainKey: "base", tx: EVM_HASH, address: WALLET_EVM });
+    return result;
+  });
+  assert.deepEqual(outcome, result.outcome);
   assert.deepEqual(result, {
+    outcome: {
+      chainKey: "base",
+      tx: EVM_HASH,
+      state: "confirmed",
+      delta: { nativeChange: result.nativeChange, tokenChanges: result.tokenChanges },
+    },
     kind: "verify_tx",
     chainKey: "base",
     tx: EVM_HASH,
@@ -132,6 +145,7 @@ test("a reverted EVM receipt returns failed with only gas spent and no token cha
     { evm: () => reader },
   );
   assert.equal(result.status, "failed");
+  assert.deepEqual(result.outcome, { chainKey: "base", tx: EVM_HASH, state: "reverted" });
   assert.equal(result.block, 200);
   assert.equal(result.confirmations, 1);
   assert.deepEqual(result.nativeChange, {
@@ -158,6 +172,7 @@ test("an EVM hash with no receipt returns pending when in mempool and not_found 
     },
   );
   assert.equal(pending.status, "pending");
+  assert.deepEqual(pending.outcome, { chainKey: "base", tx: EVM_HASH, state: "delayed" });
   assert.equal(pending.confirmations, 0);
   assert.equal(pending.block, null);
 
@@ -173,6 +188,7 @@ test("an EVM hash with no receipt returns pending when in mempool and not_found 
     },
   );
   assert.equal(missing.status, "not_found");
+  assert.deepEqual(missing.outcome, { chainKey: "base", tx: EVM_HASH, state: "delayed" });
   assert.equal(missing.block, null);
   assert.equal(missing.confirmations, null);
   assert.match(missing.note ?? "", /pending or was dropped/);
@@ -208,6 +224,12 @@ test("a Solana signature status returns confirmed with native SOL and SPL token 
     { solana: () => reader },
   );
   assert.deepEqual(result, {
+    outcome: {
+      chainKey: "solana",
+      tx: SOL_SIG,
+      state: "confirmed",
+      delta: { nativeChange: result.nativeChange, tokenChanges: result.tokenChanges },
+    },
     kind: "verify_tx",
     chainKey: "solana",
     tx: SOL_SIG,
@@ -438,15 +460,31 @@ test("the verify_tx MCP tool returns verification results and rejects bad input"
   };
   const ok = await call({ chainKey: "base", tx: EVM_HASH });
   assert.equal(ok.isError, undefined);
-  const parsed = JSON.parse(ok.content[0]?.text ?? "") as VerifyTxResult;
+  const parsed = JSON.parse(ok.content[0]?.text ?? "") as Awaited<ReturnType<typeof verifyTx>>;
   assert.equal(parsed.status, "not_found");
+  assert.deepEqual(parsed.outcome, { chainKey: "base", tx: EVM_HASH, state: "delayed" });
 
   const bad = await call({ chainKey: "base", tx: "0x1234" });
   assert.equal(bad.isError, true);
   assert.match(bad.content[0]?.text ?? "", /32-byte transaction hash/);
 });
 
-test("the CLI parses verify-tx flags and runs read-only against a JSON-RPC server", async () => {
+test("local send outcomes omit deltas until a receipt confirms execution", async () => {
+  let reads = 0;
+  const unavailable = async () => {
+    reads++;
+    throw new Error("RPC unavailable");
+  };
+  for (const [outcome, state] of [["signed", "held"], ["pending", "submitted"], ["expired", "delayed"], ["reverted", "reverted"]] as const) {
+    assert.deepEqual(await spotOutcome({ ...localTx, outcome }, unavailable), { chainKey: "base", tx: EVM_HASH, state });
+  }
+  assert.equal(reads, 0);
+  assert.deepEqual(await spotOutcome({ ...localTx, outcome: "landed" }, unavailable), { chainKey: "base", tx: EVM_HASH, state: "delayed" });
+  assert.equal(reads, 1);
+});
+
+test("a fresh CLI process reconciles a submitted transaction by ID using only reads", async () => {
+  const submitted = await spotOutcome({ ...localTx, outcome: "pending" }, async () => assert.fail("unexpected verification"));
   const parsed = parseVerifyTx(verifyTxArgs(["--chain", "base", "--tx", EVM_HASH, "--address", WALLET_EVM]));
   assert.equal(parsed.chainKey, "base");
   assert.equal(parsed.tx, EVM_HASH);
@@ -506,12 +544,18 @@ test("the CLI parses verify-tx flags and runs read-only against a JSON-RPC serve
     const { stdout } = await new Promise<{ stdout: string }>((resolve, reject) => {
       execFile(
         process.execPath,
-        [cli, "verify-tx", "--chain", "base", "--tx", EVM_HASH],
+        [cli, "verify-tx", "--chain", submitted.chainKey, "--tx", submitted.tx],
         { env: { PATH: process.env.PATH, RPC_URL_8453: rpcUrl, TURNKEY_EVM_ADDRESS: WALLET_EVM } },
         (error, out) => (error ? reject(error) : resolve({ stdout: out })),
       );
     });
-    const printed = JSON.parse(stdout) as VerifyTxResult;
+    const printed = JSON.parse(stdout) as Awaited<ReturnType<typeof verifyTx>>;
+    assert.deepEqual(printed.outcome, {
+      chainKey: "base",
+      tx: EVM_HASH,
+      state: "confirmed",
+      delta: { nativeChange: printed.nativeChange, tokenChanges: [] },
+    });
     assert.equal(printed.status, "confirmed");
     assert.equal(printed.block, 100);
     assert.equal(printed.confirmations, 3);
