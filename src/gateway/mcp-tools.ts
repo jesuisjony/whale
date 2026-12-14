@@ -7,7 +7,7 @@ import { lowerAgentLimits, type AgentContext } from "./agents.js";
 import { cancelRequest, openRequests } from "./approvals.js";
 import type { ExecutorClient } from "./executor-client.js";
 import { dailyRefusal, perTxRefusal, planSend, thresholdReason, today } from "./mcp-sends.js";
-import { HOSTED_TOOLS } from "./mcp-tool-schemas.js";
+import { HOSTED_TOOLS, hostedModes, paperSwapArgs } from "./mcp-tool-schemas.js";
 import { effectiveLimits, WIDEN_IN_DASHBOARD, type WalletPolicy } from "./policy.js";
 import { remainingUsd } from "./send-ledger.js";
 import { x402Quote, type Fetch402, type X402Payment, type X402Verdict } from "./x402.js";
@@ -62,10 +62,12 @@ export function denyReason(agent: AgentContext, command: HostedCommand): string 
     return null;
   }
   if (!limits.chains.includes(command.chainKey)) return `${command.chainKey} is outside this agent's chains (${limits.chains.join(", ") || "none"})`;
-  if (command.kind === "swap" && !limits.actions.includes("swap")) return "this agent may not swap";
+  if ((command.kind === "swap" || command.kind === "paper_swap") && !limits.actions.includes("swap")) return "this agent may not swap";
   if (command.kind === "transfer" && !limits.actions.includes("transfer")) return "this agent may not transfer";
-  if ((command.kind === "quote" || command.kind === "swap") && command.slippageBps > agent.policy.maxSlippageBps) return `slippage is above the wallet's ${agent.policy.maxSlippageBps} bps`;
-  if ((command.kind === "quote" || command.kind === "swap") && !(tokenAllowed(agent.policy, command.chainKey, command.sellToken) && tokenAllowed(agent.policy, command.chainKey, command.buyToken))) return "a token is outside the wallet's token list";
+  if (command.kind === "quote" || command.kind === "swap" || command.kind === "paper_swap") {
+    if (command.slippageBps > agent.policy.maxSlippageBps) return `slippage is above the wallet's ${agent.policy.maxSlippageBps} bps`;
+    if (!tokenAllowed(agent.policy, command.chainKey, command.sellToken) || !tokenAllowed(agent.policy, command.chainKey, command.buyToken)) return "a token is outside the wallet's token list";
+  }
   if (command.kind === "transfer") {
     if (!tokenAllowed(agent.policy, command.chainKey, command.token)) return "the token is outside the wallet's token list";
     const listed = agent.policy.destinations.some((entry) => entry.family === family(command.chainKey) && sameAddress(command.chainKey, entry.address, command.to));
@@ -83,8 +85,31 @@ async function paymentVerdict(pool: pg.Pool, agent: AgentContext, payment: X402P
   return approval ? { verdict: "needs_approval", reasons: [approval] } : { verdict: "fits", reasons: [] };
 }
 
+function paperCommand(args: unknown): HostedCommand | string {
+  const parsed = paperSwapArgs.safeParse(args);
+  if (!parsed.success) return "arguments do not match the paper swap schema";
+  if ("chain" in parsed.data) {
+    const { chain, ...swap } = parsed.data;
+    return { kind: "paper_swap", chainKey: chain, ...swap };
+  }
+  const { sell, buy, ...swap } = parsed.data;
+  if (sell.chainKey !== buy.chainKey) return "a paper swap requires a single chain";
+  return {
+    kind: "paper_swap", chainKey: sell.chainKey, sellToken: sell.address, buyToken: buy.address, ...swap,
+    sellMetadata: { symbol: sell.symbol, decimals: sell.decimals },
+    buyMetadata: { symbol: buy.symbol, decimals: buy.decimals },
+  };
+}
+
 export function commandFor(name: string, args: unknown, wallet: WalletView, agent: AgentContext): HostedCommand | string {
   const slippage = (value: number | undefined) => value ?? Math.min(50, agent.policy.maxSlippageBps);
+  if (typeof args === "object" && args !== null && "broadcast" in args) return "hosted broadcast is unsupported";
+  if (typeof args === "object" && args !== null && "mode" in args) {
+    if (name === "swap" && args.mode === "paper") return paperCommand(args);
+    if (!Object.hasOwn(hostedModes, name) || args.mode !== "dry_run") return "unsupported hosted mode. Hosted sends are previews only. Only swap supports paper";
+    const { mode, ...preview } = args;
+    args = preview;
+  }
   if (name === "quote" || name === "swap") {
     const parsed = swapArgs.safeParse(args);
     if (!parsed.success) return "arguments do not match the tool schema";
@@ -121,6 +146,7 @@ async function walletStatus(env: ToolEnv): Promise<unknown> {
   return {
     wallet: { id: wallet.id, label: wallet.label, level: wallet.level, status: wallet.status, addresses: wallet.addresses },
     mode: "dry_run",
+    supportedModes: hostedModes,
     limits: effectiveLimits(agent.limits, agent.policy),
     remainingTodayUsd: await remainingUsd(env.pool, agent, today()),
     approvalAboveUsd: agent.policy.approvalAboveUsd,
@@ -171,7 +197,7 @@ export async function callHostedTool(env: ToolEnv, name: string, args: unknown):
     const reply = (await env.executor.run({ accountId: agent.accountId, walletId: agent.walletId, agentId: agent.agentId, command: { kind: "costs", chainKeys } })) as { networks?: { chainKey: string }[] };
     return { ok: true, value: { ...reply, cheapest: reply.networks?.[0]?.chainKey ?? null } };
   }
-  if (!HOSTED_TOOLS.some((tool) => tool.name === name)) return { ok: false, error: `unknown tool ${name}` };
+  if (!HOSTED_TOOLS.some((tool) => tool.name === name)) return { ok: false, error: `unknown tool ${name}. This operation is unsupported on hosted Whale` };
   const command = commandFor(name, args, env.wallet, agent);
   if (typeof command === "string") return { ok: false, error: command };
   const denied =
