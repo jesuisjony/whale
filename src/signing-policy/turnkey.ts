@@ -4,6 +4,12 @@ import { DEFAULT_MAX_VALUE_WEI, JITO_TIP_ACCOUNTS, SOLANA_BASE_PROGRAMS, evmChai
 
 export { DEFAULT_MAX_VALUE_WEI };
 
+export function weiEnv(raw: string | undefined | null): bigint | null {
+  if (raw == null || raw === "") return null;
+  if (!/^\d+$/.test(raw)) throw new Error("invalid MAX_NATIVE_VALUE_WEI");
+  return BigInt(raw);
+}
+
 export type TurnkeyPolicyInput = {
   userId: string;
   wallets: { evm: string; solana: string; hyperliquid: string | null };

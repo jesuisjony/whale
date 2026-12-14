@@ -1,8 +1,9 @@
 import type { TxOutcome, TxRecord } from "./domain.js";
 import type { ChainCaps } from "./caps.js";
-import { reserveDecision, type SpendStatus } from "./spend-decision.js";
+import { exactSpendTotals, reserveDecision, type SpendRow, type SpendStatus } from "./spend-decision.js";
 
 export { reserveDecision, type SpendStatus };
+export { spendTotals, type SpendRow } from "./spend-decision.js";
 
 export const SPEND_SCHEMA = `
 CREATE TABLE IF NOT EXISTS spend_journal (
@@ -63,11 +64,11 @@ WHERE strategy_id IS NULL
 export const STRATEGY_NOT_NULL_SQL = "ALTER TABLE spend_journal ALTER COLUMN strategy_id SET DEFAULT 'listing', ALTER COLUMN strategy_id SET NOT NULL";
 export const RESERVE_LOCK_SQL = "SELECT pg_advisory_xact_lock(hashtext($1))";
 export const RESERVE_SUM_SQL =
-  "SELECT COALESCE(SUM(usd), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed')";
+  "SELECT COALESCE(SUM(usd::text::numeric), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed')";
 export const RESERVE_SUM_SCOPED_SQL =
-  "SELECT COALESCE(SUM(usd), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed') AND strategy_id = $2";
+  "SELECT COALESCE(SUM(usd::text::numeric), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed') AND strategy_id = $2";
 export const RESERVE_SUM_CHAIN_SQL =
-  "SELECT COALESCE(SUM(usd), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed') AND chain_key = $2";
+  "SELECT COALESCE(SUM(usd::text::numeric), 0)::text AS total FROM spend_journal WHERE spent_on = $1::date AND status IN ('reserved', 'committed') AND chain_key = $2";
 export const RESERVE_UPSERT_SQL = `
 INSERT INTO spend_journal (idempotency_key, usd, spent_on, status, reserved_at, strategy_id, chain_key)
 VALUES ($1, $2, $3::date, 'reserved', now(), $4, $5)
@@ -158,20 +159,8 @@ export function killSwitchOn(envOn: boolean, rowEnabled: boolean | null): boolea
   return envOn || rowEnabled === true;
 }
 
-export type SpendRow = { usd: number; day: string; status: SpendStatus; strategyId: string; chainKey?: string };
 export type ChainSpend = { chainKey: string; capUsd: number | null };
 export type SpendRowStore = { read(): Map<string, SpendRow>; write(rows: ReadonlyMap<string, SpendRow>): void };
-
-export function spendTotals(rows: ReadonlyMap<string, SpendRow>, day: string, strategyId: string, chainKey: string | undefined): { total: number; scoped: number; chain: number } {
-  const spent = { total: 0, scoped: 0, chain: 0 };
-  for (const row of rows.values()) {
-    if (row.day !== day || (row.status !== "reserved" && row.status !== "committed")) continue;
-    spent.total += row.usd;
-    if (row.strategyId === strategyId) spent.scoped += row.usd;
-    if (chainKey !== undefined && row.chainKey === chainKey) spent.chain += row.usd;
-  }
-  return spent;
-}
 
 export function createMemoryJournal(store?: SpendRowStore) {
   const held = new Map<string, SpendRow>();
@@ -191,7 +180,7 @@ export function createMemoryJournal(store?: SpendRowStore) {
         const rows = current();
         const existing = heldStatus([key, legacyListingKey(key)].map((item) => (item === null ? undefined : rows.get(item)?.status)));
         const strategyId = scope?.strategyId ?? LISTING_SCOPE;
-        const spent = spendTotals(rows, day, strategyId, chain?.chainKey);
+        const spent = exactSpendTotals(rows, day, strategyId, chain?.chainKey);
         const chainCap = chain?.capUsd ?? null;
         const decision = reserveDecision({ existing, spent: spent.total, usd, cap, scoped: scope ? { spent: spent.scoped, cap: scope.capUsd } : undefined, chain: chainCap === null ? undefined : { spent: spent.chain, cap: chainCap } });
         if (decision === "reserved") {
@@ -304,8 +293,7 @@ export async function recordSpend(
   const client = await pool.connect();
   const total = async (sql: string, params: unknown[]) => {
     const result = await client.query<{ total: string | null }>(sql, params);
-    const value = Number(result.rows[0]?.total ?? 0);
-    return Number.isFinite(value) ? value : 0;
+    return result.rows[0]?.total ?? "0";
   };
   try {
     await client.query("BEGIN");

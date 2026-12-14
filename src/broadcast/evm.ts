@@ -11,6 +11,7 @@ import { allowanceCovers, rememberApproval } from "../approvals.js";
 import { readLifi, readZeroEx } from "../quotes.js";
 import { redactError } from "../redact.js";
 import { sellBaseUnits } from "../routing.js";
+import { nativeValueRefusal } from "../signing-policy/native-value.js";
 import { routersForChain, swapTerms } from "../signing-policy.js";
 import { approvalSpender, asHex, assertMinOut, executionSlippageBps, journal, onAnyRpc, ourMinOut, referenceFor, rememberIfFunded, reusableQuote, reuseOrFirm, type Confirmed, type Ctx, type EvmCtx, type EvmReceipt, type EvmRpc, type EvmTx, type PreparedLeg, type Submitted, NATIVE_SELL, digits, overCap } from "./shared.js";
 
@@ -314,7 +315,10 @@ export async function prepareEvmLeg(ctx: EvmCtx, leg: RouteLeg, slippageBps: num
     return { built, minOut: assertMinOut(built.minOut, ourMinOut(leg, capBps)) };
   });
   rememberIfFunded(built.provider, built.raw, ctx.chainId, leg.sellAddress, ctx.owner, BigInt(leg.sellAmount), built.to);
-  if (next && !NATIVE_SELL.has(next.sellAddress.toLowerCase())) {
+  if (next && NATIVE_SELL.has(next.sellAddress.toLowerCase())) {
+    const refusal = nativeValueRefusal(built.quotedOut, ctx.config.maxValueWei);
+    if (refusal) throw new BroadcastError(refusal, false);
+  } else if (next) {
     const covered = nextLegSpenders(ctx, next, provider, built).some((spender) =>
       allowanceCovers({ chainId: ctx.chainId, token: next.sellAddress, spender, owner: ctx.owner }, built.quotedOut),
     );

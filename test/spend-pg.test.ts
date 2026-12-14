@@ -135,3 +135,21 @@ test("a second executor cannot take the boot lock", { skip: !url }, async () => 
   const again = await acquireExecutorLock(url as string);
   await again();
 });
+
+test("concurrent chain reservations share an exact daily boundary across pool restarts", { skip: !url }, async () => {
+  const day = "2097-08-23";
+  const run = randomUUID();
+  const reserve = (key: string, usd: number, chainKey = "base") =>
+    recordSpend(url!, run + key, usd, day, Infinity, undefined, { chainKey, capUsd: 0.3 });
+  try {
+    const results = await Promise.all([reserve("a", 0.2), reserve("b", 0.2)]);
+    assert.deepEqual(results.sort(), ["cap", "reserved"]);
+    await closeSpendPools();
+    assert.equal(await reserve("boundary", 0.1), "reserved");
+    assert.equal(await reserve("over", 1e-18), "cap");
+    assert.equal(await reserve("independent", 0.3, "arbitrum"), "reserved");
+  } finally {
+    await Promise.all(["a", "b", "boundary", "independent", "over"].map((key) => releaseSpend(url!, run + key)));
+    await closeSpendPools();
+  }
+});

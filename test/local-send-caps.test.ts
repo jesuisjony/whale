@@ -165,6 +165,16 @@ test("concurrent live transfers reserve the daily cap before signing, so four 4.
     assert.equal((await one("c5")).reason, "daily cap 10 USD");
   }));
 
+test("an explicit native backstop refuses a USD-allowed transfer before signing and allows equality", () =>
+  withLocalSender({ MAX_USD_PER_TRADE: "5", MAX_NATIVE_VALUE_WEI: "1000000000000000" }, async (send, chain, jobs) => {
+    const transfer = (amount: string) => send({ kind: "transfer", idempotencyKey: amount, mode: "live", asset: onBase(ETH, "ETH", 18), to: DEST, amount });
+    const blocked = await transfer("1000000000000001");
+    assert.deepEqual([blocked.status, blocked.reason, jobs.length], ["skipped", "native value exceeds the signing policy", 0]);
+    assert.equal((await transfer("1000000000000000")).status, "signed");
+    assert.equal(jobs.length, 1);
+    assert.deepEqual(chain.sent, []);
+  }));
+
 test("a live transfer with no caps set is signed uncapped and, with WHALE_BROADCAST off, not sent", () =>
   withLocalSender({}, async (send, chain, jobs) => {
     const result = await send({ kind: "transfer", idempotencyKey: "no-caps", mode: "live", asset: onBase(ETH, "ETH", 18), to: DEST, amount: "1000000000000000" });
@@ -303,6 +313,21 @@ function liveSwapDeps(sends: string[], settle: () => Promise<void> = async () =>
     supportTierFor: () => "live",
   };
 }
+
+test("a native swap above the signing backstop stops before reservation and send", async () => {
+  resetExecutorState();
+  resetTokenDecimals();
+  const sends: string[] = [];
+  const intent = swapIntent("native-backstop", 18, 6);
+  intent.holdings = [{ symbol: "ETH", address: ETH, amount: 0, usd: 0, native: true, decimals: 18, chainKey: "base" }];
+  const deps = liveSwapDeps(sends);
+  deps.config.maxValueWei = 1n;
+  deps.recordSpend = async () => assert.fail("reserved before checking the signing backstop");
+  const report = await execute(intent, deps);
+  assert.equal(report.decision, "skipped");
+  assert.equal(report.reason, "native value exceeds the signing policy");
+  assert.deepEqual(sends, []);
+});
 
 test("a live swap sizes the sell from the chain's decimals and refuses a caller's sell decimals that differ", async () => {
   resetExecutorState();

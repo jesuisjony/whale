@@ -1,5 +1,6 @@
 import { PublicKey } from "@solana/web3.js";
 import { decodeFunctionData, erc20Abi, type Hex } from "viem";
+import { nativeValueRefusal } from "./signing-policy/native-value.js";
 import { isAllowanceHolderExec, swapTerms, type SwapTerms } from "./signing-policy/swap-terms.js";
 import { bridgeSpenders, checkBridge } from "./signing-policy/bridge-terms.js";
 import { lifiCharge, lifiStepRefusal } from "./signing-policy/lifi-steps.js";
@@ -81,7 +82,8 @@ export function assertEvmSigning(input: EvmSigningInput): void {
 
 function checkEvmSigning(input: EvmSigningInput): void {
   if (!evmChainIds().includes(input.chainId)) throw new Error("chain is not in the signing policy");
-  if (input.value < 0n || (input.maxValueWei !== null && input.value > input.maxValueWei)) throw new Error("native value exceeds the signing policy");
+  const refusal = nativeValueRefusal(input.value, input.maxValueWei);
+  if (refusal) throw new Error(refusal);
   const to = input.to.toLowerCase();
   const allowlisted = (address: string) => input.withdrawAllowlist.some((item) => item.toLowerCase() === address.toLowerCase());
   if (input.purpose === "withdraw") {

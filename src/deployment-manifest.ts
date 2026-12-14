@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { evmFeeLimits, type EvmFeeLimit } from "./chains.js";
-import { turnkeyPolicyDocument, type TurnkeyPolicyInput } from "./signing-policy.js";
+import { turnkeyPolicyDocument, weiEnv, type TurnkeyPolicyInput } from "./signing-policy.js";
 
 const address = z.string().regex(/^0x[0-9a-fA-F]{40}$/);
 const solanaAddress = z.string().min(32).max(44);
@@ -16,7 +16,7 @@ export const deploymentManifestSchema = z.object({
   }),
   routers: z.record(z.string().regex(/^\d+$/), z.array(address).min(1)),
   selectors: z.array(z.string().regex(/^0x[0-9a-fA-F]{8}$/)).default([]),
-  maxValueWei: z.string().regex(/^\d+$/),
+  maxValueWei: z.string().regex(/^\d+$/).nullable().default(null),
   solanaPrograms: z.array(solanaAddress).default([]),
   evmFeeLimits: z.record(z.string(), z.object({ maxGas: z.string(), maxFeePerGas: z.string() }).strict()).default({}),
 });
@@ -45,7 +45,7 @@ export function manifestTurnkeyInput(manifest: DeploymentManifest): TurnkeyPolic
     solanaAddress: manifest.turnkey.solanaAddress,
     routers: manifestRouters(manifest),
     selectors: manifest.selectors,
-    maxValueWei: BigInt(manifest.maxValueWei),
+    maxValueWei: weiEnv(manifest.maxValueWei),
     feeLimits: manifestFeeLimits(manifest),
     solanaPrograms: manifest.solanaPrograms,
   };

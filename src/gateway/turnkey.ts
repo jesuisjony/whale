@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { chainByKey, evmFeeLimits, withDefaultRouters, type EvmFeeLimit } from "../chains.js";
-import { DEFAULT_MAX_VALUE_WEI, turnkeyPolicyDocument } from "../signing-policy/turnkey.js";
+import { turnkeyPolicyDocument, weiEnv } from "../signing-policy/turnkey.js";
 import type { WalletPolicy } from "./policy.js";
 
 export type RootAuthenticator = { name: string; challenge: string; credentialId: string; clientDataJson: string; attestationObject: string; transports: string[] };
@@ -23,7 +23,7 @@ export type TurnkeyParent = {
   readSubOrganization(subOrganizationId: string): Promise<SubOrgState>;
 };
 
-export type DelegationConfig = { delegatePublicKey: string; routers: Readonly<Record<number, readonly string[]>>; maxValueWei: bigint; feeLimits: Readonly<Record<number, EvmFeeLimit>> };
+export type DelegationConfig = { delegatePublicKey: string; routers: Readonly<Record<number, readonly string[]>>; maxValueWei: bigint | null; feeLimits: Readonly<Record<number, EvmFeeLimit>> };
 
 export type NotSubmittedReason = "turnkey_refused" | "turnkey_unreachable";
 
@@ -99,7 +99,7 @@ export function delegationFromEnv(env: NodeJS.ProcessEnv): DelegationConfig | nu
   if (!/^0[23][0-9a-f]{64}$/i.test(delegatePublicKey)) throw new Error("TURNKEY_DELEGATE_API_PUBLIC_KEY must be a compressed P-256 public key in hex");
   const parsed = routersSchema.parse(JSON.parse(env.ROUTER_ALLOWLIST_JSON ?? "{}"));
   const routers = withDefaultRouters(parsed);
-  return { delegatePublicKey: delegatePublicKey.toLowerCase(), routers, maxValueWei: BigInt(env.MAX_NATIVE_VALUE_WEI ?? DEFAULT_MAX_VALUE_WEI.toString()), feeLimits: evmFeeLimits(env.EVM_FEE_LIMITS_JSON) };
+  return { delegatePublicKey: delegatePublicKey.toLowerCase(), routers, maxValueWei: weiEnv(env.MAX_NATIVE_VALUE_WEI), feeLimits: evmFeeLimits(env.EVM_FEE_LIMITS_JSON) };
 }
 
 // The sub-organization's Turnkey policy is the operator policy from ADR 0001, scoped to Whale's delegate user and to

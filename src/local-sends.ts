@@ -1,3 +1,4 @@
+import { nativeValueRefusal } from "./signing-policy/native-value.js";
 import { encodeFunctionData, erc20Abi, type Hex } from "viem";
 import { rememberApproval } from "./approvals.js";
 import { configuredBitcoinSender, HELD, type BitcoinOverrides, type BitcoinSendResult, type SendBitcoin } from "./bitcoin/send.js";
@@ -147,6 +148,10 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
     const usd = (Number(command.amount) / 10 ** decimals) * unit;
     const overTrade = perTxRefusal(config, spec.key, usd);
     if (overTrade) return skip(overTrade);
+    if (native && spec.chain.kind === "evm") {
+      const refusal = nativeValueRefusal(BigInt(command.amount), config.maxValueWei);
+      if (refusal) return skip(refusal);
+    }
     const reserved = await executor.spend.reserve(command.idempotencyKey, usd, undefined, spec.key);
     if (reserved === "cap") return skip(dailyCapReason(config, spec.key));
     if (reserved === "exists") return skip("duplicate spend");

@@ -3,6 +3,7 @@ import { chainByEvmId, chainByKey, type QuoteAssets } from "./chains.js";
 import { perTxRefusal, type ChainCaps } from "./caps.js";
 
 export type LimitConfig = {
+  maxValueWei?: bigint | null;
   maxUsdPerTrade: number | null;
   dailyUsdCap: number | null;
   maxSlippageBps: number;

@@ -1,3 +1,4 @@
+import { routeValueRefusal } from "./signing-policy/native-value.js";
 import type { BalanceReader } from "./balances.js";
 import type { QuoteHop } from "./quote-hop.js";
 import type { ChainRef, ExecutionReport, Latency, PricedRoute, RouteLeg, RouteQuote, SendResult, SwapIntent, TxRecord } from "./domain.js";
@@ -434,6 +435,10 @@ export async function execute(intent: SwapIntent, deps: ExecutorDeps): Promise<E
     };
     reportsOf(deps).set(intent.idempotencyKey, report);
     return report;
+  }
+  if (routeChain.kind === "evm") {
+    const refusal = routeValueRefusal(route.legs ?? [], deps.config.maxValueWei ?? null);
+    if (refusal) return blockReport(intent, deps, latency, routeVenue, refusal);
   }
   const lastBuy = route.legs?.[route.legs.length - 1]?.buyAddress;
   const finalBlock = sendBlock(deps.mode, deps.supportTierFor, routeVenue, deps.config.enabledChainKeys, lastBuy ? flagged(deps, routeVenue, lastBuy) : false);
