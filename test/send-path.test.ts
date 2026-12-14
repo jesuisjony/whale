@@ -4,7 +4,7 @@ import test, { mock } from "node:test";
 import { Keypair, VersionedTransaction } from "@solana/web3.js";
 import { keccak256, toHex, type Hex } from "viem";
 import { rememberApproval, resetApprovals } from "../src/approvals.js";
-import { broadcastRoute, createViemRpc, lookupAgedTx, receivedFromMeta, solanaRpcOver, withdrawNative, type EvmReceipt, type EvmRpc, type SendIo, type SolanaRpc } from "../src/broadcast.js";
+import { NATIVE_ADDRESS, broadcastRoute, createViemRpc, lookupAgedTx, receivedFromMeta, solanaRpcOver, withdrawNative, type EvmReceipt, type EvmRpc, type SendIo, type SolanaRpc } from "../src/broadcast.js";
 import { loadConfig } from "../src/config.js";
 import type { RouteLeg, SwapIntent, TxRecord } from "../src/domain.js";
 import { BroadcastError, execute, resetExecutorState, type ExecutorDeps } from "../src/executor.js";
@@ -162,6 +162,18 @@ function freshBalances(chain: FakeChain): void {
 }
 
 const twoHop = { kind: "evm" as const, description: "two", chain: { kind: "evm" as const, chainId: 8453 }, hyperliquidActions: [], provider: "zeroex" };
+
+test("a refreshed quote above the next native leg's backstop stops before signing the first leg", async () => {
+  approveRouter();
+  const chain = fakeChain();
+  const signed: EvmSignInput[] = [];
+  const legs = [{ ...leg1, buyAddress: NATIVE_ADDRESS }, { ...leg2, sellAddress: NATIVE_ADDRESS }];
+  const config = { ...evmConfig, maxValueWei: BigInt(leg2.sellAmount) };
+  const quote: Firm = { buyAmount: "2500000000000001", minBuyAmount: "2490000000000000", data: "0x01" };
+  await assert.rejects(broadcastRoute(config, evmSigner(signed), { ...twoHop, legs }, 1, zeroEx({ [NATIVE_ADDRESS]: quote }, []), [], { io: clockIo(chain.rpc) }), /native value exceeds the signing policy/);
+  assert.deepEqual(signed, []);
+  assert.deepEqual(chain.sent, []);
+});
 
 test("a two-hop send waits for leg 1 and re-quotes leg 2 with the amount it actually received", async () => {
   approveRouter();

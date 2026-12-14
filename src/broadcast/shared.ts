@@ -13,9 +13,9 @@ import { redactError } from "../redact.js";
 import { anyOk, assertChainId, firstOk, readTransport, solanaConnection } from "../rpc.js";
 import { guardRpc } from "../rpc-reason.js";
 import { WSOL_MINT } from "../signing-policy.js";
+import { NATIVE_SELL } from "../signing-policy/native-value.js";
 
-export const NATIVE_ADDRESS = "0xeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
-export const NATIVE_SELL = new Set([NATIVE_ADDRESS, "0x0000000000000000000000000000000000000000"]);
+export { NATIVE_ADDRESS, NATIVE_SELL } from "../signing-policy/native-value.js";
 
 export const allowanceSchema = z
   .object({

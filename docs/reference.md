@@ -79,7 +79,7 @@ The daily USD total for local sends is kept in `<keystore name>.spend.json` besi
 
 ## Caps
 
-Whale has no caps or limits by default. An unset cap is unlimited, so with no caps a live send signs whatever the other checks allow. A cap you set refuses anything over it, with the same refusal text as before. `WHALE_BROADCAST` stays off by default and dry run stays the default mode, so nothing is broadcast until you turn that on.
+The local app has no spend caps by default. An unset cap is unlimited, so with no caps a live send signs whatever the other checks allow. A cap you set refuses anything over it, with the same refusal text as before. `WHALE_BROADCAST` stays off by default and dry run stays the default mode, so nothing is broadcast until you turn that on.
 
 Ask your agent to set limits. It calls the MCP tool `caps`, or runs the CLI:
 
@@ -95,7 +95,15 @@ node dist/src/cli.js caps clear --all
 
 Caps are saved in `$XDG_CONFIG_HOME/whale/caps.json`, or `~/.config/whale/caps.json`, or the file `WHALE_CAPS_FILE` names. The file is written to a fresh 0600 file and renamed into place. A file that does not parse refuses to load, so a broken file never reads as unlimited. The CLI, the MCP server, the local signer path, and the executor read it at start, and the MCP server reads it again before each live send, so a change applies to the next send without a restart. The environment variables below still set caps. When both set the same cap, the stricter one wins, and `caps clear` cannot lift a cap the environment sets.
 
-whale-signer keeps its own policy file in token units. Any limit missing from it is unlimited too. The hosted gateway keeps its per-wallet policy, which the owner edits on the dashboard. A hosted agent can lower its own per-transaction (`maxTxUsd`) and daily (`dailyUsd`) caps through the hosted MCP tool `set_limits`; raising or clearing limits stays on the dashboard, where widening needs a passkey and a waiting period.
+The app enforces USD caps. A trade at the per-transaction cap is allowed if it also fits the remaining daily budget. Pending reservations and committed spend both count. Concurrent requests compete for the same budget. The local spend file and PostgreSQL preserve reservations across restarts. Clearing a chain cap leaves the other chains and the spend history intact.
+
+The Rust signer and Turnkey enforce separate backstops. Whale does not convert a USD cap into a fixed token or wei limit. Setting or clearing a USD cap leaves those policies alone. HyperCore signing allows headroom for slippage while the app still checks the requested USD amount.
+
+An omitted Rust spend limit is unlimited. Turnkey omits the native value condition unless you set `MAX_NATIVE_VALUE_WEI` or supply `maxValueWei` in the deployment manifest. An explicit zero forbids native value. If both sources are present they must agree. Review existing Turnkey policies before switching to an uncapped configuration. Generating a policy does not update an installed policy.
+
+Whale checks planned EVM native amounts against the configured backstop before reserving spend and checks refreshed quotes before sending the first leg. The app cannot read a separate Rust process’s private policy or predict the actual proceeds of a swap. Independent signer checks still apply, including fees, allowed destinations and transaction decoding.
+
+The hosted gateway creates a separate wallet policy with initial transaction and daily limits. The owner edits those limits on the dashboard. Local `caps` commands do not change them. A hosted agent can lower its own per-transaction (`maxTxUsd`) and daily (`dailyUsd`) caps through the hosted MCP tool `set_limits`; raising or clearing limits stays on the dashboard, where widening needs a passkey and a waiting period.
 
 ## Readiness
 

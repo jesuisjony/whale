@@ -40,6 +40,7 @@
     "@scure/btc-signer": "1.8.1",
     "@solana/web3.js": "1.99.0",
     "@turnkey/sdk-server": "4.12.2",
+    "bignumber.js": "9.3.1",
     "bs58": "6.0.0",
     "fastify": "5.12.8",
     "pg": "8.23.1",

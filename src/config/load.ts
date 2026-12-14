@@ -1,6 +1,6 @@
 import { CHAINS, QUOTE_ASSETS, chainByKey, evmFeeLimits, type QuoteAsset, type QuoteAssets } from "../chains.js";
 import { kyberSupports } from "../aggregators.js";
-import { SOLANA_BASE_PROGRAMS, hypercoreSellKey } from "../signing-policy.js";
+import { SOLANA_BASE_PROGRAMS, hypercoreSellKey, weiEnv } from "../signing-policy.js";
 import { chainAddressMap, reorgDepths, routerAllowlist, spendTimezone, splitList } from "./guard.js";
 import { isSolanaAddress } from "../signer.js";
 import { DEFAULT_KYBER_CLIENT_ID, type AppConfig, type ApprovalSeed } from "./types.js";
@@ -127,6 +127,10 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
   if (manifest && env.ROUTER_ALLOWLIST_JSON && JSON.stringify(manifestRouters(manifest)) !== JSON.stringify(statedRouters(env.ROUTER_ALLOWLIST_JSON))) {
     throw new Error("WALLET_DEPLOYMENT_MANIFEST_JSON and ROUTER_ALLOWLIST_JSON disagree on routers");
   }
+  const maxValueWei = weiEnv(manifest ? manifest.maxValueWei : env.MAX_NATIVE_VALUE_WEI);
+  if (manifest && env.MAX_NATIVE_VALUE_WEI && weiEnv(env.MAX_NATIVE_VALUE_WEI) !== maxValueWei) {
+    throw new Error("WALLET_DEPLOYMENT_MANIFEST_JSON and MAX_NATIVE_VALUE_WEI disagree on the native value cap");
+  }
   const feeLimits = manifest ? manifestFeeLimits(manifest) : evmFeeLimits(env.EVM_FEE_LIMITS_JSON);
   const limitsKey = (limits: object) => JSON.stringify(limits, (_key, value: unknown) => (typeof value === "bigint" ? value.toString() : value));
   if (manifest && env.EVM_FEE_LIMITS_JSON && limitsKey(evmFeeLimits(env.EVM_FEE_LIMITS_JSON)) !== limitsKey(feeLimits)) {
@@ -233,7 +237,7 @@ export function loadEnvConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
     supportByChain: supportByChain([...CHAINS.map((chain) => chain.key), BITCOIN_KEY], env.SUPPORT_TIERS),
     solanaProgramAllowlist: [...new Set([...SOLANA_BASE_PROGRAMS, ...splitList(env.SOLANA_PROGRAM_ALLOWLIST), ...(manifest?.solanaPrograms ?? [])])],
     pqSchemes: parsePqSchemes(env.WHALE_PQ_SCHEME),
-    maxValueWei: manifest ? BigInt(manifest.maxValueWei) : weiEnv(env.MAX_NATIVE_VALUE_WEI),
+    maxValueWei,
     evmFeeLimits: feeLimits,
     mevRpcByChainId: mevRpcs(env),
     jitoUrl: env.JITO_ENABLED === "true" ? (env.JITO_BLOCK_ENGINE_URL ?? "https://mainnet.block-engine.jito.wtf/api/v1/transactions") : null,
@@ -319,12 +323,6 @@ function approvalSeed(env: NodeJS.ProcessEnv): ApprovalSeed[] {
 
 // Worst case for one send: two legs, each waiting up to 3x CONFIRM_TIMEOUT_MS (the Solana bound; EVM is 2x),
 // plus the firm build and a few RPC round trips per leg.
-function weiEnv(raw: string | undefined): bigint | null {
-  if (raw === undefined || raw === "") return null;
-  if (!/^\d+$/.test(raw)) throw new Error("invalid MAX_NATIVE_VALUE_WEI");
-  return BigInt(raw);
-}
-
 function mevRpcs(env: NodeJS.ProcessEnv): Record<number, string> {
   const out: Record<number, string> = {};
   for (const [name, value] of Object.entries(env)) {
