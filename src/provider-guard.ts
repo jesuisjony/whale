@@ -77,7 +77,7 @@ export class ProviderGuard {
   rateLimited(id: string, retryAt: number | null): void {
     this.failure(id, "rate");
     const row = this.row(id);
-    if (retryAt !== null && retryAt > row.openUntil) row.openUntil = retryAt;
+    row.openUntil = Math.max(row.openUntil, retryAt ?? this.options.now() + this.options.openMs);
   }
 
   compliance(id: string): void {

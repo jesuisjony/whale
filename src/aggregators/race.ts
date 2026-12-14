@@ -4,16 +4,15 @@ import type { AppConfig } from "../config.js";
 import type { QuoteHop } from "../quote-hop.js";
 import { validSellAmount } from "../quote-hop.js";
 import type { HopQuote } from "../executor.js";
-import { chainByEvmId, gasCeilingUsd } from "../chains.js";
-import { impactPctFromUsd, readJupiter, readLifi, readZeroEx } from "../quotes.js";
-import { KYBER_SLUG, callProvider, chainKeyOf, empty, guardFor, jupiterHeaders, jupiterQuote, jupiterQuoteUrl, kyberRouteQuote, kyberRoutesUrl, lifiHeaders, lifiQuote, lifiUrl, nowMs, oneInchSchema, okxSchema, providersFor, quoteKyber, signableProvider, veloraSchema, withNet, zeroExHeaders, zeroExQuote, zeroExUrl, type QuoteProviderId, type Reference } from "./shared.js";
+import { impactPctFromUsd } from "../quotes.js";
+import { PROVIDER_REGISTRY, callProvider, chainKeyOf, empty, jupiterHeaders, jupiterQuote, jupiterQuoteUrl, lifiHeaders, lifiQuote, lifiUrl, nowMs, oneInchSchema, okxSchema, providersFor, quoteKyber, signableProvider, veloraSchema, withNet, zeroExHeaders, zeroExQuote, zeroExUrl, type QuoteProviderId, type Reference } from "./shared.js";
 
 async function quoteOne(config: AppConfig, id: QuoteProviderId, hop: QuoteHop, reference: Reference | null, fetchImpl: typeof fetch, signal: AbortSignal): Promise<HopQuote> {
   const key = chainKeyOf(hop.chain);
   if (id === "jupiter") {
     const body = await callProvider(config, id, jupiterQuoteUrl(config, hop, config.raceSlippageBps), { headers: jupiterHeaders(config) }, fetchImpl, signal);
     if (!body) return empty();
-    return withNet(jupiterQuote(config, body), reference, key, null);
+    return withNet(jupiterQuote(config, body), reference, key);
   }
   if (hop.chain.kind !== "evm") {
     if (id !== "okx") return empty();
@@ -32,7 +31,7 @@ async function quoteZeroExRace(config: AppConfig, hop: QuoteHop, chainId: number
   const taker = hop.taker ?? null;
   const body = await callProvider(config, "zeroex", zeroExUrl(config, hop, chainId, taker, config.raceSlippageBps), { headers: zeroExHeaders(config) }, fetchImpl, signal);
   if (!body) return empty();
-  return withNet({ ...zeroExQuote(body, reference), taker }, reference, key, null);
+  return withNet({ ...zeroExQuote(body, reference), taker }, reference, key);
 }
 
 async function quoteLifiSame(config: AppConfig, hop: QuoteHop, chainId: number, reference: Reference | null, fetchImpl: typeof fetch, signal: AbortSignal, key: string): Promise<HopQuote> {
@@ -40,7 +39,7 @@ async function quoteLifiSame(config: AppConfig, hop: QuoteHop, chainId: number, 
   if (!taker) return empty();
   const body = await callProvider(config, "lifi", lifiUrl(config, hop, chainId, taker, config.raceSlippageBps), { headers: lifiHeaders(config) }, fetchImpl, signal);
   if (!body) return empty();
-  return withNet({ ...lifiQuote(config, body, reference, chainId), taker }, reference, key, null);
+  return withNet({ ...lifiQuote(config, body, reference, chainId), taker }, reference, key);
 }
 
 async function quoteOneInch(config: AppConfig, hop: QuoteHop, chainId: number, reference: Reference | null, fetchImpl: typeof fetch, signal: AbortSignal, key: string): Promise<HopQuote> {
@@ -52,7 +51,7 @@ async function quoteOneInch(config: AppConfig, hop: QuoteHop, chainId: number, r
   const parsed = oneInchSchema.safeParse(body);
   if (!parsed.success) return empty();
   const impact = reference ? impactPctFromUsd(reference.spentUsd, Number(parsed.data.dstAmount) / 10 ** reference.decimals, reference.priceUsd) : null;
-  return withNet({ priceImpactPct: impact, feeUsd: 0, buyAmount: parsed.data.dstAmount, provider: "oneinch", signable: false, raw: body }, reference, key, null);
+  return withNet({ priceImpactPct: impact, feeUsd: 0, buyAmount: parsed.data.dstAmount, provider: "oneinch", signable: false, raw: body }, reference, key);
 }
 
 async function quoteVelora(config: AppConfig, hop: QuoteHop, chainId: number, reference: Reference | null, fetchImpl: typeof fetch, signal: AbortSignal, key: string): Promise<HopQuote> {
@@ -121,13 +120,13 @@ async function quoteOkx(config: AppConfig, chainIndex: string, hop: QuoteHop, re
 }
 
 export function chooseQuote(quotes: readonly HopQuote[]): HopQuote {
-  const usable = quotes.filter((quote) => quote.priceImpactPct !== null && /^\d{1,78}$/.test(quote.buyAmount));
+  const usable = quotes.filter((quote) => Number.isFinite(quote.priceImpactPct) && validSellAmount(quote.buyAmount));
   if (usable.length === 0) return empty();
   const signable = usable.filter((quote) => quote.signable !== false);
   const pool = signable.length > 0 ? signable : usable;
   pool.sort((a, b) => {
-    if (a.netOutputUsd !== undefined && b.netOutputUsd !== undefined && a.netOutputUsd !== b.netOutputUsd) return b.netOutputUsd - a.netOutputUsd;
-    return (a.priceImpactPct ?? 0) - (b.priceImpactPct ?? 0) || a.feeUsd - b.feeUsd;
+    if (a.netOutputUsd !== b.netOutputUsd) return (b.netOutputUsd ?? -Infinity) - (a.netOutputUsd ?? -Infinity);
+    return (a.priceImpactPct ?? 0) - (b.priceImpactPct ?? 0) || (a.feeUsd + (a.gasUsd ?? 0)) - (b.feeUsd + (b.gasUsd ?? 0));
   });
   const winner = pool[0];
   if (!winner) return empty();
@@ -152,13 +151,25 @@ export function chooseSignableQuote(quotes: readonly HopQuote[]): HopQuote {
 export async function raceProviderQuotes(config: AppConfig, hop: QuoteHop, reference: Reference | null, fetchImpl: typeof fetch = fetch, choose: (quotes: readonly HopQuote[]) => HopQuote = chooseQuote): Promise<HopQuote> {
   if (!validSellAmount(hop.sellAmount)) return empty();
   const ids = providersFor(hop.chain, config);
-  if (ids.length === 0) return empty();
+  const unsupported = Object.keys(PROVIDER_REGISTRY);
+  const canExecute = (id: QuoteProviderId) => id === "lifi" ? Boolean(hop.taker) : signableProvider(config, id);
+  const report = (quote: HopQuote): HopQuote => {
+    const notes = [quote.note];
+    if (quote.provider && quote.priceImpactPct === null) notes.push("no price reference, so the price impact is unknown");
+    notes.push(`unsupported: ${unsupported.join(", ")}`);
+    return { ...quote, note: notes.filter(Boolean).join(". ") };
+  };
+  if (ids.length === 0) return report(empty());
+  const limit = hop.slippageBps;
+  const raceConfig = limit === undefined ? config : { ...config, raceSlippageBps: Math.min(config.raceSlippageBps, Math.floor(limit)) };
+  const capPct = limit === undefined ? Infinity : limit / 100;
+  const eligible = (quote: HopQuote) => validSellAmount(quote.buyAmount) && (quote.priceImpactPct === null ? reference === null : quote.priceImpactPct <= capPct);
   const deadline = new AbortController();
   const deadlineTimer = setTimeout(() => deadline.abort(new Error("quote deadline")), config.quoteDeadlineMs);
   const slots: Array<HopQuote | undefined> = ids.map(() => undefined);
   await new Promise<void>((resolve) => {
     let pending = ids.length;
-    let signablePending = ids.filter((id) => signableProvider(config, id)).length;
+    let signablePending = ids.filter(canExecute).length;
     let usableSignable = false;
     let done = false;
     let grace: ReturnType<typeof setTimeout> | undefined;
@@ -170,21 +181,28 @@ export async function raceProviderQuotes(config: AppConfig, hop: QuoteHop, refer
     };
     const timer = setTimeout(finish, config.quoteDeadlineMs);
     const calls = ids.map((id, index) =>
-      withTimeout(config.quoteTimeoutMs, (signal) => quoteOne(config, id, hop, reference, fetchImpl, signal), deadline.signal)
+      withTimeout(config.quoteTimeoutMs, (signal) => quoteOne(raceConfig, id, hop, reference, fetchImpl, signal), deadline.signal)
         .catch(() => empty())
         .then((quote) => {
           if (done) return;
           slots[index] = { ...quote, quotedAtMs: nowMs(config) };
           pending -= 1;
-          if (signableProvider(config, id)) signablePending -= 1;
-          if (quote.signable !== false && quote.priceImpactPct !== null) {
-            usableSignable = true;
-            grace ??= setTimeout(finish, config.raceGraceMs);
-          }
-          if (pending === 0 || (usableSignable && signablePending === 0)) finish();
+          if (canExecute(id)) signablePending -= 1;
+          if (quote.signable !== false && eligible(quote)) usableSignable = true;
+          if (pending === 0) finish();
+          else if (usableSignable && signablePending === 0) grace ??= setTimeout(finish, config.raceGraceMs);
         }),
     );
     void Promise.allSettled(calls).then(() => clearTimeout(deadlineTimer));
   });
-  return choose(slots.filter((quote): quote is HopQuote => quote !== undefined));
+  const now = nowMs(config);
+  const fresh = slots.filter((quote): quote is HopQuote => quote?.quotedAtMs !== undefined && now - quote.quotedAtMs < config.quoteTtlMs);
+  for (const quote of fresh) {
+    if (quote.provider && quote.signable === false) unsupported.push(quote.provider);
+  }
+  const winner = choose(fresh.filter(eligible));
+  if (winner.buyAmount === "0" && fresh.some((quote) => quote.signable !== false && quote.priceImpactPct !== null && quote.priceImpactPct > capPct)) {
+    return report({ ...winner, rejection: "no route inside the slippage cap" });
+  }
+  return report(winner);
 }

@@ -58,9 +58,11 @@ export type WalletResult =
   | { kind: "bitcoin_wallet"; status: "skipped"; reason: string }
   | PortfolioResult;
 
+export type QuoteResult = RouteQuote | { kind: "none"; reason: string; buyAmount: "0"; provider?: never } | null;
+
 export type CommandDeps = {
   paperSell?: (asset: Asset) => Promise<{ decimals: number | null; price: number | null }>;
-  quote?: (command: Extract<WalletCommand, { kind: "quote" }>) => Promise<RouteQuote | null>;
+  quote?: (command: Extract<WalletCommand, { kind: "quote" }>) => Promise<QuoteResult>;
   execute?: (intent: SwapIntent) => Promise<ExecutionReport>;
   swapLimits?: { enabledChainKeys: ReadonlySet<string>; maxSlippageBps: number; executionReserveBps: number };
   bridge?: { policy: BridgePolicy; quotes: (route: BridgeRoute) => Promise<BridgeQuote[]> };
@@ -102,7 +104,7 @@ async function dryRunSwap(command: QuotedSwap, deps: CommandDeps): Promise<DryRu
   if (!enabledChainKeys.has(spec.key)) return skip(`chain ${spec.key} is disabled`);
   if (!(command.slippageBps >= 0 && command.slippageBps <= maxSlippageBps)) return skip(`slippage exceeds ${maxSlippageBps} bps`);
   if (!deps.quote) return skip("no quote provider");
-  let quote: RouteQuote | null;
+  let quote: QuoteResult;
   try {
     const sell = { ...command.sell, chain: spec.chain };
     if (command.mode === "paper") {
@@ -128,6 +130,7 @@ async function dryRunSwap(command: QuotedSwap, deps: CommandDeps): Promise<DryRu
     return skip("quote provider failed");
   }
   if (!quote) return skip("no quote");
+  if (quote.kind === "none") return skip(quote.reason);
   if (!hasKnownImpact(quote)) {
     if (command.mode === "paper") return { kind: "swap", status: "skipped", quote: null, priceImpact: "unknown", reason: "price impact is unknown" };
     return signableRoute(quote) ? { kind: "swap", status: "would_swap", quote, reason: DRY_RUN_SWAP_REASON } : skip("no signable route");
@@ -195,7 +198,7 @@ export async function run(command: WalletCommand, deps: CommandDeps = {}): Promi
   if (command.kind === "quote") {
     if (!deps.quote) return { kind: "quote", status: "skipped", quote: null, reason: "no quote provider" };
     const quote = await deps.quote(command);
-    if (!quote) return { kind: "quote", status: "skipped", quote: null, reason: "no quote" };
+    if (!quote || quote.kind === "none") return { kind: "quote", status: "skipped", quote: null, reason: quote?.reason ?? "no quote" };
     return { kind: "quote", status: "quoted", quote };
   }
   if (command.kind === "swap") {

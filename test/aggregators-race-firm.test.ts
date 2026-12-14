@@ -106,3 +106,53 @@ test("firmKyber prepares the router call the build step returns, and gives the e
   const bad = kyber(() => new Response(JSON.stringify({ data: {} })));
   assert.equal((await firmKyber(config, arbitrumHop, 42161, OWNER, null, bad.fetchImpl)).prepared, undefined);
 });
+
+const reference = { spentUsd: 100, priceUsd: 1, decimals: 2 };
+
+function kyberResponse(amountOut: string): Response {
+  return Response.json({ data: { routeSummary: { amountOut, routerAddress: ROUTER, gasUsd: "0" } } });
+}
+
+test("the caller's slippage excludes a higher net before selection and reaches the provider", async () => {
+  resetProviderGuards();
+  const config = loadConfig({ ZEROX_API_KEY: "fixture" });
+  const { fetchImpl, urls } = counting((url) => url.pathname.endsWith("/routes") ? kyberResponse("9998") : Response.json({ buyAmount: "9999" }));
+  const winner = await raceProviderQuotes(config, { ...arbitrumHop, taker: OWNER, slippageBps: 1 }, reference, fetchImpl);
+  assert.equal(winner.provider, "zeroex");
+  assert.equal(urls.find((url) => url.hostname === "api.0x.org")?.searchParams.get("slippageBps"), "1");
+  assert.match(winner.note ?? "", /unsupported.*odos.*jumper/i);
+  const none = await raceProviderQuotes(config, { ...arbitrumHop, slippageBps: 0 }, reference, fetchImpl, chooseSignableQuote);
+  assert.equal(none.buyAmount, "0");
+});
+
+test("the race waits past grace for a better executable quote within the deadline", async () => {
+  resetProviderGuards();
+  const config = loadConfig({ ZEROX_API_KEY: "fixture", RACE_GRACE_MS: "1" });
+  const { fetchImpl } = counting(async (url) => {
+    if (!url.pathname.endsWith("/routes")) return Response.json({ buyAmount: "9999" });
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return kyberResponse("10000");
+  });
+  assert.equal((await raceProviderQuotes(config, arbitrumHop, reference, fetchImpl)).provider, "kyberswap");
+});
+
+test("a better quote that expires while the race waits cannot win", async () => {
+  resetProviderGuards();
+  let now = 0;
+  const config = { ...loadConfig({ ZEROX_API_KEY: "fixture" }), now: () => now };
+  const { fetchImpl } = counting(async (url) => {
+    if (!url.pathname.endsWith("/routes")) return Response.json({ buyAmount: "11000" });
+    await new Promise((resolve) => setImmediate(resolve));
+    now += config.quoteTtlMs;
+    return kyberResponse("10000");
+  });
+  assert.equal((await raceProviderQuotes(config, arbitrumHop, reference, fetchImpl)).provider, "kyberswap");
+});
+
+test("a rate limit without Retry-After leaves other providers available during cooldown", async () => {
+  resetProviderGuards();
+  const config = loadConfig({ ZEROX_API_KEY: "fixture" });
+  const { fetchImpl, urls } = counting((url) => url.pathname.endsWith("/routes") ? kyberResponse("10000") : new Response("", { status: 429 }));
+  for (let i = 0; i < 2; i++) assert.equal((await raceProviderQuotes(config, arbitrumHop, reference, fetchImpl)).provider, "kyberswap");
+  assert.equal(urls.filter((url) => url.hostname === "api.0x.org").length, 1);
+});
