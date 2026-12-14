@@ -29,7 +29,11 @@ Each color token in `styles.css` is `light-dark(light, dark)`, with the light an
 
 ## Edit the copy
 
-Every claim must match the code on `main`. Change `../design/README.md` in the same PR, and change both pages when a shared block changes: the install block, the comparison table and the Known issues block appear in `index.html` and in `docs/index.html`. Code links point at a fixed commit, so update the commit and the line numbers together.
+Check both pages against the same source revision. Update the revision links above the local and hosted inventories when the shipped tools change. Copy the sorted names from `TOOLS` in `src/mcp-server.ts` and `HOSTED_TOOLS` in `src/gateway/mcp-tool-schemas.ts`. Review the hosted restrictions separately. A tool name alone does not imply live support.
+
+Run `./scripts/verify.sh` at the repository root. The release test checks both inventories, icon links, manifest and icon bytes against this checkout. The comparison test checks the mobile labels against the design. Keep the [comparison tasks](../bench/README.md#paybox-comparison) and both tables in sync.
+
+For a release, record the site commit and compare both published pages, the manifest and its icons, favicons and touch icon byte for byte with that checkout. Compare each service’s reported revision and MCP tool list separately before describing a deployment as current. A passing local check covers only the files in the checkout.
 
 ## Third-party files
 

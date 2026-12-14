@@ -38,15 +38,9 @@ One block that a user pastes into any agent host that can run shell commands. Th
 
 ## Comparison
 
-The competitor cells come from public docs as of 2026-11-18. The Known issues block comes from public GitHub issues, each confirmed still open on 2026-11-26. Check them again before publishing.
+Both pages link to the [Whale and PayBox MCP tasks](../bench/README.md#paybox-comparison). The mobile comparison frame supplies the short labels checked by `test/site-compare.test.ts`. Keep results unpublished until both runs are publicly reproducible.
 
-- MetaMask: https://metamask.com/agent-wallet, `MetaMask/metamask-docs#3032`, `MetaMask/agent-skills#66`, `MetaMask/agent-wallet-plugin-template#6` and `#7`, `MetaMask/metamask-extension#47534`
-- Phantom: https://docs.phantom.com/phantom-mcp-server, `phantom/phantom-connect-sdk#405`, `#407`, `#408`, `#410`
-- PayBox: https://paybox.sh/llms.txt, `moonpay/paybox-plugin#4`, `#6`, `#7`, `#8`
-
-The Known issues block lists Whale's own gaps first.
-
-On a phone the table shows the short labels of the mobile frame. Three follow the full text instead, because the pen's short label contradicts it: MetaMask networks read "EVM+SOL +HL" (the pen adds BTC), Phantom caps read "Reported" (the pen has "?"), and Phantom networks read "SOL+EVM+3" (the pen has "+4"). `test/site-compare.test.ts` checks the landing and docs tables against the pen.
+The local and hosted inventories come from the MCP registries in the linked source revision. `test/site-release.test.ts` checks both pages against the checkout and compares the site icons with `assets/brand`.
 
 ## Copy claims only what the code backs
 
