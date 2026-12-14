@@ -33,6 +33,9 @@ type RecordedRequest = {
 };
 
 type MockServerOptions = {
+  partialQty?: string;
+  submission?: "disconnect" | "timeout";
+  algoStatus?: string | null;
   dualSidePosition?: boolean;
   alreadyIsolated?: boolean;
   markPrice?: string;
@@ -52,6 +55,7 @@ async function startMockBinance(opts: MockServerOptions = {}) {
     nextAlgoId: 7001,
   };
 
+  const orders = new Map<string, unknown>();
   const server = createServer((req, res) => {
     const parsed = new URL(req.url ?? "/", "http://127.0.0.1");
     const method = req.method ?? "GET";
@@ -213,6 +217,10 @@ async function startMockBinance(opts: MockServerOptions = {}) {
     }
 
     if (method === "GET" && path === "/fapi/v1/order") {
+      if (query.origClientOrderId && orders.has(query.origClientOrderId)) {
+        return reply(200, orders.get(query.origClientOrderId));
+      }
+      if (opts.submission === "timeout") return reply(400, { code: -2013, msg: "Order does not exist" });
       return reply(200, {
         orderId: Number(query.orderId ?? 5001),
         symbol: query.symbol ?? "SOLUSDT",
@@ -245,22 +253,27 @@ async function startMockBinance(opts: MockServerOptions = {}) {
     if (method === "POST" && path === "/fapi/v1/order") {
       const orderId = state.nextOrderId++;
       const filled = query.type === "MARKET" && query.newOrderRespType === "RESULT";
-      return reply(200, {
+      if (opts.submission === "timeout") return reply(503, { code: -1007, msg: "Execution status unknown" });
+      const executedQty = opts.partialQty ?? (filled ? query.quantity : "0");
+      const order = {
         orderId,
         symbol: query.symbol,
-        status: filled ? "FILLED" : "NEW",
+        status: opts.partialQty ? "PARTIALLY_FILLED" : filled ? "FILLED" : "NEW",
         clientOrderId: query.newClientOrderId ?? `cid-${orderId}`,
         price: query.price ?? "0",
         avgPrice: filled ? state.markPrice : "0",
         origQty: query.quantity,
-        executedQty: filled ? query.quantity : "0",
-        cumQuote: filled ? String(Number(query.quantity) * Number(state.markPrice)) : "0",
+        executedQty,
+        cumQuote: String(Number(executedQty) * Number(state.markPrice)),
         timeInForce: query.timeInForce ?? "GTC",
         type: query.type,
         reduceOnly: query.reduceOnly === "true",
         side: query.side,
         updateTime: 1_765_490_100_000,
-      });
+      };
+      orders.set(order.clientOrderId, order);
+      if (opts.submission === "disconnect") return res.destroy();
+      return reply(200, order);
     }
 
     if (method === "POST" && path === "/fapi/v1/algoOrder") {
@@ -273,7 +286,7 @@ async function startMockBinance(opts: MockServerOptions = {}) {
         symbol: query.symbol,
         side: query.side,
         quantity: query.quantity,
-        algoStatus: "NEW",
+        algoStatus: opts.algoStatus === null ? undefined : opts.algoStatus ?? "NEW",
         triggerPrice: query.triggerPrice,
         workingType: query.workingType,
         reduceOnly: query.reduceOnly === "true",
@@ -283,6 +296,10 @@ async function startMockBinance(opts: MockServerOptions = {}) {
     }
 
     if (method === "DELETE" && path === "/fapi/v1/order") {
+      if (query.origClientOrderId && orders.has(query.origClientOrderId)) {
+        return reply(200, orders.get(query.origClientOrderId));
+      }
+      if (opts.submission === "timeout") return reply(400, { code: -2013, msg: "Order does not exist" });
       return reply(200, {
         orderId: Number(query.orderId ?? 5001),
         symbol: query.symbol,
@@ -436,6 +453,27 @@ test("HMAC-SHA256 query signing matches expected digest and redacts secrets on e
     );
   } finally {
     await mock.close();
+  }
+});
+
+test("signed venue requests never replay redirects or expose transport and decoding errors", async () => {
+  for (const failure of ["redirect", "transport", "invalid JSON"]) {
+    let calls = 0;
+    const client = createBinanceFuturesClient({
+      apiKey: API_KEY,
+      apiSecret: API_SECRET,
+      fetchImpl: async (url) => {
+        calls++;
+        if (failure === "redirect") return new Response(null, { status: 307, headers: { location: "/other" } });
+        if (failure === "transport") throw new Error(`${url} ${API_KEY} ${API_SECRET}`);
+        return new Response(API_SECRET);
+      },
+    });
+    await assert.rejects(
+      client.placeOrder({ symbol: "SOLUSDT", side: "SELL", type: "MARKET", quantity: "1" }),
+      { message: "Binance Futures POST /fapi/v1/order failed without a readable response" },
+    );
+    assert.equal(calls, 1);
   }
 });
 
@@ -721,4 +759,117 @@ test("live mode executes one-way check, isolated margin (-4046 safe), 1x leverag
   } finally {
     await mock.close();
   }
+});
+
+function mockVenueEnv(url: string) {
+  return {
+    BINANCE_FUTURES_API_URL: url,
+    BINANCE_FUTURES_API_KEY: API_KEY,
+    BINANCE_FUTURES_API_SECRET: API_SECRET,
+    WHALE_BROADCAST: "true",
+  };
+}
+
+const entry = {
+  action: "order",
+  mode: "live",
+  symbol: "SOLUSDT",
+  side: "SELL",
+  type: "MARKET",
+  quantity: "2.5",
+  newClientOrderId: "partial-entry",
+};
+
+for (const submission of [undefined, "disconnect"] as const) {
+  test(`partial fill survives ${submission ? "a lost POST response and signed lookup" : "direct submission"} and restart`, async (t) => {
+    const mock = await startMockBinance({ partialQty: "0.7", submission });
+    t.after(mock.close);
+    const env = mockVenueEnv(mock.url);
+    const result = await callBinanceTool(env, entry);
+    assert.equal(result.isError, false);
+    assert.equal(result.value.status, "sent");
+    assert.equal(result.value.broadcast, true);
+    const order = result.value.order as Record<string, unknown>;
+    assert.equal(order.status, "PARTIALLY_FILLED");
+    assert.equal(order.origQty, entry.quantity);
+    assert.equal(order.executedQty, "0.7");
+    assert.equal(order.avgPrice, mock.state.markPrice);
+    const calls = mock.calls.filter((call) => call.path === "/fapi/v1/order");
+    assert.deepEqual(calls.map((call) => call.method), submission ? ["POST", "GET"] : ["POST"]);
+    if (submission) {
+      assert.equal(result.value.recovered, true);
+      assert.equal(calls[1]?.query.origClientOrderId, entry.newClientOrderId);
+      assert.equal(calls[1]?.query.symbol, entry.symbol);
+    }
+    const lookup = await callBinanceTool(env, {
+      action: "get_order", symbol: entry.symbol, origClientOrderId: entry.newClientOrderId,
+    });
+    assert.equal(lookup.isError, false);
+    assert.deepEqual(lookup.value.order, order);
+  });
+}
+
+test("a timeout followed by order not found remains unknown without resubmission", async (t) => {
+  const mock = await startMockBinance({ submission: "timeout" });
+  t.after(mock.close);
+  const result = await callBinanceTool(mockVenueEnv(mock.url), entry);
+  assert.equal(result.isError, false);
+  assert.equal(result.value.status, "unknown");
+  assert.equal(result.value.broadcast, true);
+  assert.equal(result.value.newClientOrderId, entry.newClientOrderId);
+  const calls = mock.calls.filter((call) => call.path === "/fapi/v1/order");
+  assert.deepEqual(calls.map((call) => call.method), ["POST", "GET"]);
+  assert.equal(calls[1]?.query.origClientOrderId, entry.newClientOrderId);
+});
+
+for (const rejection of ["HTTP", "algoStatus"]) {
+  test(`protective ${rejection} rejection leaves emergency close to the caller`, async (t) => {
+    const mock = await startMockBinance(rejection === "HTTP" ? {
+      errorOnPath: { path: "/fapi/v1/algoOrder", status: 400, code: -2021, msg: `echo ${API_KEY} ${API_SECRET}` },
+    } : { algoStatus: "REJECTED" });
+    t.after(mock.close);
+    const env = { ...mockVenueEnv(mock.url), MAX_PERP_LEVERAGE: "1", MAX_USD_PER_TRADE: "10" };
+    const stop = await callBinanceTool(env, {
+      action: "algo_order", mode: "live", symbol: entry.symbol, side: "BUY",
+      type: "STOP_MARKET", quantity: entry.quantity, triggerPrice: "110", clientAlgoId: "protect",
+    });
+    assert.equal(JSON.stringify(stop).includes(API_KEY), false);
+    assert.equal(JSON.stringify(stop).includes(API_SECRET), false);
+    assert.equal(stop.isError, false);
+    assert.equal(stop.value.status, "rejected");
+    assert.equal(stop.value.broadcast, false);
+    assert.deepEqual(mock.calls.filter((call) => call.method === "POST").map((call) => call.path), ["/fapi/v1/algoOrder"]);
+
+    const risk = await callBinanceTool(env, { action: "position_risk", symbol: entry.symbol });
+    assert.equal(risk.isError, false);
+    const [position] = risk.value.positions as { positionAmt: string }[];
+    assert.ok(position);
+    const quantity = String(Math.abs(Number(position.positionAmt)));
+    const close = await callBinanceTool(env, {
+      ...entry, side: "BUY", quantity, reduceOnly: true, leverage: 2, newClientOrderId: "flatten",
+    });
+    assert.equal(close.isError, false);
+    assert.equal(close.value.status, "sent");
+    const posts = mock.calls.filter((call) => call.method === "POST");
+    assert.deepEqual(posts.map((call) => call.path), ["/fapi/v1/algoOrder", "/fapi/v1/order"]);
+    assert.equal(posts[1]?.query.reduceOnly, "true");
+    assert.equal(posts[1]?.query.side, "BUY");
+    assert.equal(posts[1]?.query.quantity, quantity);
+  });
+}
+
+test("missing protective status cannot confirm protection", async (t) => {
+  const mock = await startMockBinance({ algoStatus: null });
+  t.after(mock.close);
+  const result = await callBinanceTool(mockVenueEnv(mock.url), {
+    action: "algo_order", mode: "live", symbol: entry.symbol, side: "BUY",
+    type: "STOP_MARKET", quantity: entry.quantity, triggerPrice: "110",
+  });
+  assert.equal(result.isError, false);
+  assert.equal(result.value.status, "unknown");
+  assert.equal(result.value.broadcast, true);
+  const posts = mock.calls.filter((call) => call.method === "POST");
+  assert.equal(posts.length, 1);
+  assert.ok(posts[0]?.query.clientAlgoId);
+  assert.equal(result.value.clientAlgoId, posts[0].query.clientAlgoId);
 });
