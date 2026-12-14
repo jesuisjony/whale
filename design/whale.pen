@@ -57008,7 +57008,7 @@
                           "id": "dWkZv",
                           "name": "ColName",
                           "fill": "$muted",
-                          "content": "MetaMask",
+                          "content": "PayBox",
                           "fontFamily": "$font-display",
                           "fontSize": 14,
                           "fontWeight": "300"
@@ -57033,7 +57033,7 @@
                           "id": "a4XRg",
                           "name": "ColName",
                           "fill": "$muted",
-                          "content": "Phantom",
+                          "content": "Action",
                           "fontFamily": "$font-display",
                           "fontSize": 14,
                           "fontWeight": "300"
@@ -57058,7 +57058,7 @@
                           "id": "I43eOw",
                           "name": "ColName",
                           "fill": "$muted",
-                          "content": "PayBox",
+                          "content": "Check",
                           "fontFamily": "$font-display",
                           "fontSize": 14,
                           "fontWeight": "300"
@@ -57097,7 +57097,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Built for AI agents",
+                          "content": "Connect",
                           "lineHeight": 1.3,
                           "fontFamily": "$font-display",
                           "fontSize": 14,
@@ -57119,27 +57119,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "Bcjha",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "b2TPKE",
-                              "name": "CheckIcon",
-                              "width": 15,
-                              "height": 15,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Unrun",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -57157,27 +57148,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "rwayh",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "BbJoI",
-                              "name": "CheckIcon",
-                              "width": 14,
-                              "height": 14,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Unrun",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -57195,27 +57177,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "VZvPz",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "zZ7oF",
-                              "name": "CheckIcon",
-                              "width": 14,
-                              "height": 14,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Start",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -57233,27 +57206,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "JnELT",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "Irk3x",
-                              "name": "CheckIcon",
-                              "width": 14,
-                              "height": 14,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Reply",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     }
@@ -57289,7 +57253,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Works through MCP",
+                          "content": "Discover tools",
                           "lineHeight": 1.3,
                           "fontFamily": "$font-display",
                           "fontSize": 14,
@@ -57311,27 +57275,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "rsnn5",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "io83m",
-                              "name": "CheckIcon",
-                              "width": 15,
-                              "height": 15,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Unrun",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -57355,7 +57310,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "CLI",
+                          "content": "Unrun",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57378,27 +57333,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "W6SWVH",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "aTi0e",
-                              "name": "CheckIcon",
-                              "width": 14,
-                              "height": 14,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "List",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -57416,27 +57362,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "y0TfVn",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "qx6hx",
-                              "name": "CheckIcon",
-                              "width": 14,
-                              "height": 14,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Names",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     }
@@ -57472,7 +57409,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Open source / self-hostable",
+                          "content": "Inspect inputs",
                           "lineHeight": 1.3,
                           "fontFamily": "$font-display",
                           "fontSize": 14,
@@ -57494,27 +57431,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "XWgjH",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "H9NMnM",
-                              "name": "CheckIcon",
-                              "width": 15,
-                              "height": 15,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Unrun",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -57538,7 +57466,7 @@
                           "fill": "$muted",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "?",
+                          "content": "Unrun",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57567,7 +57495,7 @@
                           "fill": "$muted",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "?",
+                          "content": "List",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57596,7 +57524,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Plugin",
+                          "content": "Schemas",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57637,7 +57565,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Dry-run by default",
+                          "content": "Find a quote tool",
                           "lineHeight": 1.3,
                           "fontFamily": "$font-display",
                           "fontSize": 14,
@@ -57659,27 +57587,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "OxZpM",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "zHgEb",
-                              "name": "CheckIcon",
-                              "width": 15,
-                              "height": 15,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Unrun",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -57703,7 +57622,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Sim.",
+                          "content": "Unrun",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57732,7 +57651,7 @@
                           "fill": "$muted",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "?",
+                          "content": "List",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57761,7 +57680,7 @@
                           "fill": "$muted",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "?",
+                          "content": "Quote",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57802,7 +57721,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Spend caps server-side",
+                          "content": "Find a balance tool",
                           "lineHeight": 1.3,
                           "fontFamily": "$font-display",
                           "fontSize": 14,
@@ -57824,27 +57743,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "xxqVy",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "U2tJU",
-                              "name": "CheckIcon",
-                              "width": 15,
-                              "height": 15,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Unrun",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -57868,7 +57778,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Daily",
+                          "content": "Unrun",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57897,7 +57807,7 @@
                           "fill": "$muted",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "?",
+                          "content": "List",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57926,7 +57836,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Grants",
+                          "content": "Balance",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -57967,7 +57877,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Self-hosted signer",
+                          "content": "Reject unknown tool",
                           "lineHeight": 1.3,
                           "fontFamily": "$font-display",
                           "fontSize": 14,
@@ -57989,27 +57899,18 @@
                       "alignItems": "center",
                       "children": [
                         {
-                          "type": "frame",
+                          "type": "text",
                           "id": "foq05",
-                          "name": "Check",
-                          "width": 28,
-                          "height": 28,
-                          "fill": "#2EC08B26",
-                          "cornerRadius": 999,
-                          "justifyContent": "center",
-                          "alignItems": "center",
-                          "children": [
-                            {
-                              "type": "icon",
-                              "id": "y2dMIZ",
-                              "name": "CheckIcon",
-                              "width": 15,
-                              "height": 15,
-                              "icon": "check",
-                              "library": "lucide",
-                              "fill": "$ink"
-                            }
-                          ]
+                          "name": "CompetitorValue",
+                          "fill": "$ink",
+                          "textGrowth": "fixed-width",
+                          "width": "fill_container",
+                          "content": "Unrun",
+                          "lineHeight": 1.4,
+                          "textAlign": "center",
+                          "fontFamily": "$font-mono",
+                          "fontSize": 11,
+                          "fontWeight": "normal"
                         }
                       ]
                     },
@@ -58033,7 +57934,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "BYOK",
+                          "content": "Unrun",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -58062,7 +57963,7 @@
                           "fill": "$muted",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "—",
+                          "content": "Call",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -58091,7 +57992,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "MPC",
+                          "content": "Error",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -58132,7 +58033,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Networks",
+                          "content": "Recover after error",
                           "lineHeight": 1.3,
                           "fontFamily": "$font-display",
                           "fontSize": 14,
@@ -58158,7 +58059,7 @@
                           "id": "GOCLW",
                           "name": "Value",
                           "fill": "$ink",
-                          "content": "16",
+                          "content": "Unrun",
                           "fontFamily": "$font-mono",
                           "fontSize": 12,
                           "fontWeight": "normal"
@@ -58185,7 +58086,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "EVM+SOL +HL+BTC",
+                          "content": "Unrun",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -58214,7 +58115,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "SOL+EVM+4",
+                          "content": "List",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -58243,7 +58144,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "4 chains",
+                          "content": "Same set",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -58284,7 +58185,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "Approval",
+                          "content": "Reconnect",
                           "lineHeight": 1.3,
                           "fontFamily": "$font-display",
                           "fontSize": 14,
@@ -58310,7 +58211,7 @@
                           "id": "z8RwiZ",
                           "name": "Value",
                           "fill": "$ink",
-                          "content": "USD caps",
+                          "content": "Unrun",
                           "fontFamily": "$font-mono",
                           "fontSize": 12,
                           "fontWeight": "normal"
@@ -58337,7 +58238,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "2 + 2FA",
+                          "content": "Unrun",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -58366,7 +58267,7 @@
                           "fill": "$muted",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "?",
+                          "content": "Restart",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",
@@ -58395,7 +58296,7 @@
                           "fill": "$ink",
                           "textGrowth": "fixed-width",
                           "width": "fill_container",
-                          "content": "3",
+                          "content": "Same set",
                           "lineHeight": 1.4,
                           "textAlign": "center",
                           "fontFamily": "$font-mono",

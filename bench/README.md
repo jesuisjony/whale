@@ -2,6 +2,27 @@
 
 Times whale's hot paths in dry-run against a local mock of every vendor and RPC, so network I/O does not dominate.
 
+## PayBox comparison
+
+These tasks compare MCP discovery and error recovery. No paired results are published. The local Whale timings below cannot establish a PayBox comparison.
+
+Use the same MCP client and protocol version for both runs. Record the public client and server versions, transport and date. For Whale, build the revision linked on the site with `pnpm install --frozen-lockfile && pnpm run build` and start `node dist/src/mcp-server.js` over stdio in a clean checkout without credentials. For PayBox, use a versioned public MCP test endpoint or local test server with an empty profile. If a comparable public setup is unavailable, leave the pair unreported.
+
+Run these steps in order for each server. Start with one fresh session per server. Use a new JSON-RPC ID for each request. Follow pagination until there is no next cursor.
+
+| Task | Request and observable check |
+| --- | --- |
+| Connect | Send `initialize` with protocol version `2025-03-26`, empty capabilities and client info `{"name":"comparison","version":"1.0"}`. Check the negotiated version and tools capability, then send `notifications/initialized`. |
+| Discover tools | Call `tools/list` with empty parameters. Sort the returned names and check for duplicates. |
+| Inspect inputs | Check each listed tool for an object input schema and verify that each required field appears in its properties. |
+| Find a quote tool | Check the descriptions and schemas for a read-only swap quote with input and output assets. |
+| Find a balance tool | Check for a read-only balance lookup by network. |
+| Reject unknown tool | Confirm `comparison_missing_tool` is absent. Only then send `tools/call` with that name and empty arguments. Check for a protocol or tool error. |
+| Recover after error | Repeat `tools/list` in the same session and compare sorted names with the first list. |
+| Reconnect | Close the session, repeat initialization and discovery, and compare sorted names again. |
+
+Never invoke a listed tool. Publish only paired pass or fail observations with public setup instructions and revisions. Omit private runs, session data and raw responses.
+
 ## Replay paper requests offline
 
 Run the paper suite from the repository root. The trailing colon selects only the strategy rows.
