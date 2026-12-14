@@ -13,7 +13,7 @@ const WETH: Asset = { chain: { kind: "evm", chainId: 8453 }, chainKey: "base", a
 
 const QUOTE: RouteQuote = { planId: "plan-1", kind: "aggregator", hops: ["USDC->WETH"], priceImpactPct: 0.1, feeUsd: 0, buyAmount: "2000000000000000", provider: "0x", signable: true, chainKey: "base" };
 
-function paperCommand(key: string): Extract<WalletCommand, { kind: "swap" }> {
+function paperCommand(key: string): Extract<WalletCommand, { kind: "swap"; mode: "paper" }> {
   return { kind: "swap", idempotencyKey: key, sell: USDC, buy: WETH, sellAmount: "5000000", slippageBps: 50, mode: "paper" };
 }
 

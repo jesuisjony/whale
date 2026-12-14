@@ -8,6 +8,13 @@ function ratio(value: number): [bigint, bigint] {
   return [BigInt(whole + fraction) * 10n ** BigInt(Math.max(0, -scale)), 10n ** BigInt(Math.max(0, scale))];
 }
 
+export function fundedSellUnits(notionalUsd: number, price: number, decimals: number): string {
+  if (acceptDecimals(decimals) === null || !Number.isFinite(price) || price <= 0 || !Number.isFinite(notionalUsd) || notionalUsd <= 0) return "0";
+  const [unit, unitScale] = ratio(price);
+  const [usd, usdScale] = ratio(notionalUsd);
+  return ((usd * unitScale * 10n ** BigInt(decimals)) / (unit * usdScale)).toString();
+}
+
 export function sellInputError(sellAmount: string, decimals: number | null, price: number | null, notionalUsd: number | undefined, slippageBps: number): string | null {
   if (typeof sellAmount !== "string" || !validSellAmount(sellAmount)) return "sellAmount must be a positive integer in base units";
   if (decimals !== null && acceptDecimals(decimals) === null) return "invalid sell decimals";

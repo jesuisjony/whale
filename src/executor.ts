@@ -69,6 +69,7 @@ export type ExecutorDeps = {
   readTokenDecimals?: (token: { chainKey: string; chain: ChainRef; address: string }) => Promise<number | null>;
   readBalance?: BalanceReader | null;
   liquidityOf?: LiquidityOf;
+  buyPriceUsd?: number;
   priceOf?: PriceOf | null;
   state?: ExecutorState;
   spendScope?: SpendScope;

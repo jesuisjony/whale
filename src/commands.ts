@@ -1,11 +1,12 @@
 import type { ChainRef, ExecutionReport, Holding, RouteQuote, SwapIntent } from "./domain.js";
-import { addressKey, chainByKey } from "./chains.js";
+import { addressKey, chainByKey, QUOTE_ASSETS } from "./chains.js";
 import type { PerpAccount } from "./perp-state.js";
-import type { PortfolioResult } from "./portfolio.js";
+import { fundingAssets, type PortfolioResult } from "./portfolio.js";
 import { hasKnownImpact, pickRoute, signableRoute } from "./routing.js";
 import { bridgeRoute, planRebalance, type BridgePolicy, type BridgeQuote, type BridgeRequest, type BridgeRoute, type RebalancePlan } from "./rebalance.js";
 import { matchedDecimals } from "./token-decimals.js";
 import { sellInputError } from "./swap-sizing.js";
+import { holdingOf } from "./usd-prices.js";
 import { intentSchema } from "./schemas.js";
 
 export type Asset = {
@@ -21,6 +22,7 @@ export type WalletCommand =
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "dry_run" }
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "paper"; notionalUsd?: number }
   | { kind: "swap"; idempotencyKey: string; sell: Asset; buy: Asset; sellAmount: string; slippageBps: number; mode: "live"; notionalUsd: number }
+  | { kind: "swap"; idempotencyKey: string; sell: "auto"; buy: Asset; sellAmount?: never; slippageBps: number; mode: "live"; notionalUsd: number }
   | ({ kind: "bridge" } & BridgeRequest)
   | { kind: "balance"; chainKey: string; address: string }
   | { kind: "perp_positions" }
@@ -165,7 +167,9 @@ async function paperSwap(command: QuotedSwap, deps: CommandDeps): Promise<Wallet
   return { kind: "swap", status: "paper_fill", fill, reason: PAPER_SWAP_REASON };
 }
 
-export function swapIntent(command: Extract<WalletCommand, { kind: "swap"; mode: "live" }>, now: number): SwapIntent {
+export function swapIntent(command: Extract<WalletCommand, { kind: "swap"; mode: "live" }>, now: number, funding?: readonly Asset[]): SwapIntent {
+  if (command.sell === "auto" && command.sellAmount !== undefined) throw new Error("automatic funding excludes sellAmount");
+  if (command.sell !== "auto" && typeof command.sellAmount !== "string") throw new Error("exact input needs sellAmount");
   return intentSchema.parse({
     idempotencyKey: command.idempotencyKey,
     side: "buy",
@@ -180,17 +184,7 @@ export function swapIntent(command: Extract<WalletCommand, { kind: "swap"; mode:
       chainKey: command.buy.chainKey,
       pairMap: { pools: [], top: null },
     },
-    holdings: [
-      {
-        symbol: command.sell.symbol,
-        address: command.sell.address,
-        amount: 0,
-        usd: 0,
-        native: false,
-        ...(command.sell.decimals === null ? {} : { decimals: command.sell.decimals }),
-        chainKey: command.sell.chainKey,
-      },
-    ],
+    holdings: command.sell === "auto" ? (funding ?? fundingAssets(command.buy, QUOTE_ASSETS)).map(holdingOf) : [holdingOf(command.sell)],
     hyperliquid: null,
     receivedAtMs: now,
   });
