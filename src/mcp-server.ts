@@ -1,3 +1,4 @@
+import { createRequire } from "node:module";
 import { createInterface } from "node:readline";
 import { z } from "zod";
 import { run, type WalletCommand } from "./commands.js";
@@ -152,7 +153,7 @@ type JsonRpcRequest = { jsonrpc?: string; id?: unknown; method?: string; params?
 export function createHandler(deps: McpDeps) {
   return async (request: JsonRpcRequest): Promise<unknown> => {
     if (request.method === "initialize") {
-      return { jsonrpc: "2.0", id: request.id ?? null, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "whale", version: "0.1.0" } } };
+      return { jsonrpc: "2.0", id: request.id ?? null, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "whale", version: createRequire(import.meta.url)("../../package.json").version } } };
     }
     if (request.method === "ping") return { jsonrpc: "2.0", id: request.id ?? null, result: {} };
     if (request.method === "tools/list") return { jsonrpc: "2.0", id: request.id ?? null, result: { tools: TOOLS } };
