@@ -15,3 +15,9 @@ A future Turnkey proposal would restrict the typed-data domain to Exchange and p
 ## Test and approval boundary
 
 The offline preflight checks explicit dry-run mode, a current grant, a matching market, complete limits and the existing order policy. It accepts no transport. The offline preflight cannot sign or post. Production integration still requires a reviewed owner approval flow, custody isolation, tenant separation, replay and revocation tests, and a demonstrably non-executable signing sandbox. Combined leverage and order requests require separate resolution of #191. Any live rollout remains subject to #80.
+
+## Sandbox rehearsal
+
+Use isolated sandbox custody for hosted experiments. The test models an owner-approved grant with an opaque, single-tenant agent reference and a private copy of policy. A pending revocation suspends access immediately. Confirmed revocation retires the reference and permits a fresh revision. Pending requests are checked again at use. No key or transferable order is created.
+
+This in-memory simulation cannot establish process isolation, persistence, venue revocation or approval authenticity. A real sandbox needs an independently verified, non-production venue boundary and separate human review of master approval, custody and Turnkey policy. No hosted chain enrollment is authorized.
