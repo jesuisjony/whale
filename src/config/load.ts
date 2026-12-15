@@ -75,6 +75,7 @@ function enabledKeys(env: NodeJS.ProcessEnv): Set<string> {
     keys.add(key);
   }
   for (const key of disabled) keys.delete(key);
+  keys.delete("blast");
   return keys;
 }
 
