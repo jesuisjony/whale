@@ -118,3 +118,11 @@ test("the chain table covers every chain Whale supports, in the family that sign
   const ids = Object.values(SCHEMES).flatMap((family) => Object.keys(family));
   assert.equal(new Set(ids).size, ids.length, "a scheme id names one family");
 });
+
+test("every open PQ tracker has registry coverage and Blast remains historical", () => {
+  const issues = new Set<number>(Object.values(CHAIN_PQ).map(row => row.issue));
+  for (const issue of [230, 231, 232, 233, 234, 235, 236, 237, 239, 240, 241, 242, 243]) {
+    assert.ok(issues.has(issue), String(issue));
+  }
+  assert.equal(CHAIN_PQ.blast.issue, 238);
+});
