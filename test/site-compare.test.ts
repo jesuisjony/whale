@@ -91,3 +91,13 @@ test("site pages carry no inline script or style, so the CSP in _headers holds",
     for (const [tag] of html.matchAll(/<script\b[^>]*>/gi)) assert.match(tag, /\ssrc="\/[^"]+"/,`${page}: ${tag}`);
   }
 });
+
+test("public issue status links to open reports and evidence on both pages", () => {
+  for (const page of ["site/index.html", "site/docs/index.html"]) {
+    const html = read(page);
+    assert.ok(html.includes("whale/issues?q=is%3Aissue+is%3Aopen"));
+    assert.ok(html.includes("whale/blob/main/docs/issue-coverage.md"));
+    assert.doesNotMatch(text(html), /no (known )?issues (reported|found)/i);
+  }
+  for (const link of read("docs/issue-coverage.md").matchAll(/\]\(\.\.\/(test\/[\w.-]+)\)/g)) assert.ok(read(link[1]));
+});

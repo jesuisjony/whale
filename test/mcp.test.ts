@@ -225,3 +225,31 @@ test("with whale-signer configured, an unusable config exits 1 with one redacted
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("tool discovery survives a rejected request and a fresh connection", async () => {
+  const connect = async () => {
+    const handle = createHandler(deps());
+    const init = await handle({ jsonrpc: "2.0", id: 1, method: "initialize" }) as { result: { capabilities: { tools: unknown } } };
+    assert.ok(init.result.capabilities.tools);
+    return handle;
+  };
+  const list = async (handle: ReturnType<typeof createHandler>) => {
+    const reply = await handle({ jsonrpc: "2.0", id: 2, method: "tools/list" }) as {
+      result: { tools: { name: string; inputSchema: { type: string; properties?: object; required?: string[] } }[] };
+    };
+    const names = reply.result.tools.map(tool => tool.name).sort();
+    assert.ok(names.includes("quote") && names.includes("balance"));
+    assert.equal(new Set(names).size, names.length);
+    for (const { inputSchema } of reply.result.tools) {
+      assert.equal(inputSchema.type, "object");
+      for (const field of inputSchema.required ?? []) assert.ok(Object.hasOwn(inputSchema.properties ?? {}, field));
+    }
+    return names;
+  };
+  const first = await connect();
+  const before = await list(first);
+  const rejected = await first({ jsonrpc: "2.0", id: 3, method: "tools/call", params: { name: "missing_tool", arguments: {} } }) as { result: { isError: boolean } };
+  assert.equal(rejected.result.isError, true);
+  assert.deepEqual(await list(first), before);
+  assert.deepEqual(await list(await connect()), before);
+});
