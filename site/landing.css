@@ -36,7 +36,7 @@
   order: -1;
 }
 
-.hero-art img {
+.hero-art img, .hero-art canvas {
   width: 100%;
   height: auto;
 }
@@ -716,7 +716,7 @@
     height: 520px;
   }
 
-  .hero-art img {
+  .hero-art img, .hero-art canvas {
     position: absolute;
     left: -30px;
     top: 50px;
@@ -993,4 +993,31 @@
     width: 20px;
     height: 20px;
   }
+}
+
+.hero-art canvas {
+  filter: invert(var(--invert));
+}
+
+.hero-art [hidden] {
+  display: none;
+}
+
+.breach-toggle {
+  position: absolute;
+  inset-inline-end: 0;
+  bottom: 0;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 1px solid var(--hairline);
+  color: var(--muted);
+  background: var(--bg);
+  font-size: 22px;
+  cursor: pointer;
+}
+
+.breach-toggle:hover {
+  color: var(--ink);
+  border-color: currentColor;
 }
