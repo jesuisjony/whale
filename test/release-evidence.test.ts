@@ -24,3 +24,12 @@ test("release evidence requires independent records for every check on the same 
     }
   }
 });
+
+test("unrecognized records and reused evidence cannot satisfy independent review", () => {
+  assert.equal(run([...reviews, null]).status, 1);
+  assert.equal(run([...reviews, { ...reviews[0], check: "unknown", result: "failed" }]).status, 1);
+  assert.equal(run([{ ...reviews[0], evidence: " kyber " }, ...reviews.slice(1)]).status, 1);
+  const result = run([{ ...reviews[0], reviewer: { name: "private-fixture" } }, ...reviews.slice(1)]);
+  assert.equal(result.status, 1);
+  assert.doesNotMatch(result.stderr + result.stdout, /private-fixture/);
+});

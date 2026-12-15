@@ -4,15 +4,18 @@ import { pathToFileURL } from "node:url";
 const required = ["network-coverage", "jupiter-route", "jupiter-shared-accounts", "kyber", "delegation-review"];
 
 export function missingReviews(input, revision, deployment) {
-  if (!/^[a-f0-9]{40}$/.test(revision ?? "") || !deployment?.trim() || input?.revision !== revision || input?.deployment !== deployment || !Array.isArray(input?.reviews)) {
+  if (typeof revision !== "string" || typeof deployment !== "string" || !/^[a-f0-9]{40}$/.test(revision ?? "") || !deployment?.trim() || input?.revision !== revision || input?.deployment !== deployment || !Array.isArray(input?.reviews)) {
     return [...required];
   }
+  const references = input.reviews.map(row => typeof row?.evidence === "string" ? row.evidence.trim() : "");
+  if (input.reviews.some(row => !required.includes(row?.check))) return [...required];
   return required.filter(check => {
     const rows = input.reviews.filter(row => row?.check === check);
     if (rows.length !== 1) return true;
     const row = rows[0];
     return row.result !== "passed" || typeof row.reviewer !== "string" || !row.reviewer.trim()
       || typeof row.evidence !== "string" || !row.evidence.trim()
+      || references.filter(ref => ref === row.evidence.trim()).length !== 1
       || row.revision !== revision || row.deployment !== deployment;
   });
 }

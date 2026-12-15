@@ -13,3 +13,7 @@ The JSON object contains `revision`, `deployment` and a `reviews` array. Each ro
 | delegation-review | Review of every affected legacy delegation against the current policy, including any remediation record |
 
 Missing, stale, failed or conflicting records leave the gate open for investigation. The script checks the completeness of references only. A reviewer must verify their authenticity and contents. Passing the check cannot authorize deployment or close the issue on its own.
+
+Use exactly the five named checks. Give each a distinct reference, using section anchors for separate findings in the same report. Unknown records and references repeated after trimming whitespace fail validation. The same human may examine multiple records.
+
+For v0.2.0, #349 retired Blast while preserving historical reads. #352 checks enabled rollup fee coverage at boot. Neither proves the deployment configuration. Record the maintainer's decision on the older disabled-chain checklist and the #194 enclave calldata exposure. Require separate human review of #187 and #191 before relying on those paths. A release tag, a synthetic receipt or a successful workflow cannot replace staging or delegation evidence.
