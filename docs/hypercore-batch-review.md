@@ -1,0 +1,7 @@
+# Trusted batch review
+
+The offline coordinator accepts only isolated leverage followed by an order for the same market and network. It checks both actions and the combined daily budget under the ledger lock. It records a replay marker before consulting the trusted leverage adapter. Only a matching confirmation permits a durable order debit. A rejection or ambiguous result never authorizes the order. A retry of the same order in the same ledger day cannot invoke the adapter again. There is no refund path. A new order requires a new review.
+
+No queue or network transport is connected. Tests use simulated receipts. The adapter belongs inside the trusted process. Never expose it as an application-supplied callback, a job field or an HTTP confirmation endpoint. A hash binds the expected work but does not prove venue acceptance. The existing independent jobs remain unchanged.
+
+Before rollout, require authenticated venue acknowledgement, non-exportable custody, a bounded lock interval and fail-closed reconciliation across crashes and daily rollover. Preflight both signing operations privately before sending anything. Keep the order sealed until the debit has committed. Reconcile a leverage-only result on any later failure, including a lost acknowledgement. Keep a durable cross-day replay journal. Exercise the queue and process boundaries under review before claiming end-to-end protection.
