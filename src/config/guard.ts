@@ -84,6 +84,15 @@ function isOwnerAddress(value: string): boolean {
   return /^0x[0-9a-fA-F]{40}$/.test(value) || isSolanaAddress(value);
 }
 
+export function requireDataFeeCoverage(config: Pick<AppConfig, "enabledChainKeys" | "evmFeeLimits">): void {
+  for (const { key, chain } of CHAINS) {
+    if (!config.enabledChainKeys.has(key) || chain.kind !== "evm") continue;
+    if (L1_DATA_FEE_CHAIN_IDS.has(chain.chainId) && !config.evmFeeLimits[chain.chainId]?.l1) {
+      throw new Error("enabled network requires an L1 data fee budget");
+    }
+  }
+}
+
 export function assertLiveEdges(config: AppConfig, env: NodeJS.ProcessEnv): void {
   if (config.withdrawEnabled) {
     if (config.withdrawAllowlist.length === 0) throw new Error("WITHDRAW_ENABLED requires OWNER_WITHDRAW_ADDRESSES");
@@ -95,6 +104,7 @@ export function assertLiveEdges(config: AppConfig, env: NodeJS.ProcessEnv): void
     }
   }
   if (!config.live) return;
+  requireDataFeeCoverage(config);
   if (config.bitcoin?.network === "bitcoin" && !sameBase(config.bitcoin.esploraUrl, OFFICIAL_HTTP.esplora)) throw new Error(`live mode pins BITCOIN_ESPLORA_URL to ${OFFICIAL_HTTP.esplora}`);
   const fields = ["zeroExBase", "jupiterBase", "lifiBase", "oneInchBase", "kyberBase", "veloraBase", "hyperliquidUrl", "coingeckoBase", "dexscreenerBase"] as const;
   for (const field of fields) {
