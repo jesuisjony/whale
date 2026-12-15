@@ -1003,7 +1003,7 @@
   display: none;
 }
 
-.breach-replay {
+.breach-toggle {
   position: absolute;
   inset-inline-end: 0;
   bottom: 0;
@@ -1017,7 +1017,7 @@
   cursor: pointer;
 }
 
-.breach-replay:hover {
+.breach-toggle:hover {
   color: var(--ink);
   border-color: currentColor;
 }
