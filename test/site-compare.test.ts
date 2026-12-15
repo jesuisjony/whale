@@ -101,3 +101,12 @@ test("public issue status links to open reports and evidence on both pages", () 
   }
   for (const link of read("docs/issue-coverage.md").matchAll(/\]\(\.\.\/(test\/[\w.-]+)\)/g)) assert.ok(read(link[1]));
 });
+
+test("both pages disclose unresolved execution risks alongside comparison evidence", () => {
+  for (const page of ["site/index.html", "site/docs/index.html"]) {
+    const html = read(page);
+    for (const issue of [80, 187, 191]) assert.ok(html.includes(`whale/issues/${issue}"`));
+    assert.match(text(html), /Hosted perps are unavailable/);
+    assert.doesNotMatch(text(html), /self-hosted live/i);
+  }
+});

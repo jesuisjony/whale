@@ -25,4 +25,18 @@ The Phantom references in the design could not be confirmed against a public tra
 
 ## Other limits
 
-[Router output validation](https://github.com/jesuisjony/whale/issues/187) and [network fee coverage](https://github.com/jesuisjony/whale/issues/74) need separate reviews. The [network roadmap](post-quantum.md) tracks planned signing support separately from released functionality.
+[Router output validation](https://github.com/jesuisjony/whale/issues/187) remains open. [Network fee coverage](https://github.com/jesuisjony/whale/issues/74) closed with startup checks. Deployment and delegation review remain open under #80. The [network roadmap](post-quantum.md) tracks planned signing support separately from released functionality.
+
+## v0.2.0 applicability review
+
+The nine linked MetaMask and PayBox reports were open at review. These are the limits of the comparisons above.
+
+- MetaMask #3032 concerns signing after successful reads. Registration, refusal and expiry tests cover Whale's job handling. A successful balance read cannot certify signing availability.
+- MetaMask #66 concerns a Google callback loop. Whale's device poll has a local deadline, tested with an indefinitely pending gateway. PayBox #4 concerns presence tokens during signing-key generation, a different step from Whale CLI authorization.
+- MetaMask plugin #6 concerns Monad testnet 10143, outside the mainnet 143 fixture. #7 concerns submission after reads work. Whale's default-disabled mainnet and mocked routing cannot establish provider submission health.
+- MetaMask #47534 concerns a second imported recovery phrase and a stale UI. Whale has no equivalent import path. Balance tests cannot evaluate another wallet's refresh behavior.
+- PayBox #6 concerns external connector discovery after OAuth. Local MCP inventory and reconnect tests do not cover edge filtering or a real Grok session.
+- PayBox #7 concerns Base to Robinhood Chain, including listing and cancelling stuck work. Whale tests same-chain routing on 4663. Hosted pending requests and cancellation do not establish cross-chain settlement or cancellation after submission.
+- PayBox #8 concerns a purchase signing window after approval. Device authorization does not exercise that UI. Hosted previews cannot demonstrate signing-window recovery.
+
+The four Phantom scenarios above remain unverified references. Rejected leverage can still consume signer budget under #191. Hosted perpetual trading remains unavailable under #139. Public pages should describe offline capability only. No comparison is evidence of production readiness.

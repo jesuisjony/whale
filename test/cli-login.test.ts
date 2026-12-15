@@ -330,3 +330,20 @@ test("`cli.js whoami` and `cli.js logout` work end-to-end and never print tokens
     server.close();
   }
 });
+
+test("a gateway that stays pending cannot loop forever or leave a credential", async () => {
+  const { fetchImpl, posts } = gateway([]);
+  const file = await tempPath();
+  let clock = 0;
+  await assert.rejects(login({
+    gatewayUrl: "https://whale.example", deviceName: "fixture", credentialsPath: file,
+    write: () => undefined, fetchImpl, now: () => clock,
+    sleep: async ms => {
+      clock += ms;
+      assert.ok(clock <= STARTED.expires_in * 1000);
+    },
+  }), /expired/);
+  assert.equal(clock, STARTED.expires_in * 1000);
+  assert.equal(posts.filter(post => post.url.endsWith("/device_authorization")).length, 1);
+  await assert.rejects(stat(file), { code: "ENOENT" });
+});

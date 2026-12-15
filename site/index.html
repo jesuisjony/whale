@@ -70,7 +70,7 @@
     <div class="hero-copy">
       <p class="badge"><span class="dot" aria-hidden="true"></span>open source · MCP · 15 networks</p>
       <h1 id="hero-title" class="display">A wallet your<br> agents can<br> actually use.</h1>
-      <p class="lede">Quote, swap and transfer, bridge USDC and USDT, trade Hyperliquid and Binance USDT-M perps, paper-trade swaps and perps, and hold and send native BTC (dry-run by default; self-hosted live, hosted pending), across 15 networks — Ethereum, Solana, Base, Arbitrum, Hyperliquid, Bitcoin and more — through one command shape.</p>
+      <p class="lede">Quote, swap and transfer, bridge USDC and USDT, trade Hyperliquid and Binance USDT-M perps, paper-trade swaps and perps, and hold and send native BTC (dry-run by default, hosted sends unavailable), across 15 networks — Ethereum, Solana, Base, Arbitrum, Hyperliquid, Bitcoin and more — through one command shape.</p>
       <div class="actions">
         <a class="pill pill-solid" href="#install">Install Whale<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a>
         <a class="pill pill-line" href="https://github.com/jesuisjony/whale"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>View on GitHub</a>
@@ -165,6 +165,7 @@
     <p class="swipe-hint" aria-hidden="true">swipe for task details →</p>
 
     <p class="footnote"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Reproduce the MCP tasks</a>. No paired results are available for this release.</p>
+    <p class="footnote">Live trading remains off pending <a href="https://github.com/jesuisjony/whale/issues/80">security review</a>. Hosted perps are unavailable. Offline tests leave two open risks — <a href="https://github.com/jesuisjony/whale/issues/187">LI.FI output protection</a> and <a href="https://github.com/jesuisjony/whale/issues/191">HyperCore daily charges after a failed leverage update</a>.</p>
     <p class="footnote"><strong>Known issues</strong> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">View open reports</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">What we test and what remains open</a></p>
     <h3>MCP tools in <a href="https://github.com/jesuisjony/whale/tree/206b9ba1c0a266b4a28f477191ed87085c9677e2">revision 206b9ba</a></h3>
     <p><strong>Local</strong> · <span data-tools="local">balance, binance_perp, bitcoin_wallet, bridge, caps, find_token, perp, perp_cancel, perp_positions, portfolio, quote, ready, send_bitcoin, swap, transfer, verify_tx, wallet_status</span></p>
@@ -183,13 +184,13 @@
       <h3>EVM · 12</h3>
       <ul class="chips">
         <li><span class="chip"><img src="/assets/logos/c-ethereum.png" alt="" width="32" height="32">Ethereum</span><span class="tag">opt-in</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-base.webp" alt="" width="32" height="32">Base</span><span class="tag">self-hosted live</span></li>
+        <li><span class="chip"><img src="/assets/logos/c-base.webp" alt="" width="32" height="32">Base</span><span class="tag">fee review required</span></li>
         <li><span class="chip"><img src="/assets/logos/c-arbitrum.webp" alt="" width="32" height="32">Arbitrum</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-optimism.webp" alt="" width="32" height="32">Optimism</span><span class="tag">self-hosted live</span></li>
+        <li><span class="chip"><img src="/assets/logos/c-optimism.webp" alt="" width="32" height="32">Optimism</span><span class="tag">fee review required</span></li>
         <li><span class="chip"><img src="/assets/logos/c-polygon.webp" alt="" width="32" height="32">Polygon</span></li>
         <li><span class="chip"><img src="/assets/logos/c-binance.png" alt="" width="32" height="32">BNB Chain</span></li>
         <li><span class="chip"><img src="/assets/logos/c-linea.webp" alt="" width="32" height="32">Linea</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-scroll.webp" alt="" width="32" height="32">Scroll</span><span class="tag">self-hosted live</span></li>
+        <li><span class="chip"><img src="/assets/logos/c-scroll.webp" alt="" width="32" height="32">Scroll</span><span class="tag">fee review required</span></li>
         <li><span class="chip off"><img src="/assets/logos/c-zksync-era.webp" alt="" width="32" height="32">zkSync</span><span class="tag">dry-run</span></li>
         <li><span class="chip"><img src="/assets/logos/c-robinhood-chain.webp" alt="" width="32" height="32">Robinhood Chain</span></li>
         <li><span class="chip"><img src="/assets/logos/c-hyperevm.webp" alt="" width="32" height="32">HyperEVM</span></li>
