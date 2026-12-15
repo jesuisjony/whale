@@ -86,3 +86,24 @@ Whale starts each step only after Solana publishes the program id and the instru
 4. **Turn on a scheme.** Whale will change the scheme's entry in `SCHEMES` in `src/signature-schemes.ts` from reserved to implemented. It will add a matching scheme to whale-signer. Both changes are security changes under the rules in `AGENTS.md`.
 
 Winterwallet stays reserved. Whale might support it on devnet only after an audit, and only with a design for one-time-key state that survives a crash between signing and sending.
+
+## Dependency review for v0.2.0
+
+This classifies the open tracker requests against the [scheme registry](../src/signature-schemes.ts) and [refusal tests](../test/signature-schemes.test.ts). Roadmap dates in the tracker are estimates. Require versioned upstream documentation, activation evidence and positive and negative test vectors before reconsidering support. Account abstraction alone establishes no quantum resistance.
+
+| Tracker | External requirement | Work possible before activation |
+| --- | --- | --- |
+| #230 Ethereum | Frame encoding and VERIFY semantics for EIP-8141, fork activation and a verifier | Review ERC-4337 account validation independently of native frames |
+| #231 OP | Supported migration scheme and account tooling | Model EIP-7702 delegation, recovery and revocation. Initial classical authorization remains exposed |
+| #232 Base | Admitted PQ authenticator and selector | Distinguish transaction format support from authenticator support |
+| #233 Arbitrum and Robinhood | Nitro support and separate chain activation | Maintain separate network records even if tooling is shared |
+| #234 Polygon | Scheduled Bor verifier on PoS, separate evidence for zkEVM | Review proposed costs and input bounds independently |
+| #235 ZKsync | Native AA already permits custom validation. An audited validator and gas measurements are engineering and review dependencies | Specify versioned validator, account and chain binding, nonce, recovery and maximum proof size |
+| #236 Linea and #237 Scroll | Each network must adopt a compatible verifier or account path | Track separately from Ethereum and from rollup proof systems |
+| #239 BNB | BEP-736 interface and testnet availability | Define ERC-4337 acceptance cases for malformed proofs and excessive cost |
+| #240 Monad | Accepted credential format and algorithm identifiers | Model unsupported credentials and key replacement |
+| #241 HyperCore and HyperEVM | Venue action authentication and EVM verification need separate specifications | Keep both on refusal paths. An extra classical agent supplies no PQ protection |
+| #242 Bitcoin | P2MR activation and a separate signature scheme. Removing a key path alone cannot secure a spend | Reuse and exposed-key warnings need local history and privacy review, independent of BIP activation |
+| #243 Solana | Recovery program ID, interface and devnet vectors. PoKoS requires its own specification | Model backup registration, replacement and recovery failures without real keys |
+
+Blast (#238) is historical only. Keep its identifier readable. No tracker authorizes adding a live scheme, silently falling back to classical signing or treating an unaudited prototype as a recovery path.
