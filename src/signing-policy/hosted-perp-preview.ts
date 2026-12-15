@@ -1,5 +1,5 @@
 import type { OrderAction } from "../hyperliquid.js";
-import { assertHyperliquidSigning, hypercoreSellKey, type HypercoreLimits } from "../signing-policy/hypercore.js";
+import { assertHyperliquidSigning, hypercoreSellKey, type HypercoreLimits } from "./hypercore.js";
 
 export interface PreviewGrant {
   state: "active" | "suspended" | "revoked";

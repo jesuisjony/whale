@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { previewHostedOrder, type PreviewGrant } from "../src/gateway/perp-preview.js";
+import { previewHostedOrder, type PreviewGrant } from "../src/signing-policy/hosted-perp-preview.js";
 import { hypercoreSellKey } from "../src/signing-policy/hypercore.js";
 import type { OrderAction } from "../src/hyperliquid.js";
 
