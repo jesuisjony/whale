@@ -57,3 +57,44 @@ fn captured_routes_require_independent_output() {
         assert!(!verified(market, minimum, &quote, observed * 3, observed));
     }
 }
+
+#[test]
+fn mixed_decimal_market_floors_match_the_offline_reader() {
+    let market = Market {
+        chain: 1,
+        sold: [0x11; 20],
+        bought: [0x22; 20],
+        debit: 100_000_000,
+    };
+    for (sold_price, bought_price, expected) in [
+        (100_000_000u128, 3_000_000u128, 333_333_333_333_333_334u128),
+        (6_183_100_000_000, 1_749_940_000, 35_333_211_424_391_693_430),
+    ] {
+        let numerator = market
+            .debit
+            .checked_mul(sold_price)
+            .unwrap()
+            .checked_mul(10u128.pow(8))
+            .unwrap();
+        let required = numerator.div_ceil(bought_price);
+        assert_eq!(required, expected);
+        let observation = Observation {
+            market,
+            observed: 40,
+            required,
+        };
+        assert!(verified(market, expected, &observation, 100, 60));
+        assert!(!verified(market, expected - 1, &observation, 100, 60));
+        assert!(!verified(market, expected, &observation, 101, 60));
+        assert!(!verified(
+            Market {
+                bought: [0x33; 20],
+                ..market
+            },
+            expected,
+            &observation,
+            100,
+            60
+        ));
+    }
+}
