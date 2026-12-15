@@ -62,9 +62,17 @@ pub struct Exec {
 }
 
 pub enum Route {
-    ZeroEx { exec: Option<Exec> },
-    Kyber { parties: Vec<[u8; 20]> },
-    Lifi { steps: Vec<LifiStep> },
+    ZeroEx {
+        exec: Option<Exec>,
+    },
+    Kyber {
+        parties: Vec<[u8; 20]>,
+    },
+    Lifi {
+        steps: Vec<LifiStep>,
+        output: [u8; 20],
+        minimum: u128,
+    },
 }
 
 impl Route {
@@ -203,6 +211,12 @@ fn lifi_terms(head: &[u8], args: &[u8]) -> Option<SwapTerms> {
     };
     Some(SwapTerms {
         route: Route::Lifi {
+            output: if kind == "ERC20ToNative" {
+                [0; 20]
+            } else {
+                swaps.last()?.receiving
+            },
+            minimum: uint(args, 4 * 32)?,
             steps: swaps.into_iter().map(|swap| swap.step).collect(),
         },
         recipient,

@@ -352,3 +352,15 @@ function checkSolanaSigning(input: SolanaSigningInput): void {
   const priority = unitPrice === null ? 0n : (unitPrice * (unitLimit ?? MAX_COMPUTE_UNITS) + 999_999n) / 1_000_000n;
   if (priority + tips > BigInt(input.maxPriorityLamports)) throw new Error("solana priority fee exceeds the signing policy");
 }
+
+import { outputTerms, verified, type Market, type Observation } from "./signing-policy/output-review.js";
+
+export function reviewLifiOutput(input: EvmSigningInput, now: number, maxAge: number,
+  independent: (market: Market) => Observation | null): void {
+  assertEvmSigning(input);
+  const terms = input.purpose === "swap" && outputTerms(input.chainId, input.value, input.data);
+  const observation = terms && independent(terms.market);
+  if (!terms || !observation || !verified(terms.market, terms.minimum, observation, now, maxAge)) {
+    throw new Error("independent LI.FI output check failed");
+  }
+}
