@@ -50,7 +50,7 @@ Each row has a tracking issue in this repository.
 | zkSync Era | Native account abstraction allows a custom validator | No official plan | [#235](https://github.com/jesuisjony/whale/issues/235) |
 | Linea | None | No plan | [#236](https://github.com/jesuisjony/whale/issues/236) |
 | Scroll | None | No plan | [#237](https://github.com/jesuisjony/whale/issues/237) |
-| Blast | None | Shut down in October 2026 | [#238](https://github.com/jesuisjony/whale/issues/238) |
+| Blast | None | Deprecated after shutdown. Retained for historical records only | [#238](https://github.com/jesuisjony/whale/issues/238) |
 | BNB Chain | None | BEP-713 and BEP-736 drafts, testnet about January 2027. See [BNB Chain's post](https://www.bnbchain.org/en/blog/bnb-chains-next-steps-in-post-quantum-security). | [#239](https://github.com/jesuisjony/whale/issues/239) |
 | Monad | None | Flexible Authentication draft. See [Monad's roadmap](https://monad.xyz/blog/post-quantum-roadmap). | [#240](https://github.com/jesuisjony/whale/issues/240) |
 | HyperEVM and HyperCore | None | No plan | [#241](https://github.com/jesuisjony/whale/issues/241) |
