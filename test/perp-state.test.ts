@@ -351,3 +351,17 @@ test("the CLI and the MCP server expose perp positions", async () => {
   assert.equal(value.kind, "perp_positions");
   assert.equal(value.account.openOrders.length, 34);
 });
+
+test("a partial venue outage cannot present a missing account, order book or market as empty", async () => {
+  for (const failed of ["clearinghouseState", "frontendOpenOrders", "metaAndAssetCtxs"]) {
+    const server = infoServer();
+    const partial: typeof fetch = async (url, init) => {
+      const { type } = JSON.parse(String(init?.body));
+      return type === failed ? new Response("private fixture", { status: 503 }) : server.fetchImpl(url, init);
+    };
+    await assert.rejects(read(partial), { message: `hyperliquid info ${failed} returned 503` });
+    const restored = await read(server.fetchImpl);
+    assert.equal(restored.positions.length, 4);
+    assert.equal(restored.openOrders.length, 34);
+  }
+});
