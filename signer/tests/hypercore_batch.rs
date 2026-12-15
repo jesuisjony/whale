@@ -50,6 +50,45 @@ fn review_binds_both_actions_and_only_charges_after_trusted_confirmation() {
         .unwrap(),
         Outcome::Refused
     );
+    order.nonce += 1;
+    let pending = Batch {
+        leverage: &leverage,
+        order: &order,
+    };
+    assert_eq!(
+        pending
+            .review(&policy, &path, |_| Receipt::Unknown)
+            .unwrap(),
+        Outcome::Indeterminate
+    );
+    let persisted = || -> Value { serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap() };
+    let unknown = persisted();
+    assert_eq!(unknown["spent"], serde_json::json!({}));
+    assert_eq!(unknown["jobs"].as_object().unwrap().len(), 1);
+    assert_eq!(
+        pending.review(&policy, &path, |_| panic!()).unwrap(),
+        Outcome::AlreadyReviewed
+    );
+    assert_eq!(persisted(), unknown);
+
+    order.nonce += 1;
+    let interrupted = Batch {
+        leverage: &leverage,
+        order: &order,
+    };
+    let crash = std::panic::catch_unwind(|| {
+        interrupted.review(&policy, &path, |_| panic!("simulated interruption"))
+    });
+    assert!(crash.is_err());
+    let after = persisted();
+    assert_eq!(after["spent"], unknown["spent"]);
+    assert_eq!(after["jobs"].as_object().unwrap().len(), 2);
+    assert_eq!(
+        interrupted.review(&policy, &path, |_| panic!()).unwrap(),
+        Outcome::AlreadyReviewed
+    );
+    assert_eq!(persisted(), after);
+
     for outcome in [
         Outcome::Rejected,
         Outcome::Indeterminate,
@@ -81,4 +120,25 @@ fn review_binds_both_actions_and_only_charges_after_trusted_confirmation() {
             outcome != Outcome::OrderAuthorized
         );
     }
+
+    let final_state = persisted();
+    let expected = policy.check_hypercore(&order, Default::default()).spend;
+    let mut totals = std::collections::BTreeMap::<String, u128>::new();
+    for (key, amount) in expected {
+        *totals.entry(key).or_default() += amount;
+    }
+    assert_eq!(
+        final_state["spent"].as_object().unwrap().len(),
+        totals.len()
+    );
+    for (key, amount) in totals {
+        assert_eq!(final_state["spent"][key], amount.to_string());
+    }
+    let next = Ledger::load(&path, "2099-01-01").unwrap();
+    for id in final_state["jobs"].as_object().unwrap().keys() {
+        assert!(next.charged_work(id).is_none());
+    }
+    drop(next);
+    assert_eq!(persisted(), final_state);
+    std::fs::remove_dir_all(dir).unwrap();
 }
