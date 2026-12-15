@@ -44,14 +44,24 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
 
   return (
     <div className="stack">
-      <div className="row">
-        <h1>{wallet.label}</h1>
-        <span className={`badge ${wallet.status}`}>{wallet.status}</span>
-        <span className="badge">{wallet.level}</span>
-        <span className="badge">{wallet.live ? "live" : "dry-run"}</span>
+      <div className="heading">
+        <div><span className="kicker">{wallet.level === "enclave" ? "Passkey wallet" : "Self-hosted wallet"}</span>
+        <h1>{wallet.label}</h1></div>
+        <span className={"badge " + wallet.status}>{wallet.status === "pending" ? "Setup incomplete" : wallet.status}</span>
       </div>
+      <p className="muted">{wallet.live ? "Live wallet · Transactions can move funds." : "Preview mode · Transactions won’t move funds."}</p>
       {error ? <p className="error">{error}</p> : null}
-      {settingUp ? <EnclaveSetup wallet={wallet} onDone={() => void load()} /> : null}
+      {settingUp && <div className="setup-grid">
+        <EnclaveSetup wallet={wallet} onDone={() => void load()} />
+        <aside className="card stack">
+          <span className="kicker">Wallet overview</span>
+          <h2>Saved limits</h2>
+          <div className="networks">{wallet.policy.chains.map((chain) => <span key={chain}>{chain}</span>)}</div>
+          <dl>{[["Actions", wallet.policy.actions.join(", ") || "None"], ["Per transaction", "$" + wallet.policy.maxTxUsd], ["Daily limit", "$" + wallet.policy.dailyUsd]].map(([label, value]) =>
+            <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+          <a href="#limits" onClick={() => { const panel = document.querySelector<HTMLDetailsElement>("#permission-editor"); if (panel) panel.open = true; }}>Review limits ↓</a>
+        </aside>
+      </div>}
       {wallet.level === "self_hosted" && wallet.status === "pending" ? <SignerSetup wallet={wallet} /> : null}
       {wallet.addresses.length > 0 ? (
         <div className="card stack">
@@ -66,7 +76,7 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
       ) : null}
       <PolicyEditor wallet={wallet} chains={chains} onSaved={() => void load()} />
       <Agents wallet={wallet} />
-      <div className="card row">
+      <div className="safety row">
         {wallet.status === "frozen" ? (
           <>
             <span>Frozen: no agent can act. Unfreezing takes your passkey.</span>

@@ -38,9 +38,9 @@ export function Login({ error, returnTo }: { error: string | null; returnTo: str
   };
 
   return (
-    <div className="card stack">
+    <div className="card stack login">
       <h1>Sign in to Whale</h1>
-      <p className="muted">Use the passkey on this device. No password, nothing to remember.</p>
+      <p className="muted">Use your device’s fingerprint, face scan or PIN.</p>
       {failure ? <p className="error">{failure}</p> : null}
       <button type="button" className="primary block" disabled={busy} onClick={() => void withPasskey()}>
         {busy ? "Waiting for your passkey…" : "Continue with passkey"}

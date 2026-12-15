@@ -20,8 +20,8 @@ function notFound(reply: FastifyReply) {
   return reply.code(404).send({ error: "not_found" });
 }
 
-export function registerWalletRoutes(app: FastifyInstance, pool: pg.Pool): void {
-  app.get("/api/meta", async () => ({ hostedChains: HOSTED_CHAINS.filter((chain) => chain !== "blast"), actions: ACTIONS, levels: LEVELS, availableLevels: AVAILABLE_LEVELS }));
+export function registerWalletRoutes(app: FastifyInstance, pool: pg.Pool, passkeyWalletsConfigured: boolean): void {
+  app.get("/api/meta", async () => ({ passkeyWalletsConfigured, hostedChains: HOSTED_CHAINS.filter((chain) => chain !== "blast"), actions: ACTIONS, levels: LEVELS, availableLevels: AVAILABLE_LEVELS }));
 
   app.get("/api/wallets", async (request, reply) => {
     const session = await requireSession(pool, request, reply);

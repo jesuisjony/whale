@@ -42,7 +42,9 @@ export async function buildGateway(deps: GatewayDeps): Promise<FastifyInstance> 
   const app = await gatewayApp(deps.config, { logger: deps.logger ?? true, secrets: gatewaySecrets(deps.config) });
   app.get("/health", async () => ({ ok: true }));
   registerAuthRoutes(app, { config: deps.config, pool: deps.pool, fetchImpl, keys: deps.keys ?? googleKeys(fetchImpl, now), now });
-  registerWalletRoutes(app, deps.pool);
+  const turnkey = deps.turnkey !== undefined ? deps.turnkey : turnkeyParentFromEnv(process.env);
+  const delegation = deps.delegation !== undefined ? deps.delegation : delegationFromEnv(process.env);
+  registerWalletRoutes(app, deps.pool, Boolean(turnkey && delegation));
   registerPasskeyRoutes(app, { config: deps.config, pool: deps.pool, now });
   registerPolicyRoutes(app, { config: deps.config, pool: deps.pool, now: deps.now });
   registerApprovalRoutes(app, { config: deps.config, pool: deps.pool, now });
@@ -51,8 +53,8 @@ export async function buildGateway(deps: GatewayDeps): Promise<FastifyInstance> 
   registerEnclaveRoutes(app, {
     config: deps.config,
     pool: deps.pool,
-    turnkey: deps.turnkey !== undefined ? deps.turnkey : turnkeyParentFromEnv(process.env),
-    delegation: deps.delegation !== undefined ? deps.delegation : delegationFromEnv(process.env),
+    turnkey,
+    delegation,
   });
   registerOAuthRoutes(app, { config: deps.config, pool: deps.pool, now, ...(deps.fetchDocument ? { fetchDocument: deps.fetchDocument } : {}) });
   registerDeviceRoutes(app, { config: deps.config, pool: deps.pool, now });

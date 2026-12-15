@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { SetupAvailable, SetupNotice } from "../setup.js";
+import { useContext, useEffect, useState } from "react";
 import { api, ApiError, describe, type Wallet } from "../api.js";
 import { authorizeDelegate } from "../enclave-delegation.js";
 import { enclaveOutcome, pollDelayMs } from "../enclave-outcome.js";
@@ -9,6 +10,7 @@ import { createPasskey, type CreationOptions } from "../webauthn.js";
 // Two passkey moments. First the passkey becomes the only owner of a new Turnkey enclave. Then the same passkey adds
 // Whale's limited key and its policies; Whale checks Turnkey before it marks the wallet active.
 export function EnclaveSetup({ wallet, onDone }: { wallet: Wallet; onDone: () => void }) {
+  const ready = useContext(SetupAvailable);
   const [step, setStep] = useState<"passkey" | "delegate">(wallet.addresses.length > 0 ? "delegate" : "passkey");
   const [label, setLabel] = useState("This device");
   const [status, setStatus] = useState<string | null>(null);
@@ -82,7 +84,7 @@ export function EnclaveSetup({ wallet, onDone }: { wallet: Wallet; onDone: () =>
         setStatus("Waiting for your passkey…");
         const options = await api<CreationOptions>(`/api/wallets/${wallet.id}/enclave/options`, { method: "POST", body: {} });
         const credential = await createPasskey(options);
-        setStatus("Creating your enclave…");
+        setStatus("Securing your wallet…");
         const body = { credential, label };
         await api(`/api/wallets/${wallet.id}/enclave`, { method: "POST", body }).catch(async (caught: unknown) => {
           if (!(caught instanceof ApiError) || enclaveOutcome(caught.status, caught.code) !== "step_up") throw caught;
@@ -104,34 +106,30 @@ export function EnclaveSetup({ wallet, onDone }: { wallet: Wallet; onDone: () =>
     });
 
   return (
-    <div className="card stack">
-      <h2>Finish setup</h2>
-      {step === "passkey" ? (
-        <>
-          <p>Create a passkey on this device. It becomes the only owner of your wallet's enclave. Whale cannot recover it, so add a second passkey later. If your account already has a passkey, Whale asks for it to approve the new one before it creates the enclave.</p>
-          <div className="row">
-            <input value={label} maxLength={64} onChange={(event) => setLabel(event.target.value)} aria-label="Passkey name" />
-            <button className="primary" disabled={busy || polling || conflict} onClick={() => void createEnclave()}>
-              Create passkey and enclave
-            </button>
-          </div>
-        </>
-      ) : (
-        <>
-          <p>
-            Give Whale a limited key. Your passkey adds it to the enclave together with a policy: allowlisted routers on your enabled chains, a small native
-            value cap, and no transfers out. Whale activates the wallet only after reading that exact setup back from Turnkey.
-          </p>
-          <button className="primary" disabled={busy} onClick={() => void delegate()}>
-            Authorize Whale's limited key
+    <div className="card setup stack" aria-busy={busy || polling}>
+      <div className="progress">
+        <span className="done">✓ Account</span><span aria-current={step === "passkey" ? "step" : undefined}>{step === "delegate" ? "✓" : "2"} Passkey</span>
+        <span aria-current={step === "delegate" ? "step" : undefined}>3 Permissions</span>
+      </div>
+      <div key={step} className="step stack">
+        <h2>{step === "passkey" ? "Secure your wallet" : "Review Whale’s access"}</h2>
+        <p className="muted">{step === "passkey" ? "Use your fingerprint, face scan or device PIN to create a passkey. You’ll review permissions next." : "Your passkey is ready. Approve a limited signing key for approved swap routes. Transfers out are blocked. Whale enforces daily limits."}</p>
+        <SetupNotice />
+        {ready && (step === "passkey" ? <>
+          <label>Passkey name<input value={label} maxLength={64} onChange={(event) => setLabel(event.target.value)} /></label>
+          <p>Only your passkey controls this wallet. Whale can’t recover it. Add a backup passkey after setup.</p>
+          <button className="primary" disabled={busy || polling || conflict || !label.trim()} onClick={() => void createEnclave()}>
+            {busy || polling ? "Setting up…" : "Create passkey →"}
           </button>
-        </>
-      )}
+        </> : <button className="primary" disabled={busy} onClick={() => void delegate()}>
+          {busy ? "Checking permissions…" : "Approve limited access →"}
+        </button>)}
+      </div>
       {polling ? <p className="muted">Turnkey is still creating your enclave. This page checks again every few seconds.</p> : null}
       {conflict ? <p className="error">Whale could not tell which Turnkey enclave belongs to this wallet. Contact support, and do not try again.</p> : null}
       {notice ? <p className="notice">{notice}</p> : null}
-      {status ? <p className="muted">{status}</p> : null}
-      {error ? <p className="error">{error}</p> : null}
+      {status ? <p role="status" className="muted">{status}</p> : null}
+      {error ? <p role="alert" className="error">{error === "enclave unavailable" ? "Wallet setup is unavailable. Please try again later." : error}</p> : null}
     </div>
   );
 }
