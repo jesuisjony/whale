@@ -3,6 +3,7 @@ pub mod bridge_tokens;
 pub mod btc;
 pub mod evm;
 pub mod hypercore;
+pub mod hypercore_batch;
 pub mod jupiter;
 mod jupiter_swaps;
 pub mod keystore;
