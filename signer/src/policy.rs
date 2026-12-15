@@ -374,7 +374,7 @@ impl Policy {
                             ));
                         }
                     }
-                    abi::Route::Lifi { steps } => {
+                    abi::Route::Lifi { steps, .. } => {
                         let charge = match terms.sell {
                             Some((token, amount)) if token != [0u8; 20] => (token, amount),
                             _ => ([0u8; 20], tx.value),
