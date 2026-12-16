@@ -10,6 +10,7 @@ use std::collections::{BTreeMap, HashSet};
 mod btc;
 
 pub struct Policy {
+    pub lifi_snapshot: crate::output_review::Snapshot,
     evm_chains: HashSet<u64>,
     routers: BTreeMap<u64, HashSet<[u8; 20]>>,
     settlers: BTreeMap<u64, HashSet<[u8; 20]>>,
@@ -160,6 +161,7 @@ impl Policy {
         }
         let base = [SYSTEM, COMPUTE_BUDGET, TOKEN, TOKEN_2022, ASSOCIATED_TOKEN];
         Ok(Policy {
+            lifi_snapshot: crate::output_review::Snapshot::from_environment(),
             evm_chains: evm
                 .get("chains")
                 .and_then(Value::as_array)

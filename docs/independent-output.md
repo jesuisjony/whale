@@ -17,3 +17,9 @@ Use Chainlink USD feeds first where supported. The offline model accepts two ind
 The [Rust boundary checks](../signer/tests/output_review.rs) independently calculate the two fixed-scale floors. The [market tests](../test/market-observation.test.ts) reuse recorded Hyperliquid BTC and ETH oracle prices only as arithmetic inputs. All feed identities, timestamps and rounds are synthetic. The provider label cannot authenticate a response. CoinGecko public data is for comparison only. Cache lag, rate limits, aggregate prices and ambiguous asset mappings prevent its use as an outage fallback.
 
 Before operational adoption require reviewed per-chain mappings, authenticated feed provenance, sequencer recovery checks where applicable, approved heartbeat limits, and independent confirmation that deployed routers enforce the decoded minimum for the intended recipient. Bridge admission is separate.
+
+## Rust library callers
+
+The signer loads the operator snapshot when parsing its trusted policy. Both CLI entry points and direct library jobs check it in `run_job` before signing or charging. Reload policy to refresh observations. Never accept policy or snapshot data from a job. Every call uses the current system clock, including replay attempts.
+
+The positive parity fixtures supply synthetic feed extremes only inside the tests. They preserve the original signed bytes and debit assertions. A direct library regression confirms that missing observations and reversed feed values refuse the same job without a debit.

@@ -46,6 +46,9 @@ pub fn run_job(
             match evm::parse(job) {
                 Ok(tx) => {
                     let decision = policy.check_evm(&tx, keystore::evm_address_bytes(&keys.evm));
+                    if decision.allowed() && !policy.lifi_snapshot.permits(&tx) {
+                        return refused(vec!["independent LI.FI output check failed".into()]);
+                    }
                     let work = evm::signing_hash(&tx).to_vec();
                     (
                         evm::chain_label(tx.chain_id),

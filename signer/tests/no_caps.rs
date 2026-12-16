@@ -1,3 +1,5 @@
+#[path = "support/snapshot.rs"]
+mod snapshot;
 use serde_json::Value;
 use std::path::PathBuf;
 use whale_signer::{keystore, policy::Policy, run_job};
@@ -52,7 +54,7 @@ fn uncapped() -> Policy {
 
 #[test]
 fn with_no_caps_every_chain_family_signs_what_it_signs_with_caps() {
-    let policy = uncapped();
+    let mut policy = uncapped();
     let keys = keys();
     for file in ["evm.json", "solana.json", "hypercore.json", "bitcoin.json"] {
         let signed: Vec<Value> = load(file)["cases"]
@@ -71,6 +73,7 @@ fn with_no_caps_every_chain_family_signs_what_it_signs_with_caps() {
                 name.replace([' ', '/'], "-")
             ));
             let _ = std::fs::remove_file(&ledger);
+            policy.lifi_snapshot = snapshot::fixture(&case);
             let outcome = run_job(&case["job"], &policy, &keys, &ledger, DAY);
             assert_eq!(outcome["decision"], "signed", "{file} {name}: {outcome}");
             let _ = std::fs::remove_file(ledger);
