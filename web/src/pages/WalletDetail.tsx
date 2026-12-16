@@ -7,22 +7,20 @@ import { PolicyEditor } from "./PolicyEditor.js";
 import { SignerSetup } from "./SignerSetup.js";
 
 export function WalletDetail({ walletId, chains }: { walletId: string; chains: string[] }) {
-  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [wallets, setWallets] = useState<Wallet[] | null>(null);
+  const wallet = wallets?.find((entry) => entry.id === walletId);
   const [error, setError] = useState<string | null>(null);
 
   const load = () =>
     api<{ wallets: Wallet[] }>("/api/wallets")
-      .then((reply) => {
-        const found = reply.wallets.find((entry) => entry.id === walletId);
-        if (found) setWallet(found);
-        else setError("This wallet does not exist or is not yours.");
-      })
+      .then((reply) => setWallets(reply.wallets))
       .catch((caught: unknown) => setError(describe(caught)));
   useEffect(() => {
     void load();
   }, [walletId]);
 
-  if (!wallet) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
+  if (!wallets) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
+  if (!wallet) return <p className="error">This wallet does not exist or is not yours.</p>;
   const settingUp = wallet.level === "enclave" && wallet.status === "pending";
 
   return (
@@ -58,7 +56,7 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
           ))}
         </div>
       ) : null}
-      <PolicyEditor wallet={wallet} chains={chains} onSaved={() => void load()} />
+      <PolicyEditor wallet={wallet} wallets={wallets} chains={chains} onSaved={() => void load()} />
       <Agents wallet={wallet} />
     </div>
   );

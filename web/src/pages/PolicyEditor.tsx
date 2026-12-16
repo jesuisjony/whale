@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, describe, type Policy, type Wallet } from "../api.js";
+import { WalletActions } from "../components/WalletActions.js";
+import { activeRecipients, recipientError, recipientKey } from "../recipients.js";
 import { stepUp } from "../stepup.js";
 import { resyncDelegation } from "../enclave-delegation.js";
 import { addDelegate, addOwnerPasskeys, addPolicies, deletePolicies, type Delegation } from "../turnkey.js";
@@ -7,11 +9,11 @@ import { addDelegate, addOwnerPasskeys, addPolicies, deletePolicies, type Delega
 type Pending = { id: string; document: Policy; requestedAt: string; effectiveAt: string } | null;
 
 function summary(policy: Policy): string {
-  const ask = policy.approvalAboveUsd === null ? "never asks" : `asks above $${policy.approvalAboveUsd}`;
+  const ask = policy.approvalAboveUsd === null ? "no extra threshold" : `asks above $${policy.approvalAboveUsd}`;
   return `${policy.chains.join(", ")} · ${policy.actions.join(", ")} · $${policy.maxTxUsd}/tx · $${policy.dailyUsd}/day · ${policy.maxSlippageBps} bps slippage · ${ask} · ${policy.destinations.length} destinations`;
 }
 
-export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chains: string[]; onSaved: () => void }) {
+export function PolicyEditor({ wallet, wallets, chains, onSaved }: { wallet: Wallet; wallets: Wallet[]; chains: string[]; onSaved: () => void }) {
   const [draft, setDraft] = useState<Policy>(wallet.policy);
   const [pending, setPending] = useState<Pending>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -19,6 +21,8 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
   const [busy, setBusy] = useState(false);
   const [destination, setDestination] = useState({ family: "evm" as "evm" | "solana", address: "", label: "" });
   const [drift, setDrift] = useState(false);
+  const withActive = activeRecipients(wallets, draft.destinations);
+  const problem = destination.address && recipientError(destination, draft.destinations);
   const enclave = wallet.level === "enclave" && wallet.status === "active";
 
   const loadPending = () =>
@@ -120,42 +124,41 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
           ))}
         </div>
       </fieldset>
-      <fieldset>
-        <legend>Actions</legend>
-        <div className="row">
-          {(["swap", "transfer", "bridge"] as const).map((action) => (
-            <label key={action} className="row">
-              <input type="checkbox" checked={draft.actions.includes(action)} onChange={() => setDraft({ ...draft, actions: toggle(draft.actions, action) })} /> {action}
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <WalletActions actions={draft.actions} onChange={(actions) => setDraft({ ...draft, actions })} />
       <div className="grid">
         <label>Per transaction, USD{number("maxTxUsd")}</label>
         <label>Per day, USD{number("dailyUsd")}</label>
         <label>Price tolerance (100 bps = 1%){number("maxSlippageBps")}</label>
         <label>
-          Approval above USD (blank for none)
+          Extra approval above USD (optional)
           <input type="number" min={1} value={draft.approvalAboveUsd ?? ""} onChange={(event) => setDraft({ ...draft, approvalAboveUsd: event.target.value === "" ? null : Number(event.target.value) })} />
         </label>
       </div>
       <fieldset className="stack">
-        <legend>Transfer destinations</legend>
+        <legend>Transfer and bridge recipients</legend>
+        <p>Only listed addresses can receive transfers or bridges. Your active wallets follow your limits. Each live send to an external recipient requires a fresh passkey approval.</p>
+        <button
+          disabled={busy || withActive.length === draft.destinations.length}
+          onClick={() => setDraft({ ...draft, destinations: withActive })}
+        >
+          Include my active wallets
+        </button>
+        <p className="muted">Review each address before saving. Remove any you want to exclude. Frozen wallets cannot receive funds.</p>
         {draft.destinations.map((entry) => (
-          <div key={`${entry.family}:${entry.address}`} className="row">
-            <span className="mono">{entry.address}</span> <span className="muted">{entry.label}</span>
+          <div key={recipientKey(entry)} className="row">
+            <span>{entry.family === "evm" ? "EVM" : "Solana"}</span> <span className="mono">{entry.address}</span> <span className="muted">{entry.label}</span>
             <button onClick={() => setDraft({ ...draft, destinations: draft.destinations.filter((item) => item !== entry) })}>Remove</button>
           </div>
         ))}
         <div className="row">
-          <select value={destination.family} onChange={(event) => setDestination({ ...destination, family: event.target.value as "evm" | "solana" })}>
+          <select aria-label="Network family" value={destination.family} onChange={(event) => setDestination({ ...destination, family: event.target.value as "evm" | "solana" })}>
             <option value="evm">EVM</option>
             <option value="solana">Solana</option>
           </select>
           <input placeholder="Address" value={destination.address} onChange={(event) => setDestination({ ...destination, address: event.target.value.trim() })} />
           <input placeholder="Label" value={destination.label} maxLength={64} onChange={(event) => setDestination({ ...destination, label: event.target.value })} />
           <button
-            disabled={!destination.address || !destination.label}
+            disabled={!destination.address || !destination.label.trim() || !!problem}
             onClick={() => {
               setDraft({ ...draft, destinations: [...draft.destinations, destination] });
               setDestination({ ...destination, address: "", label: "" });
@@ -164,9 +167,10 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
             Add
           </button>
         </div>
+        {problem && <p className="error" role="alert">{problem}</p>}
       </fieldset>
       <div className="row">
-        <button className="primary" disabled={busy} onClick={() => void save()}>
+        <button className="primary" disabled={busy || !draft.actions.length} onClick={() => void save()}>
           Save permissions
         </button>
         <span className="muted">Tightening applies now. Loosening needs your passkey and waits 24 hours.</span>
