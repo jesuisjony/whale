@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/jesuisjony/whale/compare/v0.7.0...v0.8.0) (2026-12-16)
+
+
+### Features
+
+* **web:** choose manual, partial or full approvals within wallet limits ([#377](https://github.com/jesuisjony/whale/issues/377)) ([e59efbf](https://github.com/jesuisjony/whale/commit/e59efbfe8959281c14252fa0df4ea7a5020b4521))
+
 ## [0.7.0](https://github.com/jesuisjony/whale/compare/v0.6.0...v0.7.0) (2026-12-16)
 
 
