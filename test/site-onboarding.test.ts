@@ -22,3 +22,32 @@ test("each hosted setup link has a matching guide and copy target", () => {
   }
   assert.match(html, /id="first-request">[^<]*wallet_status/);
 });
+
+test("the site and docs take returning users straight to the dashboard", () => {
+  for (const page of [html, docs]) {
+    const header = page.split("</header>")[0];
+    assert.match(header, /href="https:\/\/app\.mywhalewallet\.com\/wallets">Sign in<\/a>/);
+    assert.match(header, /href="https:\/\/github\.com\/jesuisjony\/whale"/);
+  }
+});
+
+test("hosted guides identify the same provider as the setup picker", () => {
+  for (const [host, name] of Object.entries({ grok: "Grok Bot", dots: "Dots", duet: "Claude Duet", gemini: "Gemini" })) {
+    const picker = html.split(`href="#setup-${host}"`)[1].split("</a>")[0];
+    const heading = html.split(`id="setup-${host}"`)[1].split("</h3>")[0];
+    const logo = picker.match(/src="[^"]+"/)?.[0];
+    assert.ok(logo && heading.includes(logo), name);
+    assert.ok(picker.includes(name) && heading.includes(name), name);
+  }
+});
+
+test("onboarding explains provider access, key safety, recovery and license terms", () => {
+  assert.ok(html.includes('href="/docs/#account-safety"'));
+  assert.ok(docs.includes('id="account-safety"'));
+  for (const page of [html, docs]) {
+    assert.match(page, /Never [^.]*private key[^.]*chat/i);
+    assert.match(page, /tool results[^.]*balances/i);
+    assert.match(page, /backup passkey/i);
+    assert.match(page, /href="https:\/\/github\.com\/jesuisjony\/whale\/blob\/main\/LICENSE">MIT License/);
+  }
+});

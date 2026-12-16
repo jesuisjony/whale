@@ -1034,4 +1034,15 @@
 .guide p { margin: 12px 0 20px; line-height: 1.55; }
 .guide a { text-decoration: underline; text-underline-offset: 3px; }
 .guide pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-.guide h3 { font-size: 22px; }
+.guide h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+}
+
+.install-grid + .guide {
+  margin-top: 32px;
+  padding-top: 28px;
+  border-top: 1px solid var(--hairline);
+}
