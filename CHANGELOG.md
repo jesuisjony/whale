@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/jesuisjony/whale/compare/v0.6.0...v0.7.0) (2026-12-16)
+
+
+### Features
+
+* **gateway:** verify owner transfers and require approval for external sends ([#389](https://github.com/jesuisjony/whale/issues/389)) ([739ed96](https://github.com/jesuisjony/whale/commit/739ed960f658abd35ecedc9aab59c6215d9c9c53))
+
 ## [0.6.0](https://github.com/jesuisjony/whale/compare/v0.5.0...v0.6.0) (2026-12-16)
 
 
