@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, describe, type Policy, type Wallet } from "../api.js";
+import { profile, validThreshold } from "../profiles.js";
 import { stepUp } from "../stepup.js";
 import { resyncDelegation } from "../enclave-delegation.js";
 import { addDelegate, addOwnerPasskeys, addPolicies, deletePolicies, type Delegation } from "../turnkey.js";
@@ -7,7 +8,7 @@ import { addDelegate, addOwnerPasskeys, addPolicies, deletePolicies, type Delega
 type Pending = { id: string; document: Policy; requestedAt: string; effectiveAt: string } | null;
 
 function summary(policy: Policy): string {
-  const ask = policy.approvalAboveUsd === null ? "never asks" : `asks above $${policy.approvalAboveUsd}`;
+  const ask = policy.approvalAboveUsd === null ? "no extra approval" : policy.approvalAboveUsd === 0 ? "approval every time" : `asks above $${policy.approvalAboveUsd}`;
   return `${policy.chains.join(", ")} · ${policy.actions.join(", ")} · $${policy.maxTxUsd}/tx · $${policy.dailyUsd}/day · ${policy.maxSlippageBps} bps slippage · ${ask} · ${policy.destinations.length} destinations`;
 }
 
@@ -55,6 +56,7 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
 
   // Narrowing saves at once. A widening comes back 428, and the same document is then approved with the passkey.
   const save = async () => {
+    if (!validThreshold(draft.approvalAboveUsd, draft.maxTxUsd)) return;
     setBusy(true);
     setError(null);
     setMessage(null);
@@ -107,6 +109,31 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
           </div>
         </div>
       ) : null}
+      <p>When should agents ask you? <span className="badge">Saved · {profile(wallet.policy.approvalAboveUsd)}</span></p>
+      <fieldset className="profiles" disabled={busy}>
+        <legend>Approval mode for all agents on this wallet</legend>
+        {(["Manual", "Partial", "Full"] as const).map((mode) => (
+          <label key={mode}>
+            <input type="radio" name="approval" checked={profile(draft.approvalAboveUsd) === mode}
+              onChange={() => {
+                setMessage(null);
+                setDraft({ ...draft, approvalAboveUsd: mode === "Manual" ? 0 : mode === "Full" ? null :
+                  wallet.policy.approvalAboveUsd || NaN });
+              }} />
+            <strong>{mode}</strong>
+            <span>{mode === "Manual" ? "Ask me every time." : mode === "Partial" ? "Ask above my amount." : "No extra approval within my limits."}</span>
+          </label>
+        ))}
+      </fieldset>
+      <div className="step stack" key={profile(draft.approvalAboveUsd)} aria-live="polite">
+        {profile(draft.approvalAboveUsd) === "Partial" && <label>Ask above (USD)
+          <input type="number" step="any" inputMode="decimal" disabled={busy}
+            value={Number.isNaN(draft.approvalAboveUsd) ? "" : draft.approvalAboveUsd ?? ""}
+            onChange={(event) => setDraft({ ...draft, approvalAboveUsd: event.target.valueAsNumber || NaN })} />
+          {!validThreshold(draft.approvalAboveUsd, draft.maxTxUsd) && <span>Enter an amount greater than zero and below your transaction cap.</span>}
+        </label>}
+        <p className="muted">Applies to eligible swaps, bridges and transfers. Caps of ${draft.maxTxUsd} per transaction and ${draft.dailyUsd} per day still apply. This does not enable live sends.</p>
+      </div>
       <details id="permission-editor" className="stack">
         <summary>Review or edit networks and limits</summary>
         <p className="muted">Changes apply only after you save. Version {wallet.policyVersion} is in effect.</p>
@@ -134,10 +161,6 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
         <label>Per transaction, USD{number("maxTxUsd")}</label>
         <label>Per day, USD{number("dailyUsd")}</label>
         <label>Price tolerance (100 bps = 1%){number("maxSlippageBps")}</label>
-        <label>
-          Approval above USD (blank for none)
-          <input type="number" min={1} value={draft.approvalAboveUsd ?? ""} onChange={(event) => setDraft({ ...draft, approvalAboveUsd: event.target.value === "" ? null : Number(event.target.value) })} />
-        </label>
       </div>
       <fieldset className="stack">
         <legend>Transfer destinations</legend>
@@ -165,13 +188,15 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
           </button>
         </div>
       </fieldset>
+      </details>
+      {JSON.stringify({ ...draft, approvalAboveUsd: null }) !== JSON.stringify({ ...wallet.policy, approvalAboveUsd: null }) &&
+        <p className="notice">Saving will also update the network or spending settings you edited. Review them above before continuing.</p>}
       <div className="row">
-        <button className="primary" disabled={busy} onClick={() => void save()}>
-          Save permissions
+        <button className="primary" disabled={busy || !validThreshold(draft.approvalAboveUsd, draft.maxTxUsd)} onClick={() => void save()}>
+          {busy ? "Saving…" : "Save permissions"}
         </button>
         <span className="muted">Tightening applies now. Loosening needs your passkey and waits 24 hours.</span>
       </div>
-      </details>
       {message ? <p role="status">{message}</p> : null}
       {error ? <p className="error">{error}</p> : null}
     </div>

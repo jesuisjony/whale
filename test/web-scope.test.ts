@@ -43,3 +43,11 @@ test("limits wider than the wallet policy are shown at the policy's bound", () =
   const none = agentScope(policy, { ...limits, chains: [] });
   assert.equal(none.can[0], "Read balances, deposit addresses, quotes, and network costs on no chain");
 });
+
+test("partial approval must apply below the transaction cap", async () => {
+  const { profile, validThreshold } = await import("../web/src/profiles.js");
+  assert.deepEqual([null, 0, 1].map(profile), ["Full", "Manual", "Partial"]);
+  for (const invalid of [NaN, -1, 10, Infinity]) assert.equal(validThreshold(invalid, 10), false);
+  assert.equal(validThreshold(0.5, 10), true);
+  assert.ok(agentScope({ ...policy, approvalAboveUsd: 0 }, limits).can.some((s) => s.includes("every eligible send")));
+});

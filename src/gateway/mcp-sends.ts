@@ -62,6 +62,7 @@ export function perTxRefusal(agent: AgentContext, estimate: number, lead: string
 
 export function thresholdReason(agent: AgentContext, estimate: number, lead: string): string | null {
   const threshold = agent.policy.approvalAboveUsd;
+  if (threshold === 0) return "Manual mode requires your approval for every eligible request";
   return threshold !== null && estimate > threshold ? `${lead} ${usd(estimate)}, above the ${usd(threshold)} approval threshold` : null;
 }
 

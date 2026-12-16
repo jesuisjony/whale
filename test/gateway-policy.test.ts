@@ -142,3 +142,15 @@ test("lowerLimits only lowers or keeps caps, and refuses raises, wallet-cap brea
   assert.equal(invertedBoth.ok, false);
   if (!invertedBoth.ok) assert.equal(invertedBoth.error, "dailyUsd must be at least maxTxUsd");
 });
+
+test("manual approval is the tightest policy and never zeroes spending caps", () => {
+  const manual = walletPolicySchema.parse(policy({ approvalAboveUsd: 0 }));
+  for (const value of [null, 0.01, 10]) {
+    const other = policy({ approvalAboveUsd: value });
+    assert.equal(changeDirection(other, manual), "narrow");
+    assert.equal(changeDirection(manual, other), "widen");
+  }
+  for (const bad of [{ maxTxUsd: 0 }, { dailyUsd: 0 }, { approvalAboveUsd: -1 }]) {
+    assert.equal(walletPolicySchema.safeParse({ ...manual, ...bad }).success, false);
+  }
+});
