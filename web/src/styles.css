@@ -136,3 +136,13 @@ button.primary:not(:disabled):hover,.button.primary:hover {background:var(--text
   button,.button,.link,nav a {transition:background-color .22s,opacity .22s,transform .18s}
   button:not(:disabled):active,.button:active {transform:scale(.98)}
 }
+
+.profiles {display:grid;grid-template-columns:repeat(3,1fr);gap:10px;border:0;padding:0}
+.profiles legend {padding:0;margin-bottom:12px}
+.profiles label {display:grid;grid-template-columns:auto 1fr;align-items:center;gap:8px;padding:16px;border:1px solid var(--border);border-radius:16px;cursor:pointer}
+.profiles label:has(:checked) {background:var(--soft);border-color:var(--text)}
+.profiles strong {color:var(--text);font-size:17px;font-weight:500}
+.profiles span {grid-column:1/-1}
+.profiles input {width:17px;height:17px;margin:0}
+@media(max-width:680px){.profiles {grid-template-columns:1fr}}
+@media(prefers-reduced-motion:no-preference){.profiles label {transition:background .24s,border-color .24s}}

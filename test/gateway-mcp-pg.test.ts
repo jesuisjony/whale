@@ -408,3 +408,16 @@ test("GET /api/activity filters by agent and by status inside the signed-in acco
     await drop();
   }
 });
+
+test("manual mode holds small requests and still refuses over-cap requests", { skip: !TEST_DATABASE_URL }, async () => {
+  const { call, sent, drop } = await harness({ approvalAboveUsd: 0 });
+  try {
+    const swap = { chain: "base", sellToken: USDC, buyToken: WETH, sellAmount: "1000000", idempotencyKey: "manual-small" };
+    assert.equal(JSON.parse((await call("swap", swap)).content[0].text).status, "approval_required");
+    assert.equal(JSON.parse((await call("swap", swap)).content[0].text).status, "approval_pending");
+    assert.equal((await call("swap", { ...swap, sellAmount: "25000000", idempotencyKey: "manual-large" })).isError, true);
+    assert.equal(sent.length, 0);
+  } finally {
+    await drop();
+  }
+});

@@ -20,7 +20,8 @@ export function agentScope(policy: Policy, limits: Limits): Scope {
   else cannot.push("Transfer");
   if (actions.includes("bridge")) can.push(`Bridge on ${where}, ${caps}, only to the wallet's ${policy.destinations.length} saved destination${policy.destinations.length === 1 ? "" : "s"}${tokens}`);
   else cannot.push("Bridge");
-  if (policy.approvalAboveUsd !== null) can.push(`Ask you to approve with your passkey any send above ${usd(policy.approvalAboveUsd)}`);
+  if (policy.approvalAboveUsd === 0) can.push("Ask you for passkey approval on every eligible send");
+  else if (policy.approvalAboveUsd !== null) can.push(`Ask you to approve with your passkey any send above ${usd(policy.approvalAboveUsd)}`);
   cannot.push(
     "Sign or send anything while hosted sends are in beta. Swaps, transfers, and bridges are planned only",
     "Send to an address that is not on the wallet's destination list",

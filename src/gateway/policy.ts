@@ -30,7 +30,7 @@ const policyFields = {
   actions,
   maxTxUsd: usd,
   dailyUsd: usd,
-  approvalAboveUsd: usd.nullable(),
+  approvalAboveUsd: z.union([z.literal(0), usd]).nullable(),
   maxSlippageBps: z.number().int().min(1).max(1_000),
   destinations: z.array(destination).max(100),
 };
