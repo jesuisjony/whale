@@ -1,3 +1,6 @@
+import { independentFloor } from "./signing-policy/market-observation.js";
+import { outputTerms } from "./signing-policy/output-review.js";
+import { swapTerms } from "./signing-policy/swap-terms.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { VersionedTransaction } from "@solana/web3.js";
 import { recoverTypedDataAddress, type Hex } from "viem";
@@ -81,6 +84,12 @@ export function withPolicy(inner: TransactionSigner, config: AppConfig): Transac
         owner: inner.evmAddress() ?? "",
         nativeSell: input.nativeSell === true,
       });
+      if (swapTerms(input.data)?.provider === "lifi") {
+        const terms = outputTerms(input.chainId, input.value, input.data);
+        if (!terms || !independentFloor(terms.market, terms.minimum, Math.floor(Date.now() / 1000))) {
+          throw new Error("independent LI.FI output check failed");
+        }
+      }
       return inner.signEvm(input);
     },
     async signSolana(serialized, context) {

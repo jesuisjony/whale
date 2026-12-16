@@ -81,3 +81,107 @@ pub fn review(
     }
     decision
 }
+
+use crypto_bigint::U768;
+use serde_json::Value;
+
+fn positive(value: &Value) -> Option<u64> {
+    value
+        .as_u64()
+        .filter(|x| (1..=9_007_199_254_740_991).contains(x))
+}
+
+fn unsigned(value: &Value, bits: u32) -> Option<U768> {
+    let text = value.as_str()?;
+    if text.len() > 77 || text.starts_with('0') || !text.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let n = U768::from_str_radix_vartime(text, 10).ok()?;
+    (n != U768::ZERO && n.bits() <= bits).then_some(n)
+}
+
+fn unique<'a>(rows: &'a Value, chain: u64, key: &str, value: &str) -> Option<&'a Value> {
+    let mut matches = rows
+        .as_array()?
+        .iter()
+        .filter(|r| r["chain"] == chain && r[key] == value);
+    let row = matches.next()?;
+    matches.next().is_none().then_some(row)
+}
+
+pub fn independent_floor(
+    market: Market,
+    minimum: u128,
+    now: u64,
+    feeds: &str,
+    rounds: &str,
+) -> bool {
+    let check = || -> Option<bool> {
+        let feeds: Value = serde_json::from_str(feeds).ok()?;
+        let rounds: Value = serde_json::from_str(rounds).ok()?;
+        if market.chain == 0 || market.sold == market.bought || market.debit == 0 {
+            return None;
+        }
+        let leg = |token| {
+            let asset = format!("0x{}", hex::encode(token));
+            let feed = unique(&feeds, market.chain, "token", &asset)?;
+            let proxy = feed["proxy"].as_str()?;
+            let address = proxy.strip_prefix("0x")?;
+            if address.len() != 40
+                || !address
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+                || address.bytes().all(|b| b == b'0')
+            {
+                return None;
+            }
+            let round = unique(&rounds, market.chain, "proxy", proxy)?;
+            let decimals = feed["decimals"].as_u64()?;
+            let units = feed["units"].as_u64()?;
+            if decimals > 36
+                || units > 36
+                || round["provider"] != "chainlink-usd"
+                || round["decimals"] != decimals
+                || unsigned(&round["roundId"], 80)? != unsigned(&round["answeredInRound"], 80)?
+                || now.checked_sub(positive(&round["updatedAt"])?)? > positive(&feed["heartbeat"])?
+            {
+                return None;
+            }
+            let scale =
+                (0..units + decimals).fold(U768::ONE, |n, _| n.wrapping_mul(&U768::from(10u64)));
+            Some((proxy, unsigned(&round["answer"], 255)?, scale))
+        };
+        let (a, sold, sold_scale) = leg(market.sold)?;
+        let (b, bought, bought_scale) = leg(market.bought)?;
+        let left = U768::from(minimum)
+            .wrapping_mul(&bought)
+            .wrapping_mul(&sold_scale);
+        let right = U768::from(market.debit)
+            .wrapping_mul(&sold)
+            .wrapping_mul(&bought_scale);
+        Some(a != b && left >= right)
+    };
+    check().unwrap_or(false)
+}
+
+pub fn permits(tx: &evm::Tx) -> bool {
+    if !matches!(
+        abi::swap_terms(&tx.data).map(|s| s.route),
+        Some(abi::Route::Lifi { .. })
+    ) {
+        return true;
+    }
+    let Some((market, minimum)) = terms(tx.chain_id, tx.value, &tx.data) else {
+        return false;
+    };
+    let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
+        return false;
+    };
+    independent_floor(
+        market,
+        minimum,
+        now.as_secs(),
+        &std::env::var("WHALE_LIFI_FEEDS").unwrap_or_default(),
+        &std::env::var("WHALE_LIFI_ROUNDS").unwrap_or_default(),
+    )
+}
