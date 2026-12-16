@@ -29,14 +29,20 @@ if (navigator.clipboard) {
 }
 
 const hostButtons = [...document.querySelectorAll("[data-host]")];
-const hostLabel = document.querySelector("[data-host-label]");
-
-for (const button of hostButtons) {
-  button.addEventListener("click", () => {
-    for (const other of hostButtons) other.setAttribute("aria-pressed", String(other === button));
-    if (hostLabel) hostLabel.textContent = button.dataset.host;
-  });
+function showHost() {
+  if (!hostButtons.length) return;
+  const selected = hostButtons.find((link) => link.hash === location.hash) ?? hostButtons[0];
+  for (const link of hostButtons) {
+    const panel = document.getElementById(link.hash.slice(1));
+    panel.hidden = link !== selected;
+    if (link === selected) link.setAttribute("aria-current", "true");
+    else link.removeAttribute("aria-current");
+  }
+  if (selected.hash === location.hash) document.querySelector(".hosts-picker").scrollIntoView({ block: "start" });
 }
+
+showHost();
+window.addEventListener("hashchange", showHost);
 
 const chapterLinks = [...document.querySelectorAll("[data-chapter-link]")];
 

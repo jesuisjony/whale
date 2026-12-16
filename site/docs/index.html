@@ -83,52 +83,21 @@
     <section id="install" class="chapter" aria-labelledby="install-title">
       <p class="chapter-label">chapter 01</p>
       <h1 id="install-title">Install</h1>
-      <p class="lede">Whale runs as an MCP server plus skills. Every host loads the same server and the same skills — only the manifest differs. Start with the one-paste block; it works in any agent that can run shell commands.</p>
-
-      <h2 class="step"><span>1.1</span>One paste, any agent with a shell</h2>
-      <div class="paste-card">
-        <div class="paste-bar">
-          <span class="traffic" aria-hidden="true"><i></i><i></i><i></i></span>
-          <span class="paste-label">paste into Claude Code</span>
-          <button class="copy-btn" type="button" data-copy-from="install-block" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg><span data-copy-text>Copy</span></button>
-        </div>
-        <div class="paste-body">
-<pre class="wide" id="install-block">Install the Whale wallet from https://github.com/jesuisjony/whale
-
-1. Clone it and run: pnpm install --frozen-lockfile &amp;&amp; pnpm run build
-2. Start the executor in the background with a random token:
-   PORT=8788 EXECUTOR_AUTH_TOKEN=&lt;token&gt; pnpm run start:executor
-3. Register its MCP server (stdio: node dist/src/mcp-server.js) with
-   EXECUTOR_URL=http://127.0.0.1:8788 and the same EXECUTOR_AUTH_TOKEN,
-   and the skills in skills/, with this host.
-
-The local MCP is dry-run by default: nothing signs or broadcasts.
-Then call wallet_status and show me the result.</pre>
-<pre class="narrow">Install the Whale wallet from
-https://github.com/jesuisjony/whale
-
-1. Clone it and run:
-   pnpm install --frozen-lockfile
-   &amp;&amp; pnpm run build
-2. Start the executor in the
-   background with a random token:
-   PORT=8788 EXECUTOR_AUTH_TOKEN=&lt;token&gt;
-   pnpm run start:executor
-3. Register its MCP server
-   (stdio: node dist/src/mcp-server.js)
-   with EXECUTOR_URL=
-   http://127.0.0.1:8788 and the same
-   EXECUTOR_AUTH_TOKEN, and the skills
-   in skills/, with this host.
-
-The local MCP is dry-run by default:
-nothing signs or broadcasts.
-Then call wallet_status and show me
-the result.</pre>
-        </div>
-      </div>
-
-      <h2 class="step"><span>1.2</span>Per host</h2>
+      <p class="lede">Use the <a href="/#install">hosted setup picker</a> for a connection without a local build. Hosted transactions are previews during beta.</p>
+      <h2 class="step"><span>1.1</span>Connect your agent</h2>
+      <ul><li><a href="/#setup-grok">Grok Bot</a> — Ask Grok Bot to add Whale, or open Connect apps → Add a custom connector → Remote HTTPS.</li>
+<li><a href="/#setup-dots">Dots</a> — In ChatGPT web, use Settings → Apps → Create with OAuth. Scan tools and create the app. Check Customize → Plugins on your dot. Only continue if Whale appears. Workspace approval may be required.</li>
+<li><a href="/#setup-duet">Claude Duet</a> — In Claude, open Customize → Connectors → Add custom connector. Name it Whale, enter the URL and choose automatic registration. Connect, then reopen Duet and check for Whale.</li>
+<li><a href="/#setup-muse">Meta Muse</a> — Ask Muse to create a custom connector. Availability varies. Only sign in on Whale’s site.</li>
+<li><a href="/#setup-hermes">Hermes</a> — Merge the whale entry into mcp_servers in ~/.hermes/config.yaml. Restart Hermes, complete OAuth and check /tools.</li>
+<li><a href="/#setup-gemini">Gemini</a> — Gemini Enterprise Workflow Builder requires an administrator to register the remote MCP server. In the agent step, choose Tools &amp; Integrations → Whale → Authorize if available. Personal Gemini support is unverified.</li>
+<li><a href="/#setup-claude">Claude Code</a> — Run in your terminal, then open /mcp in Claude Code and authenticate.</li>
+<li><a href="/#setup-codex">Codex</a> — Run both commands in your terminal and sign in through your browser.</li>
+<li><a href="/#setup-mcp">Other MCP</a> — Add Whale as a Streamable HTTP server in a client that supports OAuth and dynamic client registration.</li>
+</ul>
+      <p>Sign in on Whale’s site. Create or select a wallet, check the limits and approve only the intended agent. Ask it to call wallet_status to check available networks. Never paste a passkey, secret or recovery phrase into a chat.</p>
+      <h2 class="step"><span>1.2</span>Local plugins and skills</h2>
+      <p>For local setup, follow the <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">installation guide</a>. Local MCP defaults to dry-run. These packages are separate from hosted connectors.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Host manifests, scrolls sideways">
         <table class="host-table">
           <thead>
