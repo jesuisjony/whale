@@ -144,3 +144,16 @@ test("every documented Hyperliquid rejection form is recognized, with or without
     assert.equal(hyperliquidReason(hostile), UNKNOWN_REJECTION);
   }
 });
+
+test("a whale-signer leverage batch fails before signing or posting without trusted settlement", async () => {
+  const calls: string[] = [];
+  const remote: TransactionSigner = {
+    ...signer,
+    backend: "whale-signer",
+    signHyperliquid: async () => { calls.push("sign"); throw new Error("unexpected signing"); },
+  };
+  const config = loadConfig({ HYPERLIQUID_API_URL: "https://hl.invalid" });
+  const post = async () => { calls.push("post"); throw new Error("unexpected post"); };
+  await assert.rejects(broadcastRoute(config, remote, leveragedOrder, 1, post, []), /trusted batch settlement/);
+  assert.deepEqual(calls, []);
+});
