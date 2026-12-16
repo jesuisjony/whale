@@ -21,3 +21,13 @@ The offline preflight checks explicit dry-run mode, a current grant, a matching 
 Use isolated sandbox custody for hosted experiments. The test models an owner-approved grant with an opaque, single-tenant agent reference and a private copy of policy. A pending revocation suspends access immediately. Confirmed revocation retires the reference and permits a fresh revision. Pending requests are checked again at use. No key or transferable order is created.
 
 This in-memory simulation cannot establish process isolation, persistence, venue revocation or approval authenticity. A real sandbox needs an independently verified, non-production venue boundary and separate human review of master approval, custody and Turnkey policy. No hosted chain enrollment is authorized.
+
+## Decision for the isolated simulator
+
+Accepted for offline simulation only under [the delegated decision](https://github.com/jesuisjony/binah/blob/main/fleet/DECISIONS.md#whale). Custody and live signing remain proposed. The production hosted chain list and Turnkey policy stay unchanged.
+
+For local fixture work, set both `WHALE_HOSTED_PERP_SANDBOX` and `WHALE_HOSTED_PERP_PREVIEW` to the exact string `true`. Leave `WHALE_BROADCAST` unset or false. Import `HostedPerpSandbox` from `src/signing-policy/hosted-perp-sandbox.ts`. Trusted setup supplies a private copy of a fixture `PreviewGrant` per tenant and revision, including expiry in epoch milliseconds, market, maxOrderUsd, maxLeverage and sellLimits in native policy units. Missing bounds refuse the preview. Never use a grant supplied by the request.
+
+Call `preview(tenant, request)` with the trusted tenant and a unique id, matching revision, explicit `dry_run` mode, isolated leverage and a synthetic order. The local harness launches a fresh Node process with an empty environment, read access limited to its own modules and no child process or filesystem write permission. It checks the proposed leverage and order independently and returns a fixed simulation receipt. No credential, typed data, executable signature, transport or live venue is involved. Call `revoke()` to retire the instance. The replay cache lasts only for that instance.
+
+Run `pnpm run build && node --test dist/test/hosted-perp-sandbox.test.js` to exercise this flow. The Node permission model does not guarantee network isolation against malicious code. Run only the trusted fixture harness. No gateway route, venue authorization, persistent replay store or signed dry run is provided. These remain separate gates in #139 and #80.

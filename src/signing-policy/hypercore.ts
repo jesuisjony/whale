@@ -1,4 +1,5 @@
-import { assertTradableAction, type HyperliquidAction, type WithdrawAction } from "../hyperliquid.js";
+import { assertTradableAction } from "./tradable-action.js";
+import type { HyperliquidAction, WithdrawAction } from "../hyperliquid.js";
 
 const SPOT_ASSETS = 10_000;
 const BUILDER_ASSETS = 100_000;
