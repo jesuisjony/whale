@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, type Me } from "./api.js";
+import { onboardingNetworks } from "./onboarding.js";
 import { Activity } from "./pages/Activity.js";
 import { Approvals } from "./pages/Approvals.js";
 import { Connect } from "./pages/Connect.js";
@@ -39,7 +40,7 @@ function App() {
   else if (path === "/approvals") page = <Approvals />;
   else if (path === "/activity") page = <Activity />;
   else if (path === "/settings") page = <Settings />;
-  else if (path.startsWith("/wallets/")) page = <WalletDetail walletId={path.slice("/wallets/".length)} chains={meta.hostedChains} />;
+  else if (path.startsWith("/wallets/")) page = <WalletDetail walletId={path.slice("/wallets/".length)} chains={onboardingNetworks(meta.hostedChains)} />;
   else page = <Wallets />;
 
   return (
