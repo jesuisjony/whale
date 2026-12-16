@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, ApiError, describe, type Limits, type Me, type Wallet } from "../api.js";
 import { agentScope, type Scope } from "../scope.js";
+import { connectionWallets } from "../connection-wallets.js";
+import { EnclaveSetup } from "../pages/EnclaveSetup.js";
 import { googleStart } from "../pages/Login.js";
 import { LimitsFields, limitsFrom } from "./LimitsFields.js";
 
@@ -12,7 +14,9 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
   const { defaultName, returnTo, retry } = props;
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [wallets, setWallets] = useState<Wallet[]>([]);
-  const [frozen, setFrozen] = useState(0);
+  const [frozen, setFrozen] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [walletId, setWalletId] = useState("");
   const [name, setName] = useState(defaultName.trim().slice(0, 64));
   const [limits, setLimits] = useState<Limits | null>(null);
@@ -25,10 +29,10 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
         return api<{ wallets: Wallet[] }>("/api/wallets");
       })
       .then((reply) => {
-        const usable = reply.wallets.filter((wallet) => wallet.status === "active" || wallet.status === "pending");
+        const { usable, first, frozen } = connectionWallets(reply.wallets);
         setWallets(usable);
-        setFrozen(reply.wallets.filter((wallet) => wallet.status === "frozen").length);
-        const first = usable[0];
+        setFrozen(frozen);
+        setLoaded(true);
         if (first) {
           setWalletId(first.id);
           setLimits(limitsFrom(first.policy));
@@ -45,6 +49,30 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
       setError(describe(caught));
     }
   };
+  const create = answer(async () => {
+    if (creating || !loaded || frozen || wallets.length) return;
+    setCreating(true);
+    try {
+      const wallet = await api<Wallet>("/api/wallets", { method: "POST", body: { label: "Main wallet", level: "enclave" } });
+      setWallets([wallet]);
+      setWalletId(wallet.id);
+      setLimits(limitsFrom(wallet.policy));
+    } catch (caught) {
+      setLoaded(false);
+      throw caught;
+    } finally {
+      setCreating(false);
+    }
+  });
+  const refresh = answer(async () => {
+    const { wallets: current } = await api<{ wallets: Wallet[] }>("/api/wallets");
+    const updated = connectionWallets(current).usable.find((wallet) => wallet.id === walletId);
+    if (!updated) {
+      setLoaded(false);
+      throw new Error("Wallet unavailable.");
+    }
+    setWallets((previous) => previous.map((wallet) => wallet.id === updated.id ? updated : wallet));
+  });
   const allow = answer(() => props.onAllow({ walletId, name, limits }));
   const deny = answer(props.onDeny);
   const chosen = wallets.find((wallet) => wallet.id === walletId);
@@ -59,10 +87,20 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
           </a>
           <button onClick={() => void deny()}>Deny</button>
         </div>
-      ) : wallets.length === 0 && frozen > 0 ? (
+      ) : !loaded ? (
+        error ? <button onClick={() => window.location.reload()}>Reload wallets</button> : <p>Loading wallets…</p>
+      ) : wallets.length === 0 && frozen ? (
         <p>A frozen wallet cannot take a connection. Unfreeze one from the Wallets page with your passkey, then {retry}.</p>
       ) : wallets.length === 0 ? (
-        <p>You have no wallet yet. Create one from the Wallets page, then {retry}.</p>
+        <>
+          <h2>Create your first wallet</h2>
+          <p>Your passkey owns a Turnkey enclave wallet. Whale can sign within its delegated policy. Daily caps depend on Whale. You’ll review agent access separately.</p>
+          <div className="row">
+            <button className="primary" disabled={creating} onClick={() => void create()}>{creating ? "Creating…" : "Create enclave wallet"}</button>
+            <button disabled={creating} onClick={() => void deny()}>Deny</button>
+          </div>
+          <a href="/wallets" target="_blank" rel="noopener noreferrer">Prefer your own signer? Set up a self-hosted wallet</a>
+        </>
       ) : (
         <>
           <label>
@@ -82,6 +120,12 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
               ))}
             </select>
           </label>
+          {chosen?.status === "pending" ? (
+            <>
+              <p className="notice">This wallet is pending. Connecting an agent does not activate it or fund it.</p>
+              {chosen.level === "enclave" ? <EnclaveSetup key={chosen.id} wallet={chosen} onDone={() => void refresh()} /> : null}
+            </>
+          ) : null}
           <label>
             Agent name
             <input value={name} maxLength={64} onChange={(event) => setName(event.target.value)} />
