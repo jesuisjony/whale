@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/jesuisjony/whale/compare/v0.4.0...v0.5.0) (2026-12-16)
+
+
+### Features
+
+* **web:** guide wallet setup with Whale design and service feedback ([#375](https://github.com/jesuisjony/whale/issues/375)) ([a365bb6](https://github.com/jesuisjony/whale/commit/a365bb6ceb9d523e145930edd2fafcc8375d031c))
+
 ## [0.4.0](https://github.com/jesuisjony/whale/compare/v0.3.0...v0.4.0) (2026-12-16)
 
 
