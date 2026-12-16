@@ -36,8 +36,9 @@
       <a href="/#contribute">Contribute</a>
     </div>
     <div class="nav-end">
+      <a class="pill pill-line pill-sm nav-signin" href="https://app.mywhalewallet.com/wallets">Sign in</a>
       <a class="pill pill-line pill-sm nav-github" href="https://github.com/jesuisjony/whale">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#star"/></svg>GitHub ★
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>GitHub
       </a>
       <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark theme">
         <svg class="icon icon-moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>
@@ -95,7 +96,7 @@
 <li><a href="/#setup-codex">Codex</a> — Run both commands in your terminal and sign in through your browser.</li>
 <li><a href="/#setup-mcp">Other MCP</a> — Add Whale as a Streamable HTTP server in a client that supports OAuth and dynamic client registration.</li>
 </ul>
-      <p>Sign in on Whale’s site. Create or select a wallet, check the limits and approve only the intended agent. Ask it to call wallet_status to check available networks. Never paste a passkey, secret or recovery phrase into a chat.</p>
+      <p>Sign in with your passkey or Google on Whale’s site. Create or select a wallet. Review permissions and approve only the intended agent. Ask it to call <code>wallet_status</code> to check available networks. Read about <a href="#account-safety">account safety</a> before connecting.</p>
       <h2 class="step"><span>1.2</span>Local plugins and skills</h2>
       <p>For local setup, follow the <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">installation guide</a>. Local MCP defaults to dry-run. These packages are separate from hosted connectors.</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Host manifests, scrolls sideways">
@@ -214,6 +215,14 @@
     <section id="safety-model" class="chapter" aria-labelledby="safety-title">
       <p class="chapter-label">chapter 05</p>
       <h2 id="safety-title">Safety model</h2>
+      <h3 id="account-safety">Account safety</h3>
+      <dl class="claims">
+        <div><dt>Security</dt><dd>Check the agent name and the destination before you approve a connection. If you see unfamiliar activity, open the <a href="https://app.mywhalewallet.com/wallets">dashboard</a> and freeze the affected wallet.</dd></div>
+        <div><dt>Privacy</dt><dd>Your agent provider can see tool results, including balances and public addresses. Never share private keys, recovery phrases, or sign-in codes in chat.</dd></div>
+        <div><dt>Recovery</dt><dd>Before you lose access, open <a href="https://app.mywhalewallet.com/settings">Settings</a> and choose <strong>Add backup passkey</strong> on another device. For enclave wallets, choose <strong>Add backups to every enclave</strong>. If you lose your first device, sign in with the backup. Neither Whale nor Turnkey can restore a lost passkey.</dd></div>
+        <div><dt><a href="https://github.com/jesuisjony/whale/blob/main/LICENSE">MIT License</a></dt><dd>You can use, modify, and distribute Whale. Include the copyright and permission notices with copies or substantial portions of the software. Whale comes without a warranty.</dd></div>
+      </dl>
+      <h3>Execution safeguards</h3>
       <p class="lede">What stops a send, and where in the code it happens. Each line links to the code on main at the commit this page was checked against (a4849b7).</p>
       <dl class="claims">
         <div><dt>Dry-run by default and stateless paper mode</dt><dd>swap, transfer, bridge, perp, perp_cancel, binance_perp and send_bitcoin default to dry_run and sign nothing unless the caller asks for live (live on-chain/HyperCore sends and dry-run Hyperliquid perp previews need whale-signer, whose refusal is final). swap (mode: "paper" or CLI swap --paper), perp, perp_cancel and binance_perp also offer explicit stateless paper mode: simulated fills, cancels or margin updates with venue checks and no signer, credentials, ledger or PnL. Hosted sends stay dry-run until hosted live opens.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/mcp-server.ts#L42">mcp-server.ts:42</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/cli.ts#L42">cli.ts:42</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/gateway/mcp-tools.ts#L123">gateway/mcp-tools.ts:123</a></span></dd></div>

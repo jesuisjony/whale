@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, describe } from "../api.js";
+import { Link } from "../router.js";
 import { stepUp } from "../stepup.js";
 
 type Approval = {
@@ -22,7 +23,7 @@ function summary(approval: Approval): string {
   return `Swap ${String(command.sellAmount)} of ${String(command.sellToken)} for ${String(command.buyToken)} on ${String(command.chainKey)}`;
 }
 
-export function Approvals() {
+export function Approvals({ preview = false }: { preview?: boolean }) {
   const [approvals, setApprovals] = useState<Approval[] | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -49,11 +50,31 @@ export function Approvals() {
     await load();
   };
 
+  const count = approvals?.length === 100 ? "100+" : approvals?.length;
+  if (preview) {
+    return (
+      <section className="card stack">
+        <div className="row">
+          <h2>Pending approvals</h2>
+          <Link to="/approvals">Review all{count ? ` (${count})` : ""}</Link>
+        </div>
+        {error ? <p className="error">Could not load approvals.</p> : null}
+        {!approvals && !error ? <p className="muted">Loading…</p> : null}
+        {approvals?.length === 0 ? <p className="muted">Nothing is waiting for you.</p> : null}
+        {approvals?.slice(0, 3).map((approval) => (
+          <div key={approval.id} className="agent-name">
+            <strong>{approval.agentName}</strong> · {summary(approval)}
+          </div>
+        ))}
+      </section>
+    );
+  }
+
   return (
     <div className="stack">
-      <h1>Approvals</h1>
+      <h1>Approvals{count ? ` (${count} pending)` : ""}</h1>
       {error ? <p className="error">{error}</p> : null}
-      {approvals === null ? <p className="muted">Loading…</p> : null}
+      {approvals === null && !error ? <p className="muted">Loading…</p> : null}
       {approvals?.length === 0 ? <p className="muted">Nothing is waiting for you.</p> : null}
       {approvals?.map((approval) => (
         <div key={approval.id} className="card stack">

@@ -3,7 +3,7 @@ import { api, ApiError, describe, type Limits, type Me, type Wallet } from "../a
 import { agentScope, type Scope } from "../scope.js";
 import { connectionWallets } from "../connection-wallets.js";
 import { EnclaveSetup } from "../pages/EnclaveSetup.js";
-import { googleStart } from "../pages/Login.js";
+import { SignInOptions } from "../pages/Login.js";
 import { LimitsFields, limitsFrom } from "./LimitsFields.js";
 
 export type Consent = { walletId: string; name: string; limits: Limits | null };
@@ -81,12 +81,10 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
   return (
     <>
       {me === null ? (
-        <div className="row">
-          <a className="button primary" href={googleStart(returnTo)}>
-            Continue with Google
-          </a>
+        <>
+          <SignInOptions returnTo={returnTo} />
           <button onClick={() => void deny()}>Deny</button>
-        </div>
+        </>
       ) : !loaded ? (
         error ? <button onClick={() => window.location.reload()}>Reload wallets</button> : <p>Loading wallets…</p>
       ) : wallets.length === 0 && frozen ? (
@@ -126,11 +124,14 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
               {chosen.level === "enclave" ? <EnclaveSetup key={chosen.id} wallet={chosen} onDone={() => void refresh()} /> : null}
             </>
           ) : null}
-          <label>
-            Agent name
-            <input value={name} maxLength={64} onChange={(event) => setName(event.target.value)} />
-          </label>
-          {chosen && limits ? <LimitsFields policy={chosen.policy} value={limits} onChange={setLimits} /> : null}
+          <details className="stack">
+            <summary>Customize permissions</summary>
+            <label>
+              Agent name
+              <input value={name} maxLength={64} onChange={(event) => setName(event.target.value)} />
+            </label>
+            {chosen && limits ? <LimitsFields policy={chosen.policy} value={limits} onChange={setLimits} /> : null}
+          </details>
           {chosen && limits ? <ScopeList name={name || defaultName} scope={agentScope(chosen.policy, limits)} /> : null}
           <div className="row">
             <button className="primary" onClick={() => void allow()}>

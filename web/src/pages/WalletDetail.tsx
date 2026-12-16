@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, describe, type Wallet } from "../api.js";
-import { stepUp } from "../stepup.js";
+import { FreezeControl } from "../components/FreezeControl.js";
 import { Agents } from "./Agents.js";
 import { EnclaveSetup } from "./EnclaveSetup.js";
 import { PolicyEditor } from "./PolicyEditor.js";
@@ -22,23 +22,6 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
     void load();
   }, [walletId]);
 
-  const freeze = async () => {
-    setError(null);
-    await api(`/api/wallets/${walletId}/freeze`, { method: "POST", body: {} }).catch((caught: unknown) => setError(describe(caught)));
-    await load();
-  };
-
-  const unfreeze = async () => {
-    setError(null);
-    try {
-      const assertion = await stepUp({ kind: "wallet.unfreeze", walletId });
-      await api(`/api/wallets/${walletId}/unfreeze`, { method: "POST", body: { assertion } });
-    } catch (caught) {
-      setError(describe(caught));
-    }
-    await load();
-  };
-
   if (!wallet) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
   const settingUp = wallet.level === "enclave" && wallet.status === "pending";
 
@@ -51,6 +34,7 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
         <span className="badge">{wallet.live ? "live" : "dry-run"}</span>
       </div>
       {error ? <p className="error">{error}</p> : null}
+      <FreezeControl key={wallet.id} wallet={wallet} reload={load} />
       {settingUp ? <EnclaveSetup wallet={wallet} onDone={() => void load()} /> : null}
       {wallet.level === "self_hosted" && wallet.status === "pending" ? <SignerSetup wallet={wallet} /> : null}
       {wallet.addresses.length > 0 ? (
@@ -66,23 +50,6 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
       ) : null}
       <PolicyEditor wallet={wallet} chains={chains} onSaved={() => void load()} />
       <Agents wallet={wallet} />
-      <div className="card row">
-        {wallet.status === "frozen" ? (
-          <>
-            <span>Frozen: no agent can act. Unfreezing takes your passkey.</span>
-            <button className="primary" onClick={() => void unfreeze()}>
-              Unfreeze
-            </button>
-          </>
-        ) : (
-          <>
-            <span>Freeze stops every agent on this wallet at once. No passkey needed.</span>
-            <button className="danger" onClick={() => void freeze()}>
-              Freeze wallet
-            </button>
-          </>
-        )}
-      </div>
     </div>
   );
 }
