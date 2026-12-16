@@ -354,3 +354,19 @@ test("a new wallet lets agents trade inside its USD caps with no owner approval 
     await drop();
   }
 });
+
+test("onboarding advertises every default wallet network and excludes retired Blast", { skip: !TEST_DATABASE_URL }, async () => {
+  const { app, user, drop } = await harness();
+  try {
+    const meta = await app.inject({ method: "GET", url: "/api/meta" });
+    assert.equal(meta.statusCode, 200);
+    const { hostedChains } = meta.json<{ hostedChains: string[] }>();
+    assert.ok(Array.isArray(hostedChains));
+    assert.ok(!hostedChains.includes("blast"));
+    const listed = (await app.inject({ method: "GET", url: "/api/wallets", headers: user.headers })).json().wallets[0];
+    assert.deepEqual(listed.policy.chains, DEFAULT_POLICY.chains);
+    for (const chain of DEFAULT_POLICY.chains) assert.ok(hostedChains.includes(chain), chain);
+  } finally {
+    await drop();
+  }
+});
