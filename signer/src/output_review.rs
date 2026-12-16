@@ -164,24 +164,37 @@ pub fn independent_floor(
     check().unwrap_or(false)
 }
 
-pub fn permits(tx: &evm::Tx) -> bool {
-    if !matches!(
-        abi::swap_terms(&tx.data).map(|s| s.route),
-        Some(abi::Route::Lifi { .. })
-    ) {
-        return true;
+#[derive(Default)]
+pub struct Snapshot {
+    pub feeds: String,
+    pub rounds: String,
+}
+
+impl Snapshot {
+    pub fn from_environment() -> Self {
+        Self {
+            feeds: std::env::var("WHALE_LIFI_FEEDS").unwrap_or_default(),
+            rounds: std::env::var("WHALE_LIFI_ROUNDS").unwrap_or_default(),
+        }
     }
-    let Some((market, minimum)) = terms(tx.chain_id, tx.value, &tx.data) else {
-        return false;
-    };
-    let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
-        return false;
-    };
-    independent_floor(
-        market,
-        minimum,
-        now.as_secs(),
-        &std::env::var("WHALE_LIFI_FEEDS").unwrap_or_default(),
-        &std::env::var("WHALE_LIFI_ROUNDS").unwrap_or_default(),
-    )
+
+    pub fn permits(&self, tx: &evm::Tx) -> bool {
+        if !matches!(
+            abi::swap_terms(&tx.data).map(|s| s.route),
+            Some(abi::Route::Lifi { .. })
+        ) {
+            return true;
+        }
+        let Some((market, minimum)) = terms(tx.chain_id, tx.value, &tx.data) else {
+            return false;
+        };
+        let Ok(now) = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH) else {
+            return false;
+        };
+        independent_floor(market, minimum, now.as_secs(), &self.feeds, &self.rounds)
+    }
+}
+
+pub fn permits(tx: &evm::Tx) -> bool {
+    Snapshot::from_environment().permits(tx)
 }

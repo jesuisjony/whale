@@ -1,3 +1,5 @@
+#[path = "support/snapshot.rs"]
+mod snapshot;
 use serde_json::Value;
 use std::path::PathBuf;
 use whale_signer::{keystore, policy::Policy, run_job};
@@ -39,12 +41,13 @@ fn numbered(job: &Value, n: usize) -> Value {
 }
 
 fn run(file: &str) {
-    let policy = Policy::parse(&load("policy.json")).expect("policy");
+    let mut policy = Policy::parse(&load("policy.json")).expect("policy");
     let keys = keys();
     let vectors = load(file);
     for case in vectors["cases"].as_array().unwrap() {
         let name = case["name"].as_str().unwrap();
         let ledger = fresh_ledger(name);
+        policy.lifi_snapshot = snapshot::fixture(case);
         let outcome = run_job(&case["job"], &policy, &keys, &ledger, DAY);
         assert_eq!(outcome["decision"], case["expect"], "{name}: {outcome}");
         if let Some(reason) = case.get("reason").and_then(Value::as_str) {
@@ -484,4 +487,34 @@ fn a_policy_without_a_bridge_fee_cap_signs_every_real_bridge() {
         assert_eq!(outcome["decision"], "signed", "{name}: {outcome}");
         let _ = std::fs::remove_file(ledger);
     }
+}
+
+#[test]
+fn direct_lifi_jobs_without_a_snapshot_cannot_sign_or_charge() {
+    let mut policy = Policy::parse(&load("policy.json")).unwrap();
+    policy.lifi_snapshot = Default::default();
+    let vectors = load("evm.json");
+    let case = vectors["cases"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| !snapshot::fixture(c).feeds.is_empty())
+        .unwrap();
+    let ledger = fresh_ledger("missing-independent-snapshot");
+    let refused = run_job(&case["job"], &policy, &keys(), &ledger, DAY);
+    assert_eq!(refused["decision"], "refused");
+    assert!(refused["reasons"].to_string().contains("independent LI.FI"));
+    assert!(refused.get("result").is_none());
+    assert!(!ledger.exists());
+
+    policy.lifi_snapshot = snapshot::fixture(case);
+    let mut rounds: Value = serde_json::from_str(&policy.lifi_snapshot.rounds).unwrap();
+    let sold = rounds[0]["answer"].take();
+    rounds[0]["answer"] = rounds[1]["answer"].take();
+    rounds[1]["answer"] = sold;
+    policy.lifi_snapshot.rounds = rounds.to_string();
+    let below = run_job(&case["job"], &policy, &keys(), &ledger, DAY);
+    assert_eq!(below["decision"], "refused");
+    assert!(below["reasons"].to_string().contains("independent LI.FI"));
+    assert!(!ledger.exists());
 }
