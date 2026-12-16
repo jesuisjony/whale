@@ -17,6 +17,7 @@ async function harness(setup: { processClock?: boolean } = {}) {
   let clock = Date.UTC(2026, 10, 3, 12);
   const now = setup.processClock ? undefined : () => clock;
   const app = await buildGateway({ config: gatewayConfig(), pool, logger: false, keys: { key: async () => null }, executor: null, now, turnkey: null, delegation: null });
+  assert.equal((await app.inject({ method: "GET", url: "/api/meta" })).json().passkeyWalletsConfigured, false);
   const user = await signedInAccount(pool);
   const authenticator = softAuthenticator(RP);
   const options = (await app.inject({ method: "POST", url: "/api/passkeys/options", headers: user.headers, payload: {} })).json();

@@ -8,6 +8,8 @@ function mcpConfig(origin: string, apiKey: string): string {
 }
 
 export function Agents({ wallet }: { wallet: Wallet }) {
+  const [copy, setCopy] = useState("Copy link");
+  const endpoint = window.location.origin + "/mcp";
   const [agents, setAgents] = useState<Agent[] | null>(null);
   const [name, setName] = useState("My agent");
   const [limits, setLimits] = useState(limitsFrom(wallet.policy));
@@ -40,11 +42,23 @@ export function Agents({ wallet }: { wallet: Wallet }) {
 
   return (
     <div className="card stack">
-      <h2>Agents</h2>
-      <p className="muted">
-        Each agent is one connection with its own limits. Connect from Claude, Cursor, or any MCP client with the URL <span className="mono">{window.location.origin}/mcp</span>
-        : clients that support sign-in open this page, and the rest use an API key.
-      </p>
+      <h2>Connected agents</h2>
+      <details className="stack">
+        <summary>Connect an agent</summary>
+        <p>Open your agent’s connector settings. Add Whale using this server link, sign in and review the limits before allowing access.</p>
+        <div className="row">
+          <input className="endpoint" aria-label="Whale server link" readOnly value={endpoint} onFocus={(event) => event.target.select()} />
+          <button onClick={async () => {
+            try {
+              await navigator.clipboard.writeText(endpoint);
+              setCopy("Copied ✓");
+              setTimeout(() => setCopy("Copy link"), 2200);
+            } catch {
+              setCopy("Select and copy the link manually");
+            }
+          }}><span aria-live="polite">{copy}</span></button>
+        </div>
+      </details>
       {secret ? (
         <div className="secret stack">
           <strong>Copy this key now. Whale stores only its hash and cannot show it again.</strong>
@@ -96,8 +110,9 @@ export function Agents({ wallet }: { wallet: Wallet }) {
           </table>
         </div>
       ) : (
-        <p className="muted">No agents connected yet.</p>
+        <p className="muted">No connections yet. Each agent gets its own limits.</p>
       )}
+      <details className="stack"><summary>Advanced · Create an API key</summary>
       <fieldset className="stack">
         <legend>New agent with an API key</legend>
         <input value={name} maxLength={64} onChange={(event) => setName(event.target.value)} aria-label="Agent name" />
@@ -105,7 +120,7 @@ export function Agents({ wallet }: { wallet: Wallet }) {
         <button className="primary" onClick={() => void act(() => api(`/api/wallets/${wallet.id}/agents`, { method: "POST", body: { name, limits } }))}>
           Create agent
         </button>
-      </fieldset>
+      </fieldset></details>
       {error ? <p className="error">{error}</p> : null}
     </div>
   );

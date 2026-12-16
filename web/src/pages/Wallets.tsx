@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { SetupAvailable, SetupNotice } from "../setup.js";
+import { useContext, useEffect, useRef, useState } from "react";
 import { api, describe, type Wallet } from "../api.js";
 import { FreezeControl } from "../components/FreezeControl.js";
 import { Approvals } from "./Approvals.js";
 import { Link, navigate } from "../router.js";
 
 export function Wallets() {
+  const ready = useContext(SetupAvailable);
   const [wallets, setWallets] = useState<Wallet[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [label, setLabel] = useState("Main wallet");
@@ -43,44 +45,34 @@ export function Wallets() {
       <Approvals preview />
       {error ? <p className="error">{error}</p> : null}
       {wallets === null && !error ? <p className="muted">Loading…</p> : null}
-      {wallets?.length === 0 ? <p className="muted">No wallet yet. Create one below.</p> : null}
+      {wallets?.length === 0 ? <p className="muted">Start with a passkey. You can connect your agent after setup.</p> : null}
       {wallets?.map((wallet) => (
         <div key={wallet.id} className="card stack">
           <Link to={`/wallets/${wallet.id}`} className="row link">
             <span className="agent-name">
-              <strong>{wallet.label}</strong> <span className="muted">· {wallet.level}</span>
+              <strong>{wallet.label}</strong> <span className="muted">· {wallet.level === "enclave" ? "Passkey" : "Self-hosted"}</span>
             </span>
             <span className="row">
-              <span className={`badge ${wallet.status}`}>{wallet.status}</span>
-              <span className="badge">{wallet.live ? "live" : "dry-run"}</span>
+              <span className={`badge ${wallet.status}`}>{wallet.status === "pending" ? "Continue setup →" : wallet.status}</span>
+              <span className="badge">{wallet.live ? "live" : "preview"}</span>
             </span>
           </Link>
           <FreezeControl wallet={wallet} reload={load} />
         </div>
       ))}
-      <div className="card stack">
-        <h2>New wallet</h2>
-        <p className="muted">
-          <strong>Enclave:</strong> the key lives in Turnkey's secure enclave and only your passkey owns it. Whale gets a limited key that signs what the enclave
-          policy allows, one transaction at a time. Daily caps hold only while Whale is intact.
-        </p>
-        <p className="muted">
-          <strong>Self-hosted:</strong> the key and the policy live in whale-signer on your machine. Whale can only ask; your signer checks every transaction and
-          keeps its own daily totals, so even a full Whale compromise cannot spend outside your file.
-        </p>
-        <p className="muted">
-          <strong>Smart account:</strong> rules enforced on-chain. Not available yet.
-        </p>
-        <div className="row">
-          <input value={label} maxLength={64} onChange={(event) => setLabel(event.target.value)} aria-label="Wallet name" />
-          <button className="primary" disabled={busy || label.trim().length === 0} onClick={() => void create("enclave")}>
-            Create enclave wallet
-          </button>
-          <button disabled={busy || label.trim().length === 0} onClick={() => void create("self_hosted")}>
-            Create self-hosted wallet
-          </button>
-        </div>
-      </div>
+      {wallets && <details className="card stack" open={wallets.length === 0}>
+        <summary>{wallets.length ? "Add another wallet" : "Create your first wallet"}</summary>
+        <label>Wallet name<input value={label} maxLength={64} onChange={(event) => setLabel(event.target.value)} /></label>
+        <p>Your passkey controls the wallet. Whale can sign only within the rules you approve. Whale enforces daily limits.</p>
+        <SetupNotice />
+        {ready && <button className="primary" disabled={busy || !label.trim()} onClick={() => void create("enclave")}>
+          {busy ? "Creating…" : "Create wallet →"}
+        </button>}
+        <details className="stack"><summary>Use your own signer</summary>
+          <p>Run whale-signer on your machine to keep keys, policy checks and daily totals there.</p>
+          <button disabled={busy || !label.trim()} onClick={() => void create("self_hosted")}>Create self-hosted wallet</button>
+        </details>
+      </details>}
     </div>
   );
 }

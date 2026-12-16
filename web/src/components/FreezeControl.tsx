@@ -27,7 +27,7 @@ export function FreezeControl({ wallet, reload }: { wallet: Wallet; reload: () =
   };
 
   return (
-    <div className="row">
+    <div className="safety row">
       <button className={frozen ? "primary" : "danger"} disabled={busy} aria-label={`${action} for ${wallet.label}`} onClick={() => void toggle()}>
         {action}
       </button>

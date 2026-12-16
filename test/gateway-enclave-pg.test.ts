@@ -141,6 +141,7 @@ test("an enclave wallet gets its passkey as Turnkey root, then activates only af
   const fake = fakeTurnkey();
   const app = await buildGateway({ config: gatewayConfig(), pool, logger: false, keys: { key: async () => null }, executor: null, turnkey: fake.turnkey, delegation: DELEGATION });
   try {
+    assert.equal((await app.inject({ method: "GET", url: "/api/meta" })).json().passkeyWalletsConfigured, true);
     const user = await signedInAccount(pool);
     const wallet = (await app.inject({ method: "POST", url: "/api/wallets", headers: user.headers, payload: { label: "main", level: "enclave" } })).json();
     const options = (await app.inject({ method: "POST", url: `/api/wallets/${wallet.id}/enclave/options`, headers: user.headers, payload: {} })).json();

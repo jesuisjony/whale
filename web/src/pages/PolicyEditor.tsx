@@ -90,7 +90,7 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
 
   return (
     <div className="card stack">
-      <h2>Policy · version {wallet.policyVersion}</h2>
+      <h2 id="limits">Wallet permissions</h2>
       {drift && enclave ? (
         <div className="notice row">
           <span>The enclave's Turnkey policy no longer matches this policy. Until you update it, Turnkey keeps the old rules.</span>
@@ -107,8 +107,11 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
           </div>
         </div>
       ) : null}
+      <details id="permission-editor" className="stack">
+        <summary>Review or edit networks and limits</summary>
+        <p className="muted">Changes apply only after you save. Version {wallet.policyVersion} is in effect.</p>
       <fieldset>
-        <legend>Chains</legend>
+        <legend>Networks</legend>
         <div className="row">
           {chains.map((chain) => (
             <label key={chain} className="row">
@@ -130,9 +133,9 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
       <div className="grid">
         <label>Per transaction, USD{number("maxTxUsd")}</label>
         <label>Per day, USD{number("dailyUsd")}</label>
-        <label>Max slippage, bps{number("maxSlippageBps")}</label>
+        <label>Price tolerance (100 bps = 1%){number("maxSlippageBps")}</label>
         <label>
-          Ask me above, USD (empty: never)
+          Approval above USD (blank for none)
           <input type="number" min={1} value={draft.approvalAboveUsd ?? ""} onChange={(event) => setDraft({ ...draft, approvalAboveUsd: event.target.value === "" ? null : Number(event.target.value) })} />
         </label>
       </div>
@@ -164,11 +167,12 @@ export function PolicyEditor({ wallet, chains, onSaved }: { wallet: Wallet; chai
       </fieldset>
       <div className="row">
         <button className="primary" disabled={busy} onClick={() => void save()}>
-          Save policy
+          Save permissions
         </button>
         <span className="muted">Tightening applies now. Loosening needs your passkey and waits 24 hours.</span>
       </div>
-      {message ? <p>{message}</p> : null}
+      </details>
+      {message ? <p role="status">{message}</p> : null}
       {error ? <p className="error">{error}</p> : null}
     </div>
   );

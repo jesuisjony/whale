@@ -10,9 +10,10 @@ import { Settings } from "./pages/Settings.js";
 import { WalletDetail } from "./pages/WalletDetail.js";
 import { Wallets } from "./pages/Wallets.js";
 import { Link, navigate, useLocation } from "./router.js";
+import { SetupAvailable } from "./setup.js";
 import "./styles.css";
 
-type Meta = { hostedChains: string[] };
+type Meta = { hostedChains: string[]; passkeyWalletsConfigured?: boolean };
 
 function App() {
   const { path, query } = useLocation();
@@ -21,7 +22,7 @@ function App() {
 
   useEffect(() => {
     api<Me>("/api/me").then(setMe, () => setMe(null));
-    api<Meta>("/api/meta").then(setMeta, () => undefined);
+    api<Meta>("/api/meta").then((data) => setMeta({ ...data, passkeyWalletsConfigured: data.passkeyWalletsConfigured === true }), () => setMeta({ hostedChains: [], passkeyWalletsConfigured: false }));
   }, []);
 
   const logout = async () => {
@@ -44,19 +45,22 @@ function App() {
   return (
     <main>
       <header className="top">
-        <Link to="/">Whale</Link>
-        {me ? (
-          <span className="row">
-            <Link to="/">Wallets</Link>
-            <Link to="/approvals">Approvals</Link>
-            <Link to="/activity">Activity</Link>
-            <Link to="/settings">Settings</Link>
-            <span className="muted">{me.email}</span>
-            <button onClick={() => void logout()}>Sign out</button>
-          </span>
-        ) : null}
+        <Link to="/" className="brand"><img src="/assets/whale-logo.svg" alt="Whale" width="112" height="42" /></Link>
+        {me && <>
+          <nav aria-label="Dashboard">
+            {["Wallets", "Approvals", "Activity", "Settings"].map((name) => {
+              const route = "/" + name.toLowerCase();
+              return <Link key={name} to={route} aria-current={path.startsWith(route) || (path === "/" && name === "Wallets") ? "page" : undefined}>{name}</Link>;
+            })}
+          </nav>
+          <details className="account"><summary aria-label="Account">{(me.email || "Account").slice(0,1).toUpperCase()}</summary>
+            <div className="card stack"><p>{me.email || "Account"}</p><button onClick={() => void logout()}>Sign out</button></div>
+          </details>
+        </>}
       </header>
-      {page}
+      <SetupAvailable.Provider value={meta.passkeyWalletsConfigured}>
+        <div className="page" key={path}>{page}</div>
+      </SetupAvailable.Provider>
     </main>
   );
 }

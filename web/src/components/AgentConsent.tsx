@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+import { SetupAvailable, SetupNotice } from "../setup.js";
+import { useContext, useEffect, useState } from "react";
 import { api, ApiError, describe, type Limits, type Me, type Wallet } from "../api.js";
 import { agentScope, type Scope } from "../scope.js";
 import { connectionWallets } from "../connection-wallets.js";
@@ -11,6 +12,7 @@ export type Consent = { walletId: string; name: string; limits: Limits | null };
 // The owner's half of every agent connection, OAuth or device code: pick a wallet, name the agent, set limits inside
 // the wallet policy, and see what the agent can and cannot do before allowing it.
 export function AgentConsent(props: { defaultName: string; returnTo: string; retry: string; onAllow: (consent: Consent) => Promise<void>; onDeny: () => Promise<void> }) {
+  const ready = useContext(SetupAvailable);
   const { defaultName, returnTo, retry } = props;
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [wallets, setWallets] = useState<Wallet[]>([]);
@@ -92,9 +94,10 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
       ) : wallets.length === 0 ? (
         <>
           <h2>Create your first wallet</h2>
-          <p>Your passkey owns a Turnkey enclave wallet. Whale can sign within its delegated policy. Daily caps depend on Whale. You’ll review agent access separately.</p>
+          <p>Your passkey controls this wallet. Whale can sign within the rules you approve and enforces daily limits. You’ll review agent access separately.</p>
           <div className="row">
-            <button className="primary" disabled={creating} onClick={() => void create()}>{creating ? "Creating…" : "Create enclave wallet"}</button>
+            <SetupNotice />
+            <button className="primary" disabled={!ready || creating} onClick={() => void create()}>{creating ? "Creating…" : "Create wallet"}</button>
             <button disabled={creating} onClick={() => void deny()}>Deny</button>
           </div>
           <a href="/wallets" target="_blank" rel="noopener noreferrer">Prefer your own signer? Set up a self-hosted wallet</a>
