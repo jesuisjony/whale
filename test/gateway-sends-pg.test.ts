@@ -676,3 +676,28 @@ test("a replay of a key released after a skipped send gets the executor's stored
     await drop();
   }
 });
+
+test("an allowlisted address in another account needs a separate passkey approval per live send", { skip: !TEST_DATABASE_URL }, async () => {
+  const { pool, walletId, transfer, approve, sent, replies, drop } = await harness({ approvalAboveUsd: null });
+  try {
+    const other = await signedInAccount(pool);
+    const recipient = await createWallet(pool, other.accountId, { level: "self_hosted", label: "cold" });
+    assert.ok("walletId" in recipient);
+    await pool.query("UPDATE wallets SET status = 'active' WHERE id = $1", [recipient.walletId]);
+    await pool.query("INSERT INTO wallet_addresses (wallet_id, family, address) VALUES ($1, 'evm', $2)", [recipient.walletId, COLD]);
+    await pool.query("UPDATE wallets SET live = true WHERE id = $1", [walletId]);
+    const first = await transfer("external-first", 1);
+    assert.equal(first.body?.status, "approval_required");
+    assert.equal((await approve(String(first.body?.approvalId))).statusCode, 200);
+    const second = await transfer("external-second", 1);
+    assert.equal(second.body?.status, "approval_required");
+    assert.notEqual(first.body?.approvalId, second.body?.approvalId);
+    assert.equal(sent.length, 0);
+    replies.push({ kind: "transfer", status: "would_send" });
+    assert.equal((await transfer("external-first", 1)).body?.status, "would_send");
+    assert.equal((await transfer("external-second", 1)).body?.status, "approval_pending");
+    assert.equal(sent.length, 1);
+  } finally {
+    await drop();
+  }
+});

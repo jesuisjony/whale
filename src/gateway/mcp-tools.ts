@@ -9,7 +9,7 @@ import type { ExecutorClient } from "./executor-client.js";
 import { dailyRefusal, perTxRefusal, planSend, thresholdReason, today } from "./mcp-sends.js";
 import { HOSTED_TOOLS, hostedModes, paperSwapArgs } from "./mcp-tool-schemas.js";
 import { effectiveLimits, WIDEN_IN_DASHBOARD, type WalletPolicy } from "./policy.js";
-import { remainingUsd } from "./send-ledger.js";
+import { recipientDecision, remainingUsd } from "./send-ledger.js";
 import { x402Quote, type Fetch402, type X402Payment, type X402Verdict } from "./x402.js";
 import type { WalletView } from "./wallets.js";
 
@@ -81,6 +81,9 @@ async function paymentVerdict(pool: pg.Pool, agent: AgentContext, payment: X402P
   const refusals = [denyReason(agent, command), perTxRefusal(agent, payment.usd, "the payment is about"), await dailyRefusal(pool, agent, { usd: payment.usd, day: today() }, "the payment")];
   const reasons = refusals.filter((reason): reason is string => reason !== null);
   if (reasons.length > 0) return { verdict: "refused", reasons };
+  const recipient = await recipientDecision(pool, agent, command);
+  if (recipient.kind === "refused") return { verdict: "refused", reasons: [recipient.reason] };
+  if (recipient.kind === "approval") return { verdict: "needs_approval", reasons: [recipient.reason] };
   const approval = thresholdReason(agent, payment.usd, "the payment is about");
   return approval ? { verdict: "needs_approval", reasons: [approval] } : { verdict: "fits", reasons: [] };
 }
