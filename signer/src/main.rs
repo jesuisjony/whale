@@ -2,7 +2,7 @@ use serde_json::Value;
 use std::io::{Read, Write};
 use std::path::PathBuf;
 use std::process::ExitCode;
-use whale_signer::{btc, evm, keystore, ledger, net, policy, run_job, solana};
+use whale_signer::{btc, evm, keystore, ledger, net, policy, solana};
 use zeroize::Zeroizing;
 
 const USAGE: &str = "whale-signer <init|address|upgrade|sign|connect|serve> --keystore FILE [--network NAME] [--policy FILE] [--ledger FILE]
@@ -381,4 +381,19 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&directory);
     }
+}
+
+fn run_job(
+    job: &serde_json::Value,
+    policy: &policy::Policy,
+    keys: &keystore::Keys,
+    ledger_path: &std::path::Path,
+    day: &str,
+) -> serde_json::Value {
+    if job["kind"] == "evm"
+        && evm::parse(job).is_ok_and(|tx| !whale_signer::output_review::permits(&tx))
+    {
+        return serde_json::json!({"id":job["id"],"decision":"refused","reasons":["independent LI.FI output check failed"]});
+    }
+    whale_signer::run_job(job, policy, keys, ledger_path, day)
 }
