@@ -24,6 +24,11 @@ export * from "./broadcast/hypercore.js";
 async function sendHypercore(ctx: Ctx, request: SendRequest): Promise<SendResult> {
   const { config, signer, fetchImpl, secrets } = ctx;
   if (request.hyperliquidActions.length === 0) throw new BroadcastError("hyperliquid action missing", false);
+  if (!ctx.hold && signer.backend === "whale-signer"
+    && request.hyperliquidActions.some(action => action.type === "updateLeverage")
+    && request.hyperliquidActions.some(action => action.type === "order")) {
+    throw new BroadcastError("whale-signer leverage orders require trusted batch settlement", false);
+  }
   const txs: TxRecord[] = [];
   let fill: Fill | null = null;
   let resting: Array<{ oid?: number }> | undefined;
