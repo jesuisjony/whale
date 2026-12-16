@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/jesuisjony/whale/compare/v0.5.0...v0.6.0) (2026-12-16)
+
+
+### Features
+
+* **web:** streamline agent pairing and surface pending approvals ([#387](https://github.com/jesuisjony/whale/issues/387)) ([5da882a](https://github.com/jesuisjony/whale/commit/5da882ad36d9834363e51e4c817fdc228d581636))
+
 ## [0.5.0](https://github.com/jesuisjony/whale/compare/v0.4.0...v0.5.0) (2026-12-16)
 
 
