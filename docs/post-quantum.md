@@ -107,3 +107,9 @@ This classifies the open tracker requests against the [scheme registry](../src/s
 | #243 Solana | Recovery program ID, interface and devnet vectors. PoKoS requires its own specification | Model backup registration, replacement and recovery failures without real keys |
 
 Blast (#238) is historical only. Keep its identifier readable. No tracker authorizes adding a live scheme, silently falling back to classical signing or treating an unaudited prototype as a recovery path.
+
+## Bitcoin output hygiene before activation
+
+Run `node scripts/bitcoin-output-hygiene.mjs` offline with a private JSON array on standard input. Each element is a hex public output script from a distinct output in the same network's local history. Include each output once. Never supply private material or publish the input. The checker accepts canonical P2PK, P2PKH, P2WPKH, P2SH, P2WSH and Taproot scripts. Unsupported or malformed entries invalidate the report.
+
+The tool reports repeated scripts and direct key exposure in bare public key and Taproot outputs. It does not look up addresses, persist history, or invoke a signer. Review any repeated destination before reusing it. A clean result applies only to the sample. It cannot detect exposure in a prior spend, script internals, or a different encoding of the same key. P2MR and post-quantum signing remain unavailable under #242.
