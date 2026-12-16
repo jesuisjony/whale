@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.9.0](https://github.com/jesuisjony/whale/compare/v0.8.1...v0.9.0) (2026-12-16)
+
+
+### Features
+
+* inspect Bitcoin output hygiene offline ([#408](https://github.com/jesuisjony/whale/issues/408)) ([2c060c9](https://github.com/jesuisjony/whale/commit/2c060c96defe185ffa8b6c5d99c2f8a942583fd7))
+* isolate the hosted perp dry-run simulation ([#406](https://github.com/jesuisjony/whale/issues/406)) ([7d6adb9](https://github.com/jesuisjony/whale/commit/7d6adb9ad2e7c005f14f6841b55c326479f78b6e))
+
+
+### Bug Fixes
+
+* require independent output review inside Rust signing jobs ([#407](https://github.com/jesuisjony/whale/issues/407)) ([f7c3848](https://github.com/jesuisjony/whale/commit/f7c3848f04ad89a7473e8cdcade82a85fc019b7d))
+
 ## [0.8.1](https://github.com/jesuisjony/whale/compare/v0.8.0...v0.8.1) (2026-12-16)
 
 
