@@ -6,7 +6,7 @@ import type { AgentContext } from "./agents.js";
 import { approvalFor, requestApproval } from "./approvals.js";
 import { ExecutorRefused, type ExecutorClient } from "./executor-client.js";
 import { effectiveLimits } from "./policy.js";
-import { dailyRefusal, issuedNow, KEY_REUSED, recordedSpend, reserveSend, settleSend, settlementOf, type Priced, type Send } from "./send-ledger.js";
+import { issuedNow, KEY_REUSED, recordedSpend, reserveSend, settleSend, settlementOf, type Priced, type Send } from "./send-ledger.js";
 
 export { dailyRefusal } from "./send-ledger.js";
 
@@ -110,12 +110,9 @@ export async function planSend(pool: pg.Pool, executor: ExecutorClient, agent: A
   const overCap = perTxRefusal(agent, estimate, `${what} ${verb} about`);
   if (overCap) return deny(overCap);
   const priced: Priced = { usd: estimate, day: today() };
-  const overDaily = await dailyRefusal(pool, agent, priced, what);
-  if (overDaily) return deny(overDaily);
-  const overThreshold = approved ? null : thresholdReason(agent, estimate, `${what} ${verb} about`);
-  if (overThreshold) return ask(estimate, overThreshold);
-
-  const reservation = await reserveSend(pool, agent, command, priced, approved, what);
+  const threshold = thresholdReason(agent, estimate, `${what} ${verb} about`);
+  const reservation = await reserveSend(pool, agent, command, priced, approved, what, threshold);
+  if (reservation.kind === "approval") return ask(estimate, reservation.reason);
   if (reservation.kind === "refused") return deny(reservation.reason);
   if (reservation.kind === "settling") return settling;
   if (reservation.kind === "lapsed") return lapsedApproval(pool, agent, command, deny, settling);

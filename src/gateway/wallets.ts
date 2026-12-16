@@ -19,7 +19,7 @@ export type WalletView = {
   createdAt: string;
 };
 
-export async function createWallet(pool: pg.Pool, accountId: string, input: { label: string; level: Level }): Promise<{ walletId: string } | { refused: string }> {
+export async function createWallet(pool: pg.Pool, accountId: string, input: { label: string; level: Level; actions?: WalletPolicy["actions"] }): Promise<{ walletId: string } | { refused: string }> {
   if (!AVAILABLE_LEVELS.includes(input.level)) return { refused: "level_unavailable" };
   return inTransaction(pool, async (client) => {
     await client.query("SELECT id FROM accounts WHERE id = $1 FOR UPDATE", [accountId]);
@@ -27,7 +27,7 @@ export async function createWallet(pool: pg.Pool, accountId: string, input: { la
     if ((count.rows[0]?.n ?? 0) >= MAX_WALLETS_PER_ACCOUNT) return { refused: "wallet_limit" };
     const wallet = await client.query<{ id: string }>("INSERT INTO wallets (account_id, label, level) VALUES ($1, $2, $3) RETURNING id", [accountId, input.label, input.level]);
     const walletId = wallet.rows[0]?.id as string;
-    await client.query("INSERT INTO policies (wallet_id, version, document) VALUES ($1, 1, $2)", [walletId, JSON.stringify(DEFAULT_POLICY)]);
+    await client.query("INSERT INTO policies (wallet_id, version, document) VALUES ($1, 1, $2)", [walletId, JSON.stringify({ ...DEFAULT_POLICY, actions: input.actions ?? DEFAULT_POLICY.actions })]);
     await audit(client, { accountId, walletId, actor: "user", action: "wallet.created", detail: { level: input.level } });
     return { walletId };
   });

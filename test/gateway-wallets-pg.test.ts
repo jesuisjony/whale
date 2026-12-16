@@ -179,3 +179,23 @@ test("a key id that collides with an existing one is drawn again", { skip: !TEST
     await drop();
   }
 });
+
+test("setup saves only the selected actions and starts with no approved recipients", { skip: !TEST_DATABASE_URL }, async () => {
+  const { app, pool, drop } = await harness();
+  try {
+    const { headers } = await signedInAccount(pool);
+    const create = (actions?: string[]) =>
+      app.inject({ method: "POST", url: "/api/wallets", headers, payload: { label: "setup", level: "enclave", actions } });
+    for (const actions of [[], ["transfer", "transfer"], ["export"]]) assert.equal((await create(actions)).statusCode, 400);
+    for (const actions of [["swap", "transfer", "bridge"], ["bridge"], undefined]) {
+      const response = await create(actions);
+      assert.equal(response.statusCode, 201);
+      const { policy, live } = response.json();
+      assert.deepEqual(policy.actions, actions ?? ["swap"]);
+      assert.deepEqual(policy.destinations, []);
+      assert.equal(live, false);
+    }
+  } finally {
+    await drop();
+  }
+});

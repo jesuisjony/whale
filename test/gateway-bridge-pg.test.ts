@@ -312,3 +312,26 @@ test("hosted bridge above the approval threshold asks for a passkey approval and
     await drop();
   }
 });
+
+test("an approved owner bridge stays within limits and stops when the destination freezes", { skip: !TEST_DATABASE_URL }, async () => {
+  const { pool, user, walletId, call, seen, approve, drop } = await harness({ approvalAboveUsd: 10 });
+  try {
+    const recipient = await createWallet(pool, user.accountId, { level: "self_hosted", label: "savings" });
+    assert.ok("walletId" in recipient);
+    await pool.query("UPDATE wallets SET status = 'active' WHERE id = $1", [recipient.walletId]);
+    await pool.query("INSERT INTO wallet_addresses (wallet_id, family, address) VALUES ($1, 'evm', $2)", [recipient.walletId, COLD_EVM]);
+    await pool.query("UPDATE wallets SET live = true WHERE id = $1", [walletId]);
+    const bridge = (idempotencyKey: string, dollars: number) => call("bridge", { fromChain: "base", toChain: "arbitrum", asset: "USDC", to: COLD_EVM, amount: usdc(dollars), idempotencyKey });
+    assert.equal((await bridge("owner-small", 1)).body?.broadcast, false);
+    assert.equal((await bridge("owner-large", 21)).isError, true);
+    const pending = await bridge("owner-threshold", 15);
+    assert.equal(pending.body?.status, "approval_required");
+    assert.equal((await approve(String(pending.body?.approvalId))).statusCode, 200);
+    await pool.query("UPDATE wallets SET status = 'frozen' WHERE id = $1", [recipient.walletId]);
+    assert.match((await bridge("owner-threshold", 15)).text, /frozen/);
+    assert.match((await bridge("owner-frozen", 1)).text, /frozen/);
+    assert.equal(seen.length, 1);
+  } finally {
+    await drop();
+  }
+});
