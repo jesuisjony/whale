@@ -4,7 +4,8 @@ import test from "node:test";
 
 const revision = "a".repeat(40);
 const deployment = "fixture";
-const checks = ["network-coverage", "jupiter-route", "jupiter-shared-accounts", "kyber", "delegation-review"];
+const legacy = ["network-coverage", "jupiter-route", "jupiter-shared-accounts", "kyber", "delegation-review"];
+const checks = [...legacy, "live-disabled", "enclave-coverage", "router-review", "accounting-review", "onboarding-parity"];
 const reviews = checks.map(check => ({ check, result: "passed", reviewer: "reviewer", evidence: check, deployment, revision }));
 
 function run(rows: unknown[]) {
@@ -32,4 +33,12 @@ test("unrecognized records and reused evidence cannot satisfy independent review
   const result = run([{ ...reviews[0], reviewer: { name: "private-fixture" } }, ...reviews.slice(1)]);
   assert.equal(result.status, 1);
   assert.doesNotMatch(result.stderr + result.stdout, /private-fixture/);
+});
+
+test("legacy route and delegation evidence alone leaves live risks unresolved", () => {
+  const result = run(reviews.filter(row => legacy.includes(row.check)));
+  assert.equal(result.status, 1);
+  for (const check of checks.filter(name => !legacy.includes(name))) {
+    assert.ok(result.stderr.includes(check));
+  }
 });
