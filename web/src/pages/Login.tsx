@@ -11,7 +11,7 @@ const ERRORS: Record<string, string> = {
   signin_failed: "Google sign-in failed. Try again.",
 };
 
-export function googleStart(returnTo: string): string {
+function googleStart(returnTo: string): string {
   return `/auth/google/start?return_to=${encodeURIComponent(returnTo)}`;
 }
 
@@ -22,6 +22,16 @@ function passkeyError(error: unknown): string {
 }
 
 export function Login({ error, returnTo }: { error: string | null; returnTo: string }) {
+  return (
+    <div className="card stack login">
+      <h1>Sign in to Whale</h1>
+      <p className="muted">Use your device’s fingerprint, face scan or PIN.</p>
+      <SignInOptions returnTo={returnTo} error={error} />
+    </div>
+  );
+}
+
+export function SignInOptions({ returnTo, error }: { returnTo: string; error?: string | null }) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(error ? (ERRORS[error] ?? "Sign-in failed.") : null);
 
@@ -30,7 +40,7 @@ export function Login({ error, returnTo }: { error: string | null; returnTo: str
     setFailure(null);
     try {
       await passkeySignIn();
-      window.location.assign(returnTo);
+      window.location.reload();
     } catch (caught) {
       setFailure(passkeyError(caught));
       setBusy(false);
@@ -38,10 +48,8 @@ export function Login({ error, returnTo }: { error: string | null; returnTo: str
   };
 
   return (
-    <div className="card stack login">
-      <h1>Sign in to Whale</h1>
-      <p className="muted">Use your device’s fingerprint, face scan or PIN.</p>
-      {failure ? <p className="error">{failure}</p> : null}
+    <>
+      {failure ? <p className="error" role="alert">{failure}</p> : null}
       <button type="button" className="primary block" disabled={busy} onClick={() => void withPasskey()}>
         {busy ? "Waiting for your passkey…" : "Continue with passkey"}
       </button>
@@ -49,6 +57,6 @@ export function Login({ error, returnTo }: { error: string | null; returnTo: str
         Continue with Google
       </a>
       <p className="muted">First time? Google creates the account, then you add a passkey.</p>
-    </div>
+    </>
   );
 }

@@ -253,7 +253,7 @@
   border-color: var(--line);
 }
 
-.host-btn[aria-pressed="true"] {
+.host-btn[aria-current="true"] {
   background: var(--wash);
   border-color: var(--line);
   box-shadow: inset 0 0 0 0.5px var(--line);
@@ -686,7 +686,7 @@
 
   .hero-copy {
     flex: none;
-    width: 700px;
+    width: min(700px, 58%);
     gap: 36px;
   }
 
@@ -712,7 +712,7 @@
   .hero-art {
     order: 0;
     flex: none;
-    width: 500px;
+    width: min(500px, 42%);
     height: 520px;
   }
 
@@ -720,7 +720,7 @@
     position: absolute;
     left: -30px;
     top: 50px;
-    width: 560px;
+    width: calc(100% + 60px);
     max-width: none;
   }
 
@@ -1027,3 +1027,27 @@
 .mode-options summary {cursor:pointer;font-size:22px;letter-spacing:-.03em}
 .mode-options summary::marker {color:var(--lavender)}
 .mode-options p {margin-top:16px;line-height:1.55;color:var(--muted)}
+.install .hosts-picker {
+  flex-wrap: wrap;
+  scroll-margin-top: 96px;
+  overflow: visible;
+  margin-right: 0;
+  padding-right: 0;
+}
+
+.install-grid > * { min-width: 0; }
+.guide p { margin: 12px 0 20px; line-height: 1.55; }
+.guide a { text-decoration: underline; text-underline-offset: 3px; }
+.guide pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.guide h3 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 22px;
+}
+
+.install-grid + .guide {
+  margin-top: 32px;
+  padding-top: 28px;
+  border-top: 1px solid var(--hairline);
+}

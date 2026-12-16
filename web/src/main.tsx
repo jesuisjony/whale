@@ -34,7 +34,7 @@ function App() {
   let page;
   if (path === "/connect") page = <Connect requestId={query.get("request") ?? ""} />;
   else if (me === undefined) page = <p className="muted">Loading…</p>;
-  else if (me === null || path === "/login") page = <Login error={query.get("error")} returnTo={path === "/login" ? "/" : `${path}${window.location.search}`} />;
+  else if (me === null) page = <Login error={query.get("error")} returnTo={path === "/login" ? "/" : `${path}${window.location.search}`} />;
   else if (path === "/device") page = <Device initialCode={query.get("code") ?? ""} />;
   else if (path === "/approvals") page = <Approvals />;
   else if (path === "/activity") page = <Activity />;

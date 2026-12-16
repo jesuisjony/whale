@@ -1,45 +1,26 @@
 import { useEffect, useState } from "react";
 import { api, describe, type Wallet } from "../api.js";
-import { stepUp } from "../stepup.js";
+import { FreezeControl } from "../components/FreezeControl.js";
 import { Agents } from "./Agents.js";
 import { EnclaveSetup } from "./EnclaveSetup.js";
 import { PolicyEditor } from "./PolicyEditor.js";
 import { SignerSetup } from "./SignerSetup.js";
 
 export function WalletDetail({ walletId, chains }: { walletId: string; chains: string[] }) {
-  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [wallets, setWallets] = useState<Wallet[] | null>(null);
+  const wallet = wallets?.find((entry) => entry.id === walletId);
   const [error, setError] = useState<string | null>(null);
 
   const load = () =>
     api<{ wallets: Wallet[] }>("/api/wallets")
-      .then((reply) => {
-        const found = reply.wallets.find((entry) => entry.id === walletId);
-        if (found) setWallet(found);
-        else setError("This wallet does not exist or is not yours.");
-      })
+      .then((reply) => setWallets(reply.wallets))
       .catch((caught: unknown) => setError(describe(caught)));
   useEffect(() => {
     void load();
   }, [walletId]);
 
-  const freeze = async () => {
-    setError(null);
-    await api(`/api/wallets/${walletId}/freeze`, { method: "POST", body: {} }).catch((caught: unknown) => setError(describe(caught)));
-    await load();
-  };
-
-  const unfreeze = async () => {
-    setError(null);
-    try {
-      const assertion = await stepUp({ kind: "wallet.unfreeze", walletId });
-      await api(`/api/wallets/${walletId}/unfreeze`, { method: "POST", body: { assertion } });
-    } catch (caught) {
-      setError(describe(caught));
-    }
-    await load();
-  };
-
-  if (!wallet) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
+  if (!wallets) return error ? <p className="error">{error}</p> : <p className="muted">Loading…</p>;
+  if (!wallet) return <p className="error">This wallet does not exist or is not yours.</p>;
   const settingUp = wallet.level === "enclave" && wallet.status === "pending";
 
   return (
@@ -51,6 +32,7 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
       </div>
       <p className="muted">{wallet.live ? "Live wallet · Transactions can move funds." : "Preview mode · Transactions won’t move funds."}</p>
       {error ? <p className="error">{error}</p> : null}
+      <FreezeControl key={wallet.id} wallet={wallet} reload={load} />
       {settingUp && <div className="setup-grid">
         <EnclaveSetup wallet={wallet} onDone={() => void load()} />
         <aside className="card stack">
@@ -74,25 +56,8 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
           ))}
         </div>
       ) : null}
-      <PolicyEditor wallet={wallet} chains={chains} onSaved={() => void load()} />
+      <PolicyEditor wallet={wallet} wallets={wallets} chains={chains} onSaved={() => void load()} />
       <Agents wallet={wallet} />
-      <div className="safety row">
-        {wallet.status === "frozen" ? (
-          <>
-            <span>Frozen: no agent can act. Unfreezing takes your passkey.</span>
-            <button className="primary" onClick={() => void unfreeze()}>
-              Unfreeze
-            </button>
-          </>
-        ) : (
-          <>
-            <span>Freeze stops every agent on this wallet at once. No passkey needed.</span>
-            <button className="danger" onClick={() => void freeze()}>
-              Freeze wallet
-            </button>
-          </>
-        )}
-      </div>
     </div>
   );
 }

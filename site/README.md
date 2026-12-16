@@ -46,3 +46,5 @@ For a release, record the site commit and compare both published pages, the mani
 ## Support
 
 The footer of both pages links to https://ko-fi.com/jesuisjony as a plain link with `rel="noopener"`. There is no Ko-fi script or remote image.
+
+The hosted setup picker links to client-specific guidance. Availability varies by account and workspace. Local plugin manifests are listed separately. Grok Bot, Hermes Agent and Gemini SVGs come from @lobehub/icons-static-svg 1.107.0 (see assets/logos/lobehub-license.txt). The Dots mark comes from https://openai.com/dots/. Claude and Meta use their parent brand marks. Trademarks belong to their owners.

@@ -1,5 +1,6 @@
 import type pg from "pg";
 import { z } from "zod";
+import { addressKey, chainByKey } from "../chains.js";
 import { HOSTED_SEND_GRACE_MS, type HostedCommand } from "../hosted-commands.js";
 import { audit, inTransaction } from "./accounts.js";
 import type { AgentContext } from "./agents.js";
@@ -9,7 +10,8 @@ import { effectiveLimits } from "./policy.js";
 
 export type Send = Extract<HostedCommand, { kind: "swap" | "transfer" | "bridge" }>;
 export type Priced = { usd: number; day: string };
-export type Reservation = { kind: "reserved"; issuedAt: string } | { kind: "unreserved"; issuedAt: string } | { kind: "settling" } | { kind: "lapsed" } | { kind: "refused"; reason: string };
+type RecipientDecision = { kind: "allowed" } | { kind: "approval"; reason: string } | { kind: "refused"; reason: string };
+export type Reservation = Exclude<RecipientDecision, { kind: "allowed" }> | { kind: "reserved"; issuedAt: string } | { kind: "unreserved"; issuedAt: string } | { kind: "settling" } | { kind: "lapsed" };
 type Settlement = "committed" | "unsent" | "released";
 
 const unsentReply = z.union([
@@ -65,7 +67,22 @@ export async function recordedSpend(client: pg.Pool | pg.ClientBase, agent: Agen
   return row.binding === bindingOf(command) ? row.state : "conflict";
 }
 
-export async function reserveSend(pool: pg.Pool, agent: AgentContext, command: Send, priced: Priced, approved: boolean, what: string): Promise<Reservation> {
+export async function recipientDecision(client: pg.Pool | pg.ClientBase, agent: AgentContext, command: Send): Promise<RecipientDecision> {
+  if (command.kind === "swap") return { kind: "allowed" };
+  const chain = command.kind === "bridge" ? command.toChainKey : command.chainKey;
+  const found = await client.query<{ status: string }>(
+    `SELECT w.status FROM wallet_addresses a JOIN wallets w ON w.id = a.wallet_id
+     WHERE w.account_id = $1 AND a.family = $2 AND (CASE WHEN a.family = 'evm' THEN lower(a.address) ELSE a.address END) = $3
+     FOR SHARE OF w, a`,
+    [agent.accountId, chainByKey(chain)?.chain.kind, addressKey(chain, command.to)],
+  );
+  const owned = found.rows[0];
+  if (owned && owned.status !== "active") return { kind: "refused", reason: "the destination wallet is frozen or inactive" };
+  if (!owned && agent.live) return { kind: "approval", reason: "each live send to an external recipient requires a fresh passkey approval" };
+  return { kind: "allowed" };
+}
+
+export async function reserveSend(pool: pg.Pool, agent: AgentContext, command: Send, priced: Priced, approved: boolean, what: string, threshold: string | null): Promise<Reservation> {
   return inTransaction(pool, async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`agent_spends:${agent.walletId}`]);
     const issuedAt = await issuedNow(client);
@@ -75,6 +92,10 @@ export async function reserveSend(pool: pg.Pool, agent: AgentContext, command: S
     if (recorded === "committed") return { kind: "unreserved", issuedAt };
     const refused = await dailyRefusal(client, agent, priced, what);
     if (refused) return { kind: "refused", reason: refused };
+    const recipient = await recipientDecision(client, agent, command);
+    if (recipient.kind === "refused") return recipient;
+    if (!approved && recipient.kind === "approval") return recipient;
+    if (!approved && threshold) return { kind: "approval", reason: threshold };
     if (approved) {
       const claimed = await client.query("UPDATE approvals SET status = 'claimed', claimed_at = now() WHERE agent_id = $1 AND idempotency_key = $2 AND status = 'approved' AND expires_at > now()", [
         agent.agentId,

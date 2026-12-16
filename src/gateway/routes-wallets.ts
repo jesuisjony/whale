@@ -3,12 +3,12 @@ import type pg from "pg";
 import { z } from "zod";
 import { createAgent, listAgents, revokeAgent, rotateApiKey } from "./agents.js";
 import { perMinute, requireSession } from "./http.js";
-import { ACTIONS, agentLimitsSchema, HOSTED_CHAINS, limitsWithin } from "./policy.js";
+import { ACTIONS, agentLimitsSchema, HOSTED_CHAINS, limitsWithin, walletPolicySchema } from "./policy.js";
 import { AVAILABLE_LEVELS, createWallet, LEVELS, listWallets } from "./wallets.js";
 
 const idParam = z.object({ id: z.uuid() });
 const label = z.string().trim().min(1).max(64);
-const createWalletBody = z.object({ label, level: z.enum(LEVELS) }).strict();
+const createWalletBody = z.object({ label, level: z.enum(LEVELS), actions: walletPolicySchema.shape.actions.refine((items) => new Set(items).size === items.length).optional() }).strict();
 const createAgentBody = z.object({ name: label, limits: agentLimitsSchema }).strict();
 
 function idOf(request: FastifyRequest): string | null {
