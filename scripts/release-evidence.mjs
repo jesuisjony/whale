@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
-const required = ["network-coverage", "jupiter-route", "jupiter-shared-accounts", "kyber", "delegation-review"];
+const required = ["network-coverage", "jupiter-route", "jupiter-shared-accounts", "kyber", "delegation-review",
+  "live-disabled", "enclave-coverage", "router-review", "accounting-review", "onboarding-parity"];
 
 export function missingReviews(input, revision, deployment) {
   if (typeof revision !== "string" || typeof deployment !== "string" || !/^[a-f0-9]{40}$/.test(revision ?? "") || !deployment?.trim() || input?.revision !== revision || input?.deployment !== deployment || !Array.isArray(input?.reviews)) {
