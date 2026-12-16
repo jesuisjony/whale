@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.8.1](https://github.com/jesuisjony/whale/compare/v0.8.0...v0.8.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* refuse unsettled leverage batches before requesting signatures ([#401](https://github.com/jesuisjony/whale/issues/401)) ([f82249f](https://github.com/jesuisjony/whale/commit/f82249f0d693c444cf07b4546c1fde5c61ddad18))
+* reject incomplete live gate review records ([#402](https://github.com/jesuisjony/whale/issues/402)) ([db74c00](https://github.com/jesuisjony/whale/commit/db74c006e914b45cbabc7602b15fccc9555c8bd0))
+* require independent LI.FI output floors at signing ([#399](https://github.com/jesuisjony/whale/issues/399)) ([e328715](https://github.com/jesuisjony/whale/commit/e328715b91709dfec5bae4a9dc946f6e5fa4190b))
+* **web:** filter retired Blast from stale onboarding data ([#404](https://github.com/jesuisjony/whale/issues/404)) ([117e8de](https://github.com/jesuisjony/whale/commit/117e8de41e98a7e21199d0bcc3601bb8f5549525))
+
 ## [0.8.0](https://github.com/jesuisjony/whale/compare/v0.7.0...v0.8.0) (2026-12-16)
 
 
