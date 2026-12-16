@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/jesuisjony/whale/compare/v0.2.0...v0.3.0) (2026-12-16)
+
+
+### Features
+
+* **site:** guide hosted setup by agent and preserve local options ([#371](https://github.com/jesuisjony/whale/issues/371)) ([3b420a4](https://github.com/jesuisjony/whale/commit/3b420a43be8c829af29b90b3534f0706e39a1552))
+
+
+### Bug Fixes
+
+* **deps:** resolve semver advisory in Fastify ([#379](https://github.com/jesuisjony/whale/issues/379)) ([18446b5](https://github.com/jesuisjony/whale/commit/18446b570e3674895f14b64d4deba5db24077d4d))
+
 ## [0.2.0](https://github.com/jesuisjony/whale/compare/v0.1.0...v0.2.0) (2026-12-15)
 
 
