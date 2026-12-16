@@ -15,9 +15,10 @@ concurrency: release-please-main
 jobs:
   release:
     if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071 # v4
-        with:
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+    uses: jesuisjony/binah/.github/workflows/release-please.yml@main
+    with:
+      config-file: release-please-config.json
+      manifest-file: .release-please-manifest.json
+      auto-merge: true
+    secrets:
+      token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
