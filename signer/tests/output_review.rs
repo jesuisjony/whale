@@ -98,3 +98,49 @@ fn mixed_decimal_market_floors_match_the_offline_reader() {
         ));
     }
 }
+
+#[test]
+fn independent_snapshot_requires_unique_fresh_feeds_and_full_output() {
+    use serde_json::json;
+    use whale_signer::output_review::independent_floor;
+    let fixture: serde_json::Value =
+        serde_json::from_str(include_str!("../vectors/lifi-quotes.json")).unwrap();
+    let rows = fixture["quotes"].as_array().unwrap();
+    let now = rows.len() as u64;
+    let row = &rows[0];
+    let data = hex::decode(row["data"].as_str().unwrap().trim_start_matches("0x")).unwrap();
+    let (market, _) = terms(
+        row["chainId"].as_u64().unwrap(),
+        row["value"].as_str().unwrap().parse().unwrap(),
+        &data,
+    )
+    .unwrap();
+    let leg = |token: [u8; 20], proxy: [u8; 20]| {
+        let proxy = format!("0x{}", hex::encode(proxy));
+        (
+            json!({"chain":market.chain,"token":format!("0x{}",hex::encode(token)),"proxy":proxy,"units":0,"decimals":0,"heartbeat":now}),
+            json!({"chain":market.chain,"proxy":proxy,"provider":"chainlink-usd","decimals":0,"roundId":now.to_string(),"answeredInRound":now.to_string(),"updatedAt":now,"answer":now.to_string()}),
+        )
+    };
+    let (a, x) = leg(market.sold, [1; 20]);
+    let (b, y) = leg(market.bought, [2; 20]);
+    let feeds = json!([a, b]).to_string();
+    let rounds = json!([x, y]).to_string();
+    let check = |floor, at, f: &str, r: &str| independent_floor(market, floor, at, f, r);
+    assert!(check(market.debit, now, &feeds, &rounds));
+    assert!(!check(market.debit - 1, now, &feeds, &rounds));
+    assert!(!check(market.debit, now * 2 + 1, &feeds, &rounds));
+    assert!(!check(market.debit, now, "", &rounds));
+    assert!(!check(
+        market.debit,
+        now,
+        &json!([a, b, a]).to_string(),
+        &rounds
+    ));
+    assert!(!check(
+        market.debit,
+        now,
+        &feeds,
+        &json!([x, y, x]).to_string()
+    ));
+}

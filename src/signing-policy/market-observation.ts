@@ -49,3 +49,30 @@ export function marketFloor(market: Market, feeds: readonly [Feed, Feed], rounds
   if (required > MAX_U128) return null;
   return { market: { ...market }, required, observed: Math.min(input.updatedAt, output.updatedAt) };
 }
+
+function integer(value: string): bigint {
+  if (typeof value !== "string" || !/^[1-9][0-9]{0,76}$/.test(value)) throw new Error("invalid observation");
+  return BigInt(value);
+}
+
+export function independentFloor(market: Market, minimum: bigint, now: number, env = process.env): boolean {
+  try {
+    const feeds: Feed[] = JSON.parse(env.WHALE_LIFI_FEEDS ?? "");
+    const rounds: (Omit<Round, "answer" | "roundId" | "answeredInRound"> & Record<"answer" | "roundId" | "answeredInRound", string>)[] = JSON.parse(env.WHALE_LIFI_ROUNDS ?? "");
+    function lookup(token: string) {
+      const matches = feeds.filter(f => f.chain === market.chain && f.token === token);
+      const feed = matches[0];
+      if (!feed || matches.length !== 1 || /^0x0+$/.test(feed.proxy)) throw new Error("unmapped asset");
+      const observations = rounds.filter(r => r.chain === market.chain && r.proxy === feed.proxy);
+      const round = observations[0];
+      if (!round || observations.length !== 1) throw new Error("missing round");
+      return { feed, round: { ...round, answer: integer(round.answer), roundId: integer(round.roundId), answeredInRound: integer(round.answeredInRound) } };
+    }
+    const a = lookup(market.sold);
+    const b = lookup(market.bought);
+    const floor = marketFloor(market, [a.feed, b.feed], [a.round, b.round], now);
+    return floor !== null && minimum >= floor.required && minimum <= MAX_U128;
+  } catch {
+    return false;
+  }
+}

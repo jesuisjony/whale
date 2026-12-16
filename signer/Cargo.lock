@@ -1060,6 +1060,7 @@ dependencies = [
  "bitcoin",
  "bs58",
  "chacha20poly1305",
+ "crypto-bigint",
  "curve25519-dalek",
  "ed25519-dalek",
  "getrandom 0.4.4",

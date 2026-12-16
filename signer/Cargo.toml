@@ -5,6 +5,7 @@ edition = "2024"
 license = "MIT"
 
 [dependencies]
+crypto-bigint = { version = "=0.7.10", default-features = false }
 base64 = "=0.23.1"
 bitcoin = { version = "=0.32.102", default-features = false, features = ["std"] }
 bs58 = "=0.5.1"

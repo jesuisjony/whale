@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { marketFloor, type Feed, type Round } from "../src/signing-policy/market-observation.js";
+import { independentFloor, marketFloor, type Feed, type Round } from "../src/signing-policy/market-observation.js";
 import { verified } from "../src/signing-policy/output-review.js";
 
 const address = (digit: string) => "0x" + digit.repeat(40);
@@ -50,4 +50,17 @@ test("outage or invalid observations on either side never select another price",
   assert.equal(marketFloor({ ...market, sold: address("6") }, feeds, [input, output], 100), null);
   assert.equal(marketFloor(market, [{ ...sold, units: -1 }, bought], [input, output], 100), null);
   assert.equal(marketFloor(market, feeds, [{ ...input, answer: 2n ** 200n }, output], 100), null);
+});
+
+test("signer requires an unambiguous independent environment snapshot", () => {
+  const encode = (rows: unknown) => JSON.stringify(rows, (_, n) => typeof n === "bigint" ? String(n) : n);
+  const env = { WHALE_LIFI_FEEDS: encode(feeds), WHALE_LIFI_ROUNDS: encode([input, output]) };
+  const now = input.updatedAt + sold.heartbeat;
+  const floor = marketFloor(market, feeds, [input, output], now)!.required;
+  assert.ok(independentFloor(market, floor, now, env));
+  assert.ok(!independentFloor(market, floor - 1n, now, env));
+  assert.ok(!independentFloor(market, floor, now + 1, env));
+  assert.ok(!independentFloor(market, floor, now, {}));
+  assert.ok(!independentFloor(market, floor, now, { ...env, WHALE_LIFI_FEEDS: encode([...feeds, sold]) }));
+  assert.ok(!independentFloor(market, floor, now, { ...env, WHALE_LIFI_ROUNDS: encode([input, output, input]) }));
 });
