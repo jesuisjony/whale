@@ -1,5 +1,26 @@
 # Changelog
 
+## [0.4.0](https://github.com/jesuisjony/whale/compare/v0.3.0...v0.4.0) (2026-12-16)
+
+
+### Features
+
+* animate a whale breaching on the landing page ([#347](https://github.com/jesuisjony/whale/issues/347)) ([1eac413](https://github.com/jesuisjony/whale/commit/1eac4135d032196d685796e884040812a2831446))
+* independently review decoded LI.FI returns in both policy engines ([#355](https://github.com/jesuisjony/whale/issues/355)) ([6886568](https://github.com/jesuisjony/whale/commit/68865683e4c1f036c9bdf9ea78f066b12a25a1d0))
+* preflight hosted perpetual orders offline ([#354](https://github.com/jesuisjony/whale/issues/354)) ([af000bf](https://github.com/jesuisjony/whale/commit/af000bf44d6e29126effcce22eec7a56446aa006))
+* prepare versioned releases with Release Please ([#346](https://github.com/jesuisjony/whale/issues/346)) ([11ab8b5](https://github.com/jesuisjony/whale/commit/11ab8b5b01dec78ecf28a9955b891e71cfdfb69b))
+* review HyperCore batches against a locked ledger before an order debit ([#356](https://github.com/jesuisjony/whale/issues/356)) ([dd0ac50](https://github.com/jesuisjony/whale/commit/dd0ac50b9013f59163a2667de3afb39811abd1df))
+* **site:** guide hosted setup by agent and preserve local options ([#371](https://github.com/jesuisjony/whale/issues/371)) ([3b420a4](https://github.com/jesuisjony/whale/commit/3b420a43be8c829af29b90b3534f0706e39a1552))
+* **web:** create the first wallet during agent pairing ([#372](https://github.com/jesuisjony/whale/issues/372)) ([2456cbb](https://github.com/jesuisjony/whale/commit/2456cbbfd3a5851b0a8f7c28730262691d507db5))
+
+
+### Bug Fixes
+
+* **deps:** resolve semver advisory in Fastify ([#379](https://github.com/jesuisjony/whale/issues/379)) ([18446b5](https://github.com/jesuisjony/whale/commit/18446b570e3674895f14b64d4deba5db24077d4d))
+* refuse enabled rollups missing data fee coverage ([#352](https://github.com/jesuisjony/whale/issues/352)) ([4d7302d](https://github.com/jesuisjony/whale/commit/4d7302df10ea7b32ab9a2c65e70444934b5c8ecf))
+* retire Blast from the active network list ([#349](https://github.com/jesuisjony/whale/issues/349)) ([fa7fb2c](https://github.com/jesuisjony/whale/commit/fa7fb2ce38b479b86456de3df70c150d27e50976))
+* synchronize host plugin versions in generated releases ([#359](https://github.com/jesuisjony/whale/issues/359)) ([fd8f28a](https://github.com/jesuisjony/whale/commit/fd8f28a4bbec1c117b629f0f24039e83d9acd712))
+
 ## [0.3.0](https://github.com/jesuisjony/whale/compare/v0.2.0...v0.3.0) (2026-12-16)
 
 
