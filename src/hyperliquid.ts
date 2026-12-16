@@ -1,3 +1,4 @@
+import { assertTradableAction } from "./signing-policy/tradable-action.js";
 import { encode } from "@msgpack/msgpack";
 import { z } from "zod";
 import { withTimeout } from "./timeout.js";
@@ -44,25 +45,7 @@ export type LeverageAction = {
 
 export type HyperliquidAction = OrderAction | CancelAction | LeverageAction;
 
-const FORBIDDEN = new Set([
-  "withdraw3",
-  "usdSend",
-  "spotSend",
-  "sendAsset",
-  "agentSendAsset",
-  "usdClassTransfer",
-  "vaultTransfer",
-  "approveAgent",
-]);
-
-export function assertTradableAction(action: { type: string }): asserts action is HyperliquidAction {
-  if (FORBIDDEN.has(action.type)) {
-    throw new Error(`refusing hyperliquid action ${action.type}`);
-  }
-  if (action.type !== "order" && action.type !== "cancel" && action.type !== "updateLeverage") {
-    throw new Error(`unsupported hyperliquid action ${action.type}`);
-  }
-}
+export { assertTradableAction };
 
 export function floatToWire(value: number): string {
   const rounded = value.toFixed(8);
