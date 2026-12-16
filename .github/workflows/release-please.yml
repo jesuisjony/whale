@@ -15,7 +15,7 @@ concurrency: release-please-main
 jobs:
   release:
     if: github.ref == 'refs/heads/main'
-    uses: jesuisjony/binah/.github/workflows/release-please.yml@main
+    uses: jesuisjony/binah/.github/workflows/release-please.yml@e9efd997e0ce073cb91a47ec687477dc64ecdf2d # v2026.12.16
     with:
       config-file: release-please-config.json
       manifest-file: .release-please-manifest.json
