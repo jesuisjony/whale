@@ -1,6 +1,6 @@
 # Whale website
 
-The public site for mywhalewallet.com: the landing page (`index.html`) and the docs page (`docs/index.html`). It is plain HTML and CSS with two small scripts. `theme.js` loads blocking in `<head>` and sets `data-theme` on `<html>` before the first paint, so no wrong theme flashes. The landing page uses a static illustration and visible setup steps. The docs retain the theme control. `site.js` handles copy buttons and docs navigation. There is no build step and no dependency. The design source is `../design/whale.pen`, and `../design/README.md` lists the code behind each claim on the page.
+The public site for mywhalewallet.com: the landing page (`index.html`) and the docs page (`docs/index.html`). It is plain HTML and CSS with two small scripts. `theme.js` loads blocking in `<head>` and sets `data-theme` on `<html>` before the first paint, so no wrong theme flashes. The landing page uses a static illustration, an agent picker and a local approval preview. All guides remain readable without JavaScript. The docs retain the theme control. `site.js` handles the picker, preview, copy buttons and docs navigation. There is no build step and no dependency. The design source is `../design/whale.pen`, and `../design/README.md` lists the code behind each claim on the page.
 
 ## Preview
 

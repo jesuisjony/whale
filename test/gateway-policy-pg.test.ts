@@ -72,7 +72,7 @@ test("narrowing applies at once; widening needs a passkey for that exact documen
     assert.deepEqual(narrowed.json(), { status: "applied", version: 2 });
     assert.equal((await put({ baseVersion: 1, document: DEFAULT_POLICY })).statusCode, 409);
 
-    const wider = { ...DEFAULT_POLICY, maxTxUsd: 80, dailyUsd: 200 };
+    const wider = { ...DEFAULT_POLICY, chains: ["base", "arbitrum", "solana"], maxTxUsd: 80, dailyUsd: 200 };
     assert.equal((await put({ baseVersion: 2, document: wider })).statusCode, 428);
     const wrong = await put({ baseVersion: 2, document: wider, assertion: await approve(widenAction(wallet.id, 2, { ...wider, maxTxUsd: 90 })) });
     assert.equal(wrong.statusCode, 403);
@@ -89,7 +89,7 @@ test("narrowing applies at once; widening needs a passkey for that exact documen
     assert.deepEqual([listed.policyVersion, listed.policy.maxTxUsd], [3, 80]);
 
     const again = { ...wider, chains: [...wider.chains, "optimism"] };
-    await put({ baseVersion: 3, document: again, assertion: await approve(widenAction(wallet.id, 3, again)) });
+    assert.equal((await put({ baseVersion: 3, document: again, assertion: await approve(widenAction(wallet.id, 3, again)) })).statusCode, 202);
     assert.equal((await put({ baseVersion: 3, document: { ...wider, maxTxUsd: 5 } })).json().status, "applied");
     advance(WIDEN_DELAY_MS + 1);
     assert.equal(await applyDueChanges(pool, now()), 0);
@@ -355,17 +355,28 @@ test("a new wallet lets agents trade inside its USD caps with no owner approval 
   }
 });
 
-test("onboarding advertises every default wallet network and excludes retired Blast", { skip: !TEST_DATABASE_URL }, async () => {
-  const { app, user, drop } = await harness();
+test("new wallets start with every advertised network without expanding an older policy", { skip: !TEST_DATABASE_URL }, async () => {
+  const { app, user, wallet, put, drop } = await harness();
   try {
     const meta = await app.inject({ method: "GET", url: "/api/meta" });
     assert.equal(meta.statusCode, 200);
     const { hostedChains } = meta.json<{ hostedChains: string[] }>();
     assert.ok(Array.isArray(hostedChains));
     assert.ok(!hostedChains.includes("blast"));
-    const listed = (await app.inject({ method: "GET", url: "/api/wallets", headers: user.headers })).json().wallets[0];
-    assert.deepEqual(listed.policy.chains, DEFAULT_POLICY.chains);
-    for (const chain of DEFAULT_POLICY.chains) assert.ok(hostedChains.includes(chain), chain);
+    assert.deepEqual(hostedChains, DEFAULT_POLICY.chains);
+    assert.deepEqual(wallet.policy.chains, hostedChains);
+    assert.equal(wallet.live, false);
+    const previous = { ...DEFAULT_POLICY, chains: ["base", "arbitrum", "solana"] };
+    assert.equal((await put({ baseVersion: 1, document: previous })).json().status, "applied");
+    const created = await app.inject({ method: "POST", url: "/api/wallets", headers: user.headers, payload: { label: "second", level: "self_hosted", actions: ["transfer"] } });
+    assert.equal(created.statusCode, 201);
+    assert.deepEqual(created.json().policy.chains, hostedChains);
+    assert.deepEqual(created.json().policy.actions, ["transfer"]);
+    assert.equal(created.json().live, false);
+    const listed = (await app.inject({ method: "GET", url: "/api/wallets", headers: user.headers })).json().wallets;
+    assert.deepEqual(listed.find((entry: { id: string }) => entry.id === wallet.id).policy.chains, previous.chains);
+    assert.deepEqual(listed.find((entry: { id: string }) => entry.id === created.json().id).policy.chains, hostedChains);
+    assert.equal((await put({ baseVersion: 2, document: DEFAULT_POLICY })).statusCode, 428);
   } finally {
     await drop();
   }

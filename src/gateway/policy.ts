@@ -3,7 +3,7 @@ import { addressKey, CHAINS, TURNKEY_EXCLUDED_CHAIN_IDS, type ChainSpec } from "
 
 const needsAgentKey = (spec: ChainSpec) => spec.chain.kind === "hypercore";
 const turnkeyExcludes = (spec: ChainSpec) => spec.chain.kind === "evm" && TURNKEY_EXCLUDED_CHAIN_IDS.has(spec.chain.chainId);
-export const HOSTED_CHAINS: readonly string[] = CHAINS.filter((spec) => !needsAgentKey(spec) && !turnkeyExcludes(spec)).map((spec) => spec.key);
+export const HOSTED_CHAINS: readonly string[] = CHAINS.filter((spec) => spec.key !== "blast" && !needsAgentKey(spec) && !turnkeyExcludes(spec)).map((spec) => spec.key);
 export const ACTIONS = ["swap", "transfer", "bridge"] as const;
 export type Action = (typeof ACTIONS)[number];
 
@@ -47,7 +47,7 @@ export type WalletPolicy = z.infer<typeof walletPolicySchema>;
 
 export const DEFAULT_POLICY: WalletPolicy = {
   version: 1,
-  chains: ["base", "arbitrum", "solana"],
+  chains: [...HOSTED_CHAINS],
   actions: ["swap"],
   maxTxUsd: 50,
   dailyUsd: 100,

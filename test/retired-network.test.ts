@@ -30,7 +30,8 @@ test("the site separates the gateway inventory from default and limited networks
   const { hostedChains } = response.json<{ hostedChains: string[] }>();
   const labels: Record<string, string> = { bnb: "BNB Chain", hyperevm: "HyperEVM" };
   const names = hostedChains.map(key => labels[key] ?? key[0].toUpperCase() + key.slice(1)).sort((a, b) => a.localeCompare(b, "en"));
-  assert.deepEqual([...DEFAULT_POLICY.chains].sort(), ["arbitrum", "base", "solana"]);
+  assert.deepEqual(DEFAULT_POLICY.chains, hostedChains);
+  assert.ok(!hostedChains.includes("blast"));
   const reviews = hostedChains.filter(key => {
     const chain = chainByKey(key)?.chain;
     return chain?.kind === "evm" && L1_DATA_FEE_CHAIN_IDS.has(chain.chainId);
@@ -46,7 +47,8 @@ test("the site separates the gateway inventory from default and limited networks
     assert.ok(html.includes(`${names.length} networks`), page);
     assert.doesNotMatch(html, /15 networks/i);
     const copy = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
-    assert.match(copy, /Base,? Arbitrum (?:and )?Solana/);
+    assert.match(copy, /New hosted wallets include every supported network by default\./);
+    assert.match(copy, /Existing wallets keep their settings/);
     assert.match(copy, /Base, Optimism and Scroll/);
     assert.match(copy, /Local only[^<]*?zkSync.*?HyperCore/);
     assert.match(html, /Ethereum[^.]*opt.in/i);

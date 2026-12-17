@@ -1067,3 +1067,32 @@ pre,
     border-bottom: 1px solid var(--line);
   }
 }
+
+@media (max-width: 1079px) {
+  .nav { flex-wrap: wrap; height: auto; padding-block: 12px; gap: 12px; }
+  .nav-links { display: flex; order: 1; width: 100%; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+  .nav .nav-github { display: inline-flex; }
+  section[id], article[id] { scroll-margin-top: 125px; }
+}
+
+[hidden] { display: none !important; }
+.agent-guides article, #local-hermes {
+  margin-top: 32px;
+  scroll-margin-top: 125px;
+}
+.agent-guides h4 {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 20px;
+  font-weight: 500;
+}
+.agent-guides p {
+  max-width: 68ch;
+  margin: 14px 0 20px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.agent-guides a { text-decoration: underline; text-underline-offset: 3px; }
+.agent-guides pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.agent-guides .paste-card { max-width: 720px; }

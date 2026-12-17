@@ -1,6 +1,6 @@
 # Whale on agent hosts
 
-One wallet serves five hosts. The MCP server and the skills stay the same. Only the manifest differs.
+For Gemini CLI, Dot or a remote connection from Hermes, see the [hosted gateway](#hosted-gateway). The five local plugins below share the same MCP server and skills.
 
 | Host | Manifest | Agent definition |
 | --- | --- | --- |
@@ -16,7 +16,7 @@ Every host manifest starts `node scripts/mcp-server.mjs` over stdio. That launch
 
 In a checkout, start the executor with `pnpm run start:executor`, the CLI with `pnpm run start:cli`, and MCP with `pnpm run start:mcp`.
 
-The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `portfolio`, `find_token`, `send_bitcoin`, `caps`, `ready`, and `verify_tx`. An agent calls `ready` before a live swap, transfer, or bridge to learn what blocks it and the next action for each blocker. It signs and sends nothing. An agent calls `find_token` to get a token's address from its symbol. Only Whale's built-in tokens have `verified: true`, so the agent asks the user to choose when a match has `verified: false` or the result is `ambiguous`. An agent calls `verify_tx` after a live send to verify on-chain status and balance changes. Set `EXECUTOR_URL` and `EXECUTOR_AUTH_TOKEN` so `wallet_status` can read `GET /status`. Leave `WHALE_BROADCAST` unset. If `LISTING_TRADER_LIVE` is set, boot throws. If `WITHDRAW_ENABLED` is set, boot throws. `POST /withdraw` is absent.
+See the [tool inventory](https://mywhalewallet.com/docs/#tools) for the local and hosted tool lists. An agent calls `ready` before a live swap, transfer, or bridge to learn what blocks it and the next action for each blocker. It signs and sends nothing. An agent calls `find_token` to get a token's address from its symbol. Only Whale's built-in tokens have `verified: true`, so the agent asks the user to choose when a match has `verified: false` or the result is `ambiguous`. An agent calls `verify_tx` after a live send to verify on-chain status and balance changes. Set `EXECUTOR_URL` and `EXECUTOR_AUTH_TOKEN` so `wallet_status` can read `GET /status`. Leave `WHALE_BROADCAST` unset. If `LISTING_TRADER_LIVE` is set, boot throws. If `WITHDRAW_ENABLED` is set, boot throws. `POST /withdraw` is absent.
 
 ## Claude
 
@@ -36,9 +36,9 @@ Hermes installs this repo as a portable Agent Plugins v1 package. It reads the r
 
 Use a Hermes release from GitHub, installed with the Hermes installer. v0.23.4 is the release this was checked on. The `hermes-agent` 0.19.0 package on PyPI does not read Agent Plugins v1, so it does not install Whale.
 
-1. Install the package with `hermes plugins install jesuisjony/whale --no-enable`. Hermes scans the package before it installs it, and the scan passes, so you do not need `--force`. A test fails when a tracked line matches one of the Hermes v0.23.4 high or critical injection patterns, or names the system password or shadow file. Those findings are what made the scan stop the package before. The test does not cover the other high or critical Hermes patterns, such as a hard-coded secret outside `test/`.
+1. Install the package with `hermes plugins install jesuisjony/whale --no-enable`. Hermes scans the package before it installs it, and the scan passes, so you do not need `--force`. The [CI scan](../scripts/hermes-scan.py) runs the Hermes v0.23.4 scanner and requires a safe verdict.
 2. Enable it with `hermes plugins enable whale`.
-3. Start `hermes` and type `/tools`. The `mcp-whale` toolset lists the ten Whale tools as `mcp__whale__wallet_status` and so on.
+3. Start `hermes` and type `/tools`. Look for `mcp__whale__wallet_status` in the `mcp-whale` toolset.
 
 Hermes starts the `whale` server as `node scripts/mcp-server.mjs` from the package root. The first start builds the package, and a start after `hermes plugins update` rebuilds it. See [Shared setup](#shared-setup). A stdio server gets only the variables that its entry lists, plus a safe baseline. `mcp.json` forwards these variables from your shell or profile `.env`:
 
@@ -62,7 +62,7 @@ mcp_servers:
       ENABLED_CHAINS: "<chain keys>"
 ```
 
-To use the hosted gateway without a checkout, add a remote entry to `~/.hermes/config.yaml` instead. Then run `hermes mcp login whale` from a new terminal to sign in:
+To use the hosted gateway without a checkout, add a remote entry to `~/.hermes/config.yaml` instead. Run `hermes mcp login whale` in a new terminal and sign in. Restart Hermes or run `/reload mcp`, then check `/tools`.
 
 ```yaml
 mcp_servers:
@@ -84,6 +84,8 @@ A hosted Whale exposes one MCP endpoint, `https://<gateway>/mcp`. A client that 
 | Client | Configuration |
 | --- | --- |
 | Claude Code | `claude mcp add --transport http whale https://<gateway>/mcp`. Add `--header "Authorization: Bearer whale_..."` to use a key instead of OAuth. |
+| [Gemini CLI](https://geminicli.com/docs/tools/mcp-server/) | Run `gemini mcp add --transport http whale https://app.mywhalewallet.com/mcp`. Open Gemini CLI in the same project, run `/mcp auth whale` to sign in and check `/mcp list`. |
+| [Dot](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) | In [ChatGPT Plugins](https://chatgpt.com/plugins), choose **+ → Add custom MCP server**. Name it Whale, enter `https://app.mywhalewallet.com/mcp` under **Connection** and select OAuth. Review the warning, select **Create as a plugin** and check the tools. On mobile, open your dot’s profile and select **Customize → Plugins → Whale**. Review permissions before connecting. If Whale is missing, check [workspace access](https://help.openai.com/en/articles/12584461-developer-mode-and-mcp-apps-in-chatgpt-beta) with your admin. |
 | Cursor | `~/.cursor/mcp.json`: `{ "mcpServers": { "whale": { "url": "https://<gateway>/mcp" } } }`, plus `"headers"` for a key |
 | Hermes | `~/.hermes/config.yaml`: `mcp_servers: { whale: { url: "https://<gateway>/mcp", auth: oauth } }`, or `headers` for a key. See [Hermes](#hermes-nous-research) |
 | VS Code | `.vscode/mcp.json`: `{ "servers": { "whale": { "type": "http", "url": "https://<gateway>/mcp" } } }` |
