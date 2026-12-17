@@ -1004,3 +1004,66 @@ pre,
     font-size: 15px;
   }
 }
+
+.pill.github-icon {
+  aspect-ratio: 1;
+  padding: 0;
+  border-radius: 50%;
+  flex: none;
+}
+
+.wallet-options {
+  width: 100%;
+  border-collapse: collapse;
+  margin-block: 32px 16px;
+  text-align: left;
+  line-height: 1.5;
+}
+
+.wallet-options :is(th, td) {
+  padding: 18px 12px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+  vertical-align: top;
+}
+
+.wallet-options tbody tr:first-child {
+  background: color-mix(in srgb, var(--lavender) 12%, transparent);
+}
+
+.wallet-info {
+  margin-top: 20px;
+  overflow-wrap: anywhere;
+}
+
+.wallet-info summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.wallet-info p,
+#profiles > p {
+  margin-top: 16px;
+  line-height: 1.55;
+}
+
+@media (max-width: 640px) {
+  .wallet-options thead {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  .wallet-options :is(table, tbody, tr, th, td) {
+    display: block;
+  }
+
+  .wallet-options :is(th, td) {
+    border: 0;
+    padding: 4px 12px;
+  }
+
+  .wallet-options tr {
+    padding-block: 12px;
+    border-bottom: 1px solid var(--line);
+  }
+}
