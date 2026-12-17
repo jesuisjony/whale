@@ -1,0 +1,28 @@
+name: read-only-readiness
+on:
+  workflow_dispatch:
+    inputs:
+      units:
+        type: string
+        description: Synthetic quote units from private test configuration
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  observe:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: node --experimental-strip-types scripts/readiness.mjs
+        env:
+          WHALE_PROBE_UNITS: ${{ inputs.units }}
