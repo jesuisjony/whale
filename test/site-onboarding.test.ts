@@ -7,20 +7,19 @@ const html = readFileSync(new URL("index.html", site), "utf8");
 const docs = readFileSync(new URL("docs/index.html", site), "utf8");
 
 test("each hosted setup link has a matching guide and copy target", () => {
-  for (const host of ["grok", "dots", "duet", "muse", "hermes", "gemini", "claude", "codex", "mcp"]) {
+  for (const host of ["grok", "claude", "codex", "mcp"]) {
     assert.ok(docs.includes(`href="/#setup-${host}"`));
-    const button = html.split(`href="#setup-${host}"`)[1].split("</a>")[0];
+    const guide = html.split(`id="setup-${host}"`)[1].split("</article>")[0];
     if (host !== "mcp") {
-      const logo = button.match(/src="\/assets\/logos\/([^"]+)"/)?.[1];
+      const logo = guide.match(/src="\/assets\/logos\/([^"]+)"/)?.[1];
       assert.ok(logo && readFileSync(new URL("assets/logos/" + logo, site)).length);
     }
-    const guide = html.split(`id="setup-${host}"`)[1].split("</article>")[0];
     assert.ok(guide.includes(`data-copy-from="copy-${host}"`));
     const snippet = guide.split(`id="copy-${host}">`)[1].split("</pre>")[0];
     assert.ok(snippet.includes("https://app.mywhalewallet.com/mcp"));
     assert.doesNotMatch(snippet, /Bearer|WHALE_BROADCAST|api_key/i);
   }
-  assert.match(html, /id="first-request">[^<]*wallet_status/);
+  assert.match(html, /id="first-request">[^<]*status[^<]*do not sign or send/i);
 });
 
 test("the site and docs take returning users straight to the dashboard", () => {
@@ -31,14 +30,13 @@ test("the site and docs take returning users straight to the dashboard", () => {
   }
 });
 
-test("hosted guides identify the same provider as the setup picker", () => {
-  for (const [host, name] of Object.entries({ grok: "Grok Bot", dots: "Dots", duet: "Claude Duet", gemini: "Gemini" })) {
-    const picker = html.split(`href="#setup-${host}"`)[1].split("</a>")[0];
-    const heading = html.split(`id="setup-${host}"`)[1].split("</h3>")[0];
-    const logo = picker.match(/src="[^"]+"/)?.[0];
-    assert.ok(logo && heading.includes(logo), name);
-    assert.ok(picker.includes(name) && heading.includes(name), name);
-  }
+test("one visible setup path gives direct instructions without toggles", () => {
+  assert.doesNotMatch(html, /<details|<summary|data-host=|aria-expanded|aria-pressed|role="(?:tab|switch)|toggle|accordion|availability varies|unverified/i);
+  assert.match(html, /Create a wallet[\s\S]*Connect your agent[\s\S]*Test it/i);
+  assert.match(html, /claude mcp add --transport http whale https:\/\/app\.mywhalewallet\.com\/mcp/);
+  assert.match(html, /codex mcp add whale --url https:\/\/app\.mywhalewallet\.com\/mcp\s+codex mcp login whale/);
+  for (const name of ["Grok Bot", "Claude Code", "ChatGPT", "Codex"]) assert.ok(html.includes(name));
+  for (const [, id] of docs.matchAll(/href="\/#([^"]+)"/g)) assert.ok(html.includes(`id="${id}"`), id);
 });
 
 test("onboarding explains provider access, key safety, recovery and license terms", () => {

@@ -1051,3 +1051,23 @@
   padding-top: 28px;
   border-top: 1px solid var(--hairline);
 }
+
+.step {
+  margin-block: 40px;
+  padding-top: 28px;
+  border-top: 1px solid var(--hairline);
+}
+
+.guide > p { max-width: 72ch; }
+.agent-guides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
+  gap: 32px;
+  margin-top: 32px;
+}
+.agent-guides article { min-width: 0; }
+.agent-guides h3 { font-size: 18px; }
+
+@media (max-width: 380px) {
+  .hero .pill-solid { padding-inline: 12px; font-size: 15px; }
+}
