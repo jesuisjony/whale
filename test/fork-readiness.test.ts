@@ -51,9 +51,8 @@ test("devnet simulates only an unsigned memo, rejecting a wrong cluster or faile
     const run = devnet(async (method: string, params: [string, object]) => {
       if (method === "getGenesisHash") return "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
       if (method === "getLatestBlockhash") return { context: { slot: 1 }, value: { blockhash: sample } };
-      if (method === "getBlock") return { transactions: [{ meta: { err: null }, transaction: {
-        accountKeys: [{ pubkey: sample, signer: true, writable: true }],
-      } }] };
+      if (method === "getSlotLeader") return sample;
+      if (method === "getAccountInfo") return { value: { owner: sample, executable: false, data: ["", "base64"] } };
       assert.equal(method, "simulateTransaction");
       const tx = Transaction.from(Buffer.from(params[0], "base64"));
       assert.equal(tx.signature, null);
@@ -66,4 +65,21 @@ test("devnet simulates only an unsigned memo, rejecting a wrong cluster or faile
     if (err) await assert.rejects(run, /memo simulation failed/);
     else await run;
   }
+});
+
+test("devnet will not use a program account or an unknown fee payer", async () => {
+  for (const value of [null, { owner: "other" }, { owner: "11111111111111111111111111111111", executable: true }]) {
+    await assert.rejects(devnet(async (method: string) => {
+      if (method === "getGenesisHash") return "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+      if (method === "getAccountInfo") return { value };
+      if (method === "getLatestBlockhash" || method === "getSlotLeader") return "fixture";
+      assert.fail("unexpected simulation");
+    }), /invalid public payer/);
+  }
+});
+
+test("diagnostics disclose the failing method and numeric error only", async () => {
+  const call = rpc("https://unused.invalid", async () =>
+    Response.json({ id: 1, jsonrpc: "2.0", error: { code: -32601, message: "sensitive" } }));
+  await assert.rejects(call("getSlotLeader"), { message: "invalid RPC response getSlotLeader -32601" });
 });
