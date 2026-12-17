@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/jesuisjony/whale/compare/v0.9.4...v0.10.0) (2026-12-17)
+
+
+### Features
+
+* include supported networks on creation and guide agent setup ([#432](https://github.com/jesuisjony/whale/issues/432)) ([b71d6ad](https://github.com/jesuisjony/whale/commit/b71d6adb807cfa0b861bf75df9953fd716cfe929))
+
 ## [0.9.4](https://github.com/jesuisjony/whale/compare/v0.9.3...v0.9.4) (2026-12-17)
 
 
