@@ -11,7 +11,7 @@ import { loadConfig, type AppConfig } from "../src/config.js";
 import type { RouteLeg } from "../src/domain.js";
 import { BroadcastError } from "../src/executor.js";
 import { HOSTED_CHAINS } from "../src/gateway/policy.js";
-import type { EvmSignInput, TransactionSigner } from "../src/managed-signer.js";
+import { withPolicy, type EvmSignInput, type TransactionSigner } from "../src/managed-signer.js";
 import { createNonceManager } from "../src/nonce.js";
 import { resetRpcClients } from "../src/rpc.js";
 import { assertEvmFee, assertEvmSigning, DEFAULT_MAX_VALUE_WEI, swapTerms, turnkeyPolicyDocument } from "../src/signing-policy.js";
@@ -308,4 +308,34 @@ test("gas is estimated as the type-2 transaction Whale signs, which zkSync price
   } finally {
     await rpc.close();
   }
+});
+
+test("a valid price floor cannot authorize an unverified atomic LI.FI settlement", async (t) => {
+  const signed: EvmSignInput[] = [];
+  const config = zkConfig();
+  const limit = DEFAULT_EVM_FEE_LIMITS[ZKSYNC];
+  const now = Math.floor(Date.now() / 1000);
+  const feeds = [USDC, ZK].map((token, index) => ({
+    token: token.toLowerCase(), proxy: [OTHER, DIAMOND][index]!.toLowerCase(),
+    chain: ZKSYNC, units: 0, decimals: 0, heartbeat: now,
+  }));
+  const rounds = feeds.map(({ chain, proxy, decimals }) => ({
+    chain, proxy, decimals, updatedAt: now, provider: "chainlink-usd",
+    roundId: String(now), answeredInRound: String(now), answer: String(now),
+  }));
+  for (const [name, rows] of Object.entries({ WHALE_LIFI_FEEDS: feeds, WHALE_LIFI_ROUNDS: rounds })) {
+    const before = process.env[name];
+    t.after(() => {
+      if (before === undefined) delete process.env[name];
+      else process.env[name] = before;
+    });
+    process.env[name] = JSON.stringify(rows);
+  }
+  const input: EvmSignInput = {
+    ...policyInput, to: DIAMOND, nonce: 0, gas: limit.maxGas,
+    maxFeePerGas: limit.maxFeePerGas, maxPriorityFeePerGas: 0n,
+    data: usdcToZk(BigInt(leg({}).sellAmount)),
+  };
+  await assert.rejects(withPolicy(signer(signed), config).signEvm(input), /atomic LI.FI recipient settlement is unverified/);
+  assert.deepEqual(signed, []);
 });

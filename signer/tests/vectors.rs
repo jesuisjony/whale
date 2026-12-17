@@ -508,6 +508,17 @@ fn direct_lifi_jobs_without_a_snapshot_cannot_sign_or_charge() {
     assert!(!ledger.exists());
 
     policy.lifi_snapshot = snapshot::fixture(case);
+    let binding = policy.lifi_snapshot.atomic_delivery.take().unwrap();
+    let mut mismatch = binding;
+    mismatch[0] ^= 1;
+    for review in [None, Some(mismatch)] {
+        policy.lifi_snapshot.atomic_delivery = review;
+        let missing = run_job(&case["job"], &policy, &keys(), &ledger, DAY);
+        assert_eq!(missing["decision"], "refused");
+        assert!(missing.get("result").is_none());
+        assert!(!ledger.exists());
+    }
+    policy.lifi_snapshot.atomic_delivery = Some(binding);
     let mut rounds: Value = serde_json::from_str(&policy.lifi_snapshot.rounds).unwrap();
     let sold = rounds[0]["answer"].take();
     rounds[0]["answer"] = rounds[1]["answer"].take();
