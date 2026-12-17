@@ -11,7 +11,7 @@ import { mainnet, sepolia } from "viem/chains";
 import { QUOTE_ASSETS } from "../dist/src/chains.js";
 
 const allowed = new Set(["eth_chainId", "eth_getCode", "eth_getBlockByNumber", "eth_call", "eth_accounts",
-  "getGenesisHash", "getLatestBlockhash", "getBlock", "simulateTransaction", "getAccountInfo", "getHealth"]);
+  "getGenesisHash", "getLatestBlockhash", "getSlotLeader", "simulateTransaction", "getAccountInfo", "getHealth"]);
 const networks = {
   sepolia: ["https://ethereum-sepolia-rpc.publicnode.com", "https://sepolia.drpc.org"],
   ethereum: ["https://ethereum-rpc.publicnode.com", "https://eth.drpc.org"],
@@ -31,9 +31,10 @@ export function rpc(url, request = fetch) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
     });
-    requireMatch(response.ok, "RPC unavailable");
+    requireMatch(response.ok, "RPC unavailable " + method + " " + response.status);
     const body = await response.json();
-    requireMatch(body.id === 1 && body.jsonrpc === "2.0" && !body.error && body.result != null, "invalid RPC response");
+    const code = Number.isSafeInteger(body?.error?.code) ? " " + body.error.code : "";
+    requireMatch(body?.id === 1 && body.jsonrpc === "2.0" && !body.error && body.result != null, "invalid RPC response " + method + code);
     return body.result;
   };
 }
@@ -86,10 +87,11 @@ async function ethereum(call, url, dir) {
 export async function devnet(call) {
   requireMatch(await call("getGenesisHash") === "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG", "wrong devnet");
   const recent = await call("getLatestBlockhash", [{ commitment: "finalized" }]);
-  const block = await call("getBlock", [recent.context.slot, { transactionDetails: "accounts", rewards: false, maxSupportedTransactionVersion: 0 }]);
-  const payer = block.transactions.find(row => row.meta?.err === null)?.transaction.accountKeys[0];
-  requireMatch(payer?.signer && payer.writable, "missing public payer");
-  const tx = new Transaction({ feePayer: new PublicKey(payer.pubkey), recentBlockhash: recent.value.blockhash });
+  const payer = await call("getSlotLeader", [{ commitment: "finalized" }]);
+  const info = await call("getAccountInfo", [payer, { encoding: "base64", commitment: "finalized" }]);
+  requireMatch(info.value?.owner === "11111111111111111111111111111111" && info.value.executable === false &&
+    info.value.data?.[0] === "" && info.value.data[1] === "base64", "invalid public payer");
+  const tx = new Transaction({ feePayer: new PublicKey(payer), recentBlockhash: recent.value.blockhash });
   tx.add(new TransactionInstruction({ keys: [], programId: new PublicKey("MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr"), data: Buffer.from("readiness") }));
   const bytes = tx.serialize({ requireAllSignatures: false, verifySignatures: false });
   const result = await call("simulateTransaction", [bytes.toString("base64"), { encoding: "base64", sigVerify: false, replaceRecentBlockhash: true }]);
@@ -133,7 +135,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       passed = true;
       break;
     } catch (error) {
-      const safe = /^[a-zA-Z ]{1,48}$/.test(error.message) ? error.message : "unavailable";
+      const safe = /^(?:invalid RPC response|RPC unavailable) [a-zA-Z_]+(?: -?\d+)?$|^[a-zA-Z ]{1,48}$/.test(error.message) ? error.message : "unavailable";
       console.error(name, safe);
     } finally {
       await rm(dir, { recursive: true, force: true });
