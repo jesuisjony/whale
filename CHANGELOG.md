@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.2](https://github.com/jesuisjony/whale/compare/v0.9.1...v0.9.2) (2026-12-17)
+
+
+### Bug Fixes
+
+* avoid historical block dependence in unsigned devnet simulation ([#423](https://github.com/jesuisjony/whale/issues/423)) ([ec8dc3b](https://github.com/jesuisjony/whale/commit/ec8dc3b9b605efafe817175a5858a772695efa00))
+
 ## [0.9.1](https://github.com/jesuisjony/whale/compare/v0.9.0...v0.9.1) (2026-12-17)
 
 
