@@ -62,3 +62,24 @@ test("sandbox needs both flags, isolates policy and returns only a simulated rec
     process.env = original;
   }
 });
+
+test("preview flags cannot enroll HyperCore or authorize a master operation", async () => {
+  const original = process.env;
+  try {
+    process.env = { WHALE_HOSTED_PERP_SANDBOX: "true", WHALE_HOSTED_PERP_PREVIEW: "true" };
+    const { HOSTED_CHAINS } = await import("../src/gateway/policy.js");
+    const { CHAINS } = await import("../src/chains.js");
+    const { assertTradableAction } = await import("../src/signing-policy/tradable-action.js");
+    const markets = CHAINS.filter(spec => spec.chain.kind === "hypercore");
+    assert.ok(markets.length);
+    for (const market of markets) assert.equal(HOSTED_CHAINS.includes(market.key), false);
+    assert.throws(() => assertTradableAction({ type: "approveAgent" }), /refusing/);
+    const sandbox = new HostedPerpSandbox(grant);
+    const master = { ...request, order: { ...order, type: "approveAgent" } } as unknown as typeof request;
+    assert.throws(() => sandbox.preview(grant.tenant, master), /policy/);
+    delete process.env.WHALE_HOSTED_PERP_PREVIEW;
+    assert.throws(() => sandbox.preview(grant.tenant, request), /disabled/);
+  } finally {
+    process.env = original;
+  }
+});
