@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.4](https://github.com/jesuisjony/whale/compare/v0.9.3...v0.9.4) (2026-12-17)
+
+
+### Bug Fixes
+
+* **site:** explain hosted previews and show one visible setup path ([#429](https://github.com/jesuisjony/whale/issues/429)) ([20d6714](https://github.com/jesuisjony/whale/commit/20d67148b9d82a5fbc4c54fefa920e6636767875))
+
 ## [0.9.3](https://github.com/jesuisjony/whale/compare/v0.9.2...v0.9.3) (2026-12-17)
 
 
