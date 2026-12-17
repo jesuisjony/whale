@@ -1071,3 +1071,10 @@
 @media (max-width: 380px) {
   .hero .pill-solid { padding-inline: 12px; font-size: 15px; }
 }
+
+@media (max-width: 1079px) {
+  .nav { flex-wrap: wrap; height: auto; padding-block: 12px; gap: 12px; }
+  .nav-links { display: flex; order: 1; width: 100%; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 13px; }
+  .nav .nav-github { display: inline-flex; }
+  section[id], article[id] { scroll-margin-top: 125px; }
+}
