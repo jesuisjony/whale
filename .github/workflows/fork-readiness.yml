@@ -1,0 +1,42 @@
+name: fork-readiness
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [sepolia, devnet, ethereum, solana]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - run: corepack enable
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run build
+      - if: matrix.target == 'ethereum'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 https://registry.npmjs.org/@foundry-rs/anvil-linux-amd64/-/anvil-linux-amd64-1.7.1.tgz -o anvil.tgz
+          echo '5727dd8f08f3bf6dde4ec1d9832e87c43f9315ef824bff1ab18486bf51bc7af3  anvil.tgz' | sha256sum -c -
+          tar -xzf anvil.tgz package/bin/anvil
+          echo "$RUNNER_TEMP/package/bin" >> "$GITHUB_PATH"
+      - if: matrix.target == 'solana'
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 2 https://github.com/anza-xyz/agave/releases/download/v4.5.0/solana-release-x86_64-unknown-linux-gnu.tar.bz2 -o agave.tar.bz2
+          echo 'cac2dbc6ac279d0742baa5750d6ce09fded5fbac18409afce862ff97b56ceb5f  agave.tar.bz2' | sha256sum -c -
+          tar -xjf agave.tar.bz2 solana-release/bin/solana-test-validator
+          echo "$RUNNER_TEMP/solana-release/bin" >> "$GITHUB_PATH"
+      - run: node scripts/fork-readiness.mjs "${{ matrix.target }}"
