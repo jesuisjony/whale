@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docs: install Whale and compare it</title>
-<meta name="description" content="Install Whale in any agent host, connect to the hosted gateway, compare it with PayBox, and read the safety model.">
+<meta name="description" content="Install Whale in any agent host, connect to the hosted gateway, compare it with MetaMask, Phantom and PayBox, and read the safety model.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -37,8 +37,8 @@
     </div>
     <div class="nav-end">
       <a class="pill pill-line pill-sm nav-signin" href="https://app.mywhalewallet.com/wallets">Sign in</a>
-      <a class="pill pill-line pill-sm nav-github" href="https://github.com/jesuisjony/whale">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>GitHub
+      <a class="pill pill-line pill-sm nav-github github-icon" href="https://github.com/jesuisjony/whale" aria-label="Whale on GitHub">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>
       </a>
       <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark theme">
         <svg class="icon icon-moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>
@@ -127,6 +127,21 @@
       <p class="chapter-label">chapter 02</p>
       <h2 id="comparison-title">Comparison</h2>
       <div class="compare-wrap">
+    <p>Whale lets your agent check balances, compare quotes and preview transfers without moving funds.</p>
+    <table class="wallet-options">
+      <caption class="visually-hidden">How agents connect and how you control spending</caption>
+      <thead><tr><th scope="col">Wallet</th><th scope="col">Agent connection</th><th scope="col">Spending controls</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Whale</th><td>Local or hosted MCP</td><td>Set limits per request and per day. Hosted transfers are previews only.</td></tr>
+        <tr><th scope="row">MetaMask</th><td>Agent Wallet CLI and skills</td><td>Choose an approval mode and set daily limits.</td></tr>
+        <tr><th scope="row">Phantom</th><td>Phantom MCP server</td><td>Check your wallet for available spending limits.</td></tr>
+        <tr><th scope="row">PayBox</th><td>Plugin and hosted MCP</td><td>Choose which actions to allow and when to require approval.</td></tr>
+      </tbody>
+    </table>
+    <p class="footnote">MCP connects an AI assistant to wallet tools. <a href="https://github.com/jesuisjony/whale/blob/206b9ba1c0a266b4a28f477191ed87085c9677e2/site/index.html">Archived feature comparison</a></p>
+    <details class="wallet-info">
+      <summary>How we compare Whale and PayBox</summary>
+      <p>These checks cover how agents connect, find tools and recover from errors. We haven’t run them side by side for this release.</p>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">
       <table class="compare">
         <caption class="visually-hidden">Whale compared with PayBox</caption>
@@ -202,13 +217,20 @@
     </div>
     <p class="swipe-hint" aria-hidden="true">swipe for task details →</p>
 
-    <p class="footnote"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Reproduce the MCP tasks</a>. No paired results are available for this release.</p>
-    <p class="footnote">Live trading remains off pending <a href="https://github.com/jesuisjony/whale/issues/80">security review</a>. Hosted perps are unavailable. Offline tests leave two open risks — <a href="https://github.com/jesuisjony/whale/issues/187">LI.FI output protection</a> and <a href="https://github.com/jesuisjony/whale/issues/191">HyperCore daily charges after a failed leverage update</a>.</p>
-    <p class="footnote"><strong>Known issues</strong> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">View open reports</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">What we test and what remains open</a></p>
-    <h3>MCP tools in <a href="https://github.com/jesuisjony/whale/tree/206b9ba1c0a266b4a28f477191ed87085c9677e2">revision 206b9ba</a></h3>
+      <p><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Run the checks yourself</a></p>
+    </details>
+    <details class="wallet-info">
+      <summary>What can my agent do?</summary>
+      <p>Use hosted Whale to check balances and get quotes. Swaps, transfers and bridges are previews. Transfers and bridges need an approved destination. Your agent can lower spending limits but cannot raise them.</p>
+      <p>Run Whale locally for paper trading, perpetuals tools and native Bitcoin tools. Local previews are on by default.</p>
     <p><strong>Local</strong> · <span data-tools="local">balance, binance_perp, bitcoin_wallet, bridge, caps, find_token, perp, perp_cancel, perp_positions, portfolio, quote, ready, send_bitcoin, swap, transfer, verify_tx, wallet_status</span></p>
     <p><strong>Hosted</strong> · <span data-tools="hosted">balance, bridge, cancel_request, deposit_address, network_costs, pending_requests, quote, set_limits, swap, transfer, wallet_status, x402_quote</span></p>
-    <p>Hosted swaps, transfers and bridges are previews only. The gateway never signs or broadcasts them. Transfers and bridges require a listed destination. Hosted set_limits can only keep or lower caps. Use local MCP for paper trading, perpetuals and native Bitcoin sends.</p>
+    </details>
+    <details class="wallet-info">
+      <summary>Why is live trading off?</summary>
+      <p>Live trading is off while the <a href="https://github.com/jesuisjony/whale/issues/80">security review</a> continues. Hosted perps are unavailable. Whale blocks <a href="https://github.com/jesuisjony/whale/issues/187">LI.FI swaps</a> when it cannot verify delivery to the intended recipient.</p>
+      <p><a href="https://github.com/jesuisjony/whale/issues/191">Resolved accounting issue</a> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">Open issues</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">Test coverage</a></p>
+    </details>
       </div>
     </section>
 

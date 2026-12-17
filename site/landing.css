@@ -77,6 +77,7 @@
 }
 
 .actions {
+  grid-template-columns: 1fr auto;
   display: grid;
   justify-self: stretch;
   gap: 12px;
@@ -1023,9 +1024,8 @@
 }
 
 .mode-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:16px;margin-block:32px}
-.mode-options details {border:1px solid var(--hairline);border-radius:24px;padding:24px}
-.mode-options summary {cursor:pointer;font-size:22px;letter-spacing:-.03em}
-.mode-options summary::marker {color:var(--lavender)}
+.mode-options article {border:1px solid var(--hairline);border-radius:24px;padding:24px}
+.mode-options h3 {font-size:22px;letter-spacing:-.03em}
 .mode-options p {margin-top:16px;line-height:1.55;color:var(--muted)}
 .install .hosts-picker {
   flex-wrap: wrap;

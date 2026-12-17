@@ -38,8 +38,8 @@
     </div>
     <div class="nav-end">
       <a class="pill pill-line pill-sm nav-signin" href="https://app.mywhalewallet.com/wallets">Sign in</a>
-      <a class="pill pill-line pill-sm nav-github" href="https://github.com/jesuisjony/whale">
-        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>GitHub
+      <a class="pill pill-line pill-sm nav-github github-icon" href="https://github.com/jesuisjony/whale" aria-label="Whale on GitHub">
+        <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>
       </a>
       <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark theme">
         <svg class="icon icon-moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>
@@ -74,7 +74,7 @@
       <p class="lede">Connect your agent to check balances, compare quotes and preview transfers across networks. You choose the wallet and permissions. Hosted transactions are previews during beta.</p>
       <div class="actions">
         <a class="pill pill-solid" href="#install">Connect your agent<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a>
-        <a class="pill pill-line" href="https://github.com/jesuisjony/whale"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>View on GitHub</a>
+        <a class="pill pill-line github-icon" href="https://github.com/jesuisjony/whale" aria-label="Whale on GitHub"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg></a>
       </div>
     </div>
     <figure class="hero-art">
@@ -88,8 +88,23 @@
 <section id="compare" class="section" aria-labelledby="compare-title">
   <div class="wrap">
     <p class="eyebrow">01 — compare</p>
-    <h2 id="compare-title" class="display">Compare Whale and PayBox.</h2>
+    <h2 id="compare-title" class="display">Compare agent wallets.</h2>
 
+    <p>Whale lets your agent check balances, compare quotes and preview transfers without moving funds.</p>
+    <table class="wallet-options">
+      <caption class="visually-hidden">How agents connect and how you control spending</caption>
+      <thead><tr><th scope="col">Wallet</th><th scope="col">Agent connection</th><th scope="col">Spending controls</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Whale</th><td>Local or hosted MCP</td><td>Set limits per request and per day. Hosted transfers are previews only.</td></tr>
+        <tr><th scope="row">MetaMask</th><td>Agent Wallet CLI and skills</td><td>Choose an approval mode and set daily limits.</td></tr>
+        <tr><th scope="row">Phantom</th><td>Phantom MCP server</td><td>Check your wallet for available spending limits.</td></tr>
+        <tr><th scope="row">PayBox</th><td>Plugin and hosted MCP</td><td>Choose which actions to allow and when to require approval.</td></tr>
+      </tbody>
+    </table>
+    <p class="footnote">MCP connects an AI assistant to wallet tools. <a href="https://github.com/jesuisjony/whale/blob/206b9ba1c0a266b4a28f477191ed87085c9677e2/site/index.html">Archived feature comparison</a></p>
+    <details class="wallet-info">
+      <summary>How we compare Whale and PayBox</summary>
+      <p>These checks cover how agents connect, find tools and recover from errors. We haven’t run them side by side for this release.</p>
     <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">
       <table class="compare">
         <caption class="visually-hidden">Whale compared with PayBox</caption>
@@ -165,13 +180,20 @@
     </div>
     <p class="swipe-hint" aria-hidden="true">swipe for task details →</p>
 
-    <p class="footnote"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Reproduce the MCP tasks</a>. No paired results are available for this release.</p>
-    <p class="footnote">Live trading remains off pending <a href="https://github.com/jesuisjony/whale/issues/80">security review</a>. Hosted perps are unavailable. Offline tests leave two open risks — <a href="https://github.com/jesuisjony/whale/issues/187">LI.FI output protection</a> and <a href="https://github.com/jesuisjony/whale/issues/191">HyperCore daily charges after a failed leverage update</a>.</p>
-    <p class="footnote"><strong>Known issues</strong> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">View open reports</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">What we test and what remains open</a></p>
-    <h3>MCP tools in <a href="https://github.com/jesuisjony/whale/tree/206b9ba1c0a266b4a28f477191ed87085c9677e2">revision 206b9ba</a></h3>
+      <p><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Run the checks yourself</a></p>
+    </details>
+    <details class="wallet-info">
+      <summary>What can my agent do?</summary>
+      <p>Use hosted Whale to check balances and get quotes. Swaps, transfers and bridges are previews. Transfers and bridges need an approved destination. Your agent can lower spending limits but cannot raise them.</p>
+      <p>Run Whale locally for paper trading, perpetuals tools and native Bitcoin tools. Local previews are on by default.</p>
     <p><strong>Local</strong> · <span data-tools="local">balance, binance_perp, bitcoin_wallet, bridge, caps, find_token, perp, perp_cancel, perp_positions, portfolio, quote, ready, send_bitcoin, swap, transfer, verify_tx, wallet_status</span></p>
     <p><strong>Hosted</strong> · <span data-tools="hosted">balance, bridge, cancel_request, deposit_address, network_costs, pending_requests, quote, set_limits, swap, transfer, wallet_status, x402_quote</span></p>
-    <p>Hosted swaps, transfers and bridges are previews only. The gateway never signs or broadcasts them. Transfers and bridges require a listed destination. Hosted set_limits can only keep or lower caps. Use local MCP for paper trading, perpetuals and native Bitcoin sends.</p>
+    </details>
+    <details class="wallet-info">
+      <summary>Why is live trading off?</summary>
+      <p>Live trading is off while the <a href="https://github.com/jesuisjony/whale/issues/80">security review</a> continues. Hosted perps are unavailable. Whale blocks <a href="https://github.com/jesuisjony/whale/issues/187">LI.FI swaps</a> when it cannot verify delivery to the intended recipient.</p>
+      <p><a href="https://github.com/jesuisjony/whale/issues/191">Resolved accounting issue</a> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">Open issues</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">Test coverage</a></p>
+    </details>
   </div>
 </section>
 
@@ -296,13 +318,14 @@ codex mcp login whale</pre></div></div></article>
 </section>
 
 <section class="wrap section" id="profiles" aria-labelledby="profile-title">
-  <h2 class="display" id="profile-title">When should Whale ask?</h2>
+  <h2 class="display" id="profile-title">When do I need my passkey?</h2>
+  <p>Preview how approvals work for one wallet. Hosted transactions never move funds.</p>
   <div class="mode-options">
-    <details open><summary>Manual</summary><p>Review every eligible request with your passkey.</p></details>
-    <details><summary>Partial</summary><p>Choose a dollar amount. Whale asks when a request goes above it.</p></details>
-    <details><summary>Full</summary><p>Skip extra approvals within the limits and permissions you set.</p></details>
+    <article><h3>Manual</h3><p>Approve every request with your passkey.</p></article>
+    <article><h3>Partial</h3><p>Choose an amount. Your agent can act up to that amount on its own. Above it, Whale asks for your passkey.</p></article>
+    <article><h3>Full</h3><p>Your agent can carry out permitted actions without asking each time.</p></article>
   </div>
-  <p>Preview of wallet approval modes. Hosted sends remain previews. Live sends to external recipients always require your passkey. No mode overrides your spending caps or grants access to other wallets.</p>
+  <p><strong>In every mode</strong>, your spending limits still apply. Sending funds to an external recipient always requires your passkey.</p>
 </section>
 
 <section id="safety" class="wrap safety" aria-labelledby="safety-title">

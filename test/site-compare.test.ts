@@ -110,3 +110,27 @@ test("both pages disclose unresolved execution risks alongside comparison eviden
     assert.doesNotMatch(text(html), /self-hosted live/i);
   }
 });
+
+test("both pages show four wallets before optional technical details and name icon-only GitHub buttons", () => {
+  for (const page of ["site/index.html", "site/docs/index.html"]) {
+    const html = read(page);
+    const table = html.match(/<table class="wallet-options">([\s\S]+?)<\/table>/)?.[1] ?? "";
+    assert.deepEqual([...table.matchAll(/<th scope="row">([^<]+)<\/th>/g)].map(m => m[1]),
+      ["Whale", "MetaMask", "Phantom", "PayBox"]);
+    assert.ok(html.indexOf(table) < html.indexOf('<details class="wallet-info">'));
+    const icons = [...html.matchAll(/<a class="pill [^"]*github-icon"[^>]*>([\s\S]*?)<\/a>/g)];
+    assert.equal(icons.length, page === "site/index.html" ? 2 : 1);
+    for (const [link, body] of icons) {
+      assert.match(link, /aria-label="Whale on GitHub"/);
+      assert.match(body, /#github-logo/);
+      assert.equal(text(body), "");
+    }
+    assert.doesNotMatch(html, /two open risks|revision 206b9ba/);
+  }
+});
+
+test("all approval modes show their explanation and the external recipient exception", () => {
+  const html = read("site/index.html");
+  for (const name of ["Manual", "Partial", "Full"]) assert.ok(html.includes(`<article><h3>${name}</h3><p>`));
+  assert.match(html, /external recipient always requires your passkey/);
+});
