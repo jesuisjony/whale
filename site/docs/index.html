@@ -44,19 +44,6 @@
         <svg class="icon icon-moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>
         <svg class="icon icon-sun" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg>
       </button>
-      <details class="menu">
-        <summary aria-label="Menu">
-          <svg class="icon icon-open" aria-hidden="true"><use href="/assets/icons.svg#list"/></svg>
-          <svg class="icon icon-close" aria-hidden="true"><use href="/assets/icons.svg#x"/></svg>
-        </summary>
-        <div class="menu-links">
-          <a href="/">Home</a>
-          <a href="#install">Install</a>
-          <a href="#comparison">Comparison</a>
-          <a href="#safety-model">Safety model</a>
-          <a href="https://github.com/jesuisjony/whale">GitHub</a>
-        </div>
-      </details>
     </div>
   </nav>
 </header>
@@ -88,7 +75,122 @@
       <h2 class="step"><span>1.1</span>Create a wallet</h2>
       <p class="lede">Sign in to <a href="https://app.mywhalewallet.com/wallets">Whale</a>, name your wallet and select the actions you want to preview. New to Whale? Choose <strong>Create wallet</strong> and follow the passkey prompts. Turnkey holds the signing key and you control access with your passkey. Choose <strong>Use your own signer</strong> only if you run <code>whale-signer</code> on your own machine.</p>
       <h2 class="step"><span>1.2</span>Connect your agent</h2>
-      <p class="lede">Follow the setup instructions for <a href="/#setup-grok">Grok Bot</a>, <a href="/#setup-claude">Claude Code</a>, <a href="/#setup-codex">Codex</a> or <a href="/#setup-mcp">ChatGPT and Claude on the web</a>. For another MCP client, add this Streamable HTTP server with OAuth and dynamic client registration.</p>
+      <p class="lede">Open a guided setup on the homepage or follow the instructions below.</p>
+      <p class="lede"><a href="/#setup-mcp">ChatGPT</a> · <a href="/#setup-claude-web">Claude</a> · <a href="/#setup-codex">Codex</a> · <a href="/#setup-claude">Claude Code</a> · <a href="/#setup-grok">Grok Bot</a> · <a href="/#setup-gemini">Gemini</a> · <a href="/#setup-hermes">Hermes</a> · <a href="/#setup-dot">Dot</a></p>
+      <div class="agent-guides">
+        <article id="setup-mcp">
+          <h4><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">ChatGPT</h4>
+          <p>Open <a href="https://chatgpt.com/plugins">ChatGPT Plugins</a> → + → Add custom MCP server. Name it Whale, paste the URL under Connection and choose OAuth. Review access and create the plugin.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Connector URL</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-mcp" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Connector URL</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-mcp">https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-claude-web">
+          <h4><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude</h4>
+          <p>Open Customize → Connectors → Add custom connector. Name it Whale, paste the URL and choose Connect.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Connector URL</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-claude-web" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Connector URL</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-claude-web">https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-codex">
+          <h4><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">Codex</h4>
+          <p>Run both commands in your terminal. Complete sign-in in your browser.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Terminal</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-codex" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Terminal</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-codex">codex mcp add whale --url https://app.mywhalewallet.com/mcp
+codex mcp login whale</pre></div>
+          </div>
+        </article>
+        <article id="setup-claude">
+          <h4><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Code</h4>
+          <p>Run this command in your terminal. In Claude Code, open <code>/mcp</code>, choose Whale and authenticate.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Terminal</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-claude" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Terminal</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-claude">claude mcp add --transport http whale https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-grok">
+          <h4><img class="mono-logo" src="/assets/logos/h-grokbot.svg" alt="" width="24" height="24">Grok Bot</h4>
+          <p>Open Connect apps → Add a custom connector → Remote HTTPS. Name it Whale, paste the URL and sign in.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Connector URL</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-grok" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Connector URL</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-grok">https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-gemini">
+          <h4><img src="/assets/logos/h-gemini-color.svg" alt="" width="24" height="24">Gemini</h4>
+          <p>In your project folder, run this command. Start Gemini CLI there, enter <code>/mcp auth whale</code> and sign in. Check <code>/mcp list</code> for Whale.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Gemini CLI</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-gemini" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Gemini CLI</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-gemini">gemini mcp add --transport http whale https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-hermes">
+          <h4><img class="mono-logo" src="/assets/logos/h-hermesagent.svg" alt="" width="24" height="24">Hermes</h4>
+          <p>Merge this entry into <code>~/.hermes/config.yaml</code>. If you already have a server list, add Whale under it.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Hermes configuration</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-hermes" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Hermes configuration</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-hermes">mcp_servers:
+  whale:
+    url: https://app.mywhalewallet.com/mcp
+    auth: oauth</pre></div>
+          </div>
+          <p>In a new terminal, run the sign-in command. Restart Hermes and check <code>/tools</code>. For the local plugin, see <a href="/docs/#local-hermes">Hermes installation</a>.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Terminal</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-login" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Terminal</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-login">hermes mcp login whale</pre></div>
+          </div>
+        </article>
+        <article id="setup-dot">
+          <h4><img src="/assets/logos/h-dots.svg" alt="" width="24" height="24">Dot</h4>
+          <p>First add Whale in <a href="https://chatgpt.com/plugins">ChatGPT Plugins</a> → + → Add custom MCP server. Enter the URL, select OAuth and create the plugin. On mobile, open your Dot profile → Customize → Plugins → Whale. Review permissions and connect. If Whale is missing, use it in ChatGPT directly.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Connector URL</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-dot" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Connector URL</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-dot">https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+      </div>
+      <h3 id="local-hermes">Local Hermes plugin</h3>
+      <p class="lede">For a local installation instead of the hosted connector, use the <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md#hermes-nous-research">Hermes plugin guide</a>. These commands were checked with Hermes v0.23.4 from GitHub. After startup, enter <code>/tools</code> and look for <code>mcp-whale</code>.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Local Hermes installation</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-plugin" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Local Hermes installation</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-plugin">hermes plugins install jesuisjony/whale --no-enable
+hermes plugins enable whale
+hermes</pre></div>
+          </div>
+      <p class="lede">For another MCP client, add this Streamable HTTP server with OAuth and dynamic client registration.</p>
       <div class="cmd"><code id="cmd-hosted">https://app.mywhalewallet.com/mcp</code><button class="cmd-copy" type="button" data-copy-from="cmd-hosted" aria-label="Copy the hosted server URL" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg></button></div>
       <p class="lede">Sign in on Whale’s site. Select your wallet, check the agent name and approve only the permissions it needs. See <a href="#account-safety">account safety</a> before granting access.</p>
       <h2 class="step"><span>1.3</span>Test it</h2>
@@ -122,7 +224,7 @@
       <p class="lede">The hosted <a href="https://app.mywhalewallet.com/api/meta">network list</a> contains 12 networks. It describes what you can choose in a policy. It does not guarantee a route or a live send.</p>
       <p class="lede"><span data-networks="hosted">Arbitrum, Base, BNB Chain, Ethereum, HyperEVM, Linea, Monad, Optimism, Polygon, Robinhood, Scroll, Solana</span></p>
       <dl class="claims">
-        <div><dt>Available by default</dt><dd>New hosted wallets start with Base, Arbitrum and Solana. Your agent can use only networks allowed by both its permissions and the wallet policy.</dd></div>
+        <div><dt>Available by default</dt><dd>New hosted wallets include every supported network by default. Existing wallets keep their settings. Your agent can use only networks allowed by both its permissions and the wallet policy.</dd></div>
         <div><dt>Restrictions</dt><dd>Base, Optimism and Scroll still need review before live use because Turnkey cannot check the separate Ethereum data fee. Ethereum requires local opt-in. Monad is disabled by default locally.</dd></div>
         <div><dt>Local only</dt><dd>zkSync defaults to previews. HyperCore tools cover Hyperliquid perpetuals. Native Bitcoin has separate wallet and send tools. None of these is on the hosted list.</dd></div>
       </dl>
@@ -160,11 +262,11 @@
       <p class="lede">Hosted sends stay in preview while we check that approvals, signing and delivery to the intended recipient work safely together.</p>
       <p class="lede"><a href="https://github.com/jesuisjony/whale/issues/80">Security review</a> · <a href="https://github.com/jesuisjony/whale/issues/187">Delivery checks</a> · <a href="https://github.com/jesuisjony/whale/issues/191">Resolved accounting issue</a> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">Open issues</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">Test coverage</a></p>
       <h3 class="step">Source reference</h3>
-      <p class="lede">Checked against <a href="https://github.com/jesuisjony/whale/commit/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7">45d873d</a> on main.</p>
+      <p class="lede">See the <a href="https://github.com/jesuisjony/whale/issues/431">new wallet defaults</a> and current source on main.</p>
       <dl class="claims">
-        <div><dt>Networks</dt><dd><a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/routes-wallets.ts">Hosted metadata</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/chains.ts">Chain defaults and fees</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/support.ts">Local restrictions</a></dd></div>
-        <div><dt>Permissions</dt><dd><a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/config/load.ts">Local limits</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/policy.ts">Hosted defaults</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/mcp-tools.ts">Hosted tools</a></dd></div>
-        <div><dt>Approval rules</dt><dd><a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/web/src/profiles.ts">Mode names</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/mcp-sends.ts">Approval checks</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/send-ledger.ts">Recipient checks</a></dd></div>
+        <div><dt>Networks</dt><dd><a href="https://github.com/jesuisjony/whale/blob/main/src/gateway/routes-wallets.ts">Hosted metadata</a> · <a href="https://github.com/jesuisjony/whale/blob/main/src/chains.ts">Chain defaults and fees</a> · <a href="https://github.com/jesuisjony/whale/blob/main/src/support.ts">Local restrictions</a></dd></div>
+        <div><dt>Permissions</dt><dd><a href="https://github.com/jesuisjony/whale/blob/main/src/config/load.ts">Local limits</a> · <a href="https://github.com/jesuisjony/whale/blob/main/src/gateway/policy.ts">Hosted defaults</a> · <a href="https://github.com/jesuisjony/whale/blob/main/src/gateway/mcp-tools.ts">Hosted tools</a></dd></div>
+        <div><dt>Approval rules</dt><dd><a href="https://github.com/jesuisjony/whale/blob/main/web/src/profiles.ts">Mode names</a> · <a href="https://github.com/jesuisjony/whale/blob/main/src/gateway/mcp-sends.ts">Approval checks</a> · <a href="https://github.com/jesuisjony/whale/blob/main/src/gateway/send-ledger.ts">Recipient checks</a></dd></div>
       </dl>
     </section>
   </main>

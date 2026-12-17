@@ -7,13 +7,12 @@ const html = readFileSync(new URL("index.html", site), "utf8");
 const docs = readFileSync(new URL("docs/index.html", site), "utf8");
 
 test("each hosted setup link has a matching guide and copy target", () => {
-  for (const host of ["grok", "claude", "codex", "mcp"]) {
+  for (const host of ["grok", "claude", "codex", "mcp", "claude-web", "gemini", "hermes", "dot"]) {
     assert.ok(docs.includes(`href="/#setup-${host}"`));
     const guide = html.split(`id="setup-${host}"`)[1].split("</article>")[0];
-    if (host !== "mcp") {
-      const logo = guide.match(/src="\/assets\/logos\/([^"]+)"/)?.[1];
-      assert.ok(logo && readFileSync(new URL("assets/logos/" + logo, site)).length);
-    }
+    assert.equal(guide, docs.split(`id="setup-${host}"`)[1].split("</article>")[0]);
+    const logo = guide.match(/src="\/assets\/logos\/([^"]+)"/)?.[1];
+    assert.ok(logo && readFileSync(new URL("assets/logos/" + logo, site)).length);
     assert.ok(guide.includes(`data-copy-from="copy-${host}"`));
     const snippet = guide.split(`id="copy-${host}">`)[1].split("</pre>")[0];
     assert.ok(snippet.includes("https://app.mywhalewallet.com/mcp"));
@@ -48,4 +47,22 @@ test("onboarding explains provider access, key safety, recovery and license term
     assert.match(page, /backup passkey/i);
     assert.match(page, /href="https:\/\/github\.com\/jesuisjony\/whale\/blob\/main\/LICENSE">MIT License/);
   }
+});
+
+test("hosted setup keeps the supported client commands separate from the local plugin", () => {
+  for (const page of [html, docs]) {
+    assert.doesNotMatch(page, /<details|<summary/i);
+    assert.match(page, /gemini mcp add --transport http whale https:\/\/app\.mywhalewallet\.com\/mcp/);
+    assert.ok(page.includes("/mcp auth whale"));
+    assert.ok(page.includes("Dot profile → Customize → Plugins → Whale"));
+    assert.ok(page.includes("mcp_servers:\n  whale:\n    url: https://app.mywhalewallet.com/mcp\n    auth: oauth"));
+    assert.ok(page.includes("hermes mcp login whale"));
+    for (const [, target] of page.matchAll(/data-copy-from="([^"]+)"/g)) {
+      assert.equal(page.split(`id="${target}"`).length, 2, target);
+    }
+  }
+  assert.ok(docs.includes("hermes plugins install jesuisjony/whale --no-enable\nhermes plugins enable whale\nhermes"));
+  assert.ok(html.includes('aria-label="Choose your agent"'));
+  assert.deepEqual([...html.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]), ["routine", "above", "external"]);
+  assert.ok(html.includes('<output for="example" aria-live="polite">'));
 });

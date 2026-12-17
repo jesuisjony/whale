@@ -256,8 +256,7 @@
 
 .host-btn[aria-current="true"] {
   background: var(--wash);
-  border-color: var(--line);
-  box-shadow: inset 0 0 0 0.5px var(--line);
+  border-color: var(--link);
   color: var(--ink);
 }
 
@@ -1029,7 +1028,7 @@
 .mode-options p {margin-top:16px;line-height:1.55;color:var(--muted)}
 .install .hosts-picker {
   flex-wrap: wrap;
-  scroll-margin-top: 96px;
+  scroll-margin-top: 125px;
   overflow: visible;
   margin-right: 0;
   padding-right: 0;
@@ -1037,7 +1036,7 @@
 
 .install-grid > * { min-width: 0; }
 .guide p { margin: 12px 0 20px; line-height: 1.55; }
-.guide a { text-decoration: underline; text-underline-offset: 3px; }
+.guide a:not(.host-btn) { text-decoration: underline; text-underline-offset: 3px; }
 .guide pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .guide h3 {
   display: flex;
@@ -1059,22 +1058,28 @@
 }
 
 .guide > p { max-width: 72ch; }
-.agent-guides {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr));
-  gap: 32px;
-  margin-top: 32px;
-}
-.agent-guides article { min-width: 0; }
-.agent-guides h3 { font-size: 18px; }
-
 @media (max-width: 380px) {
   .hero .pill-solid { padding-inline: 12px; font-size: 15px; }
 }
 
-@media (max-width: 1079px) {
-  .nav { flex-wrap: wrap; height: auto; padding-block: 12px; gap: 12px; }
-  .nav-links { display: flex; order: 1; width: 100%; justify-content: space-between; gap: 6px; flex-wrap: wrap; font-size: 13px; }
-  .nav .nav-github { display: inline-flex; }
-  section[id], article[id] { scroll-margin-top: 125px; }
+.approval-demo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: center;
+  margin-top: 28px;
+  padding: clamp(16px, 4vw, 32px);
+  border-radius: 24px;
+  background: var(--wash);
 }
+.approval-demo select {
+  max-width: 100%;
+  padding: 12px;
+  font: inherit;
+  color: var(--ink);
+  background: var(--bg);
+  border: 1px solid var(--hairline);
+  border-radius: 12px;
+}
+.approval-demo output { width: 100%; font-size: 20px; line-height: 1.35; }
+.approval-demo small { color: var(--muted); line-height: 1.5; }

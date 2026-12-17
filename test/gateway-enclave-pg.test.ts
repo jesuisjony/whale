@@ -89,7 +89,9 @@ test("expected Turnkey policies follow the wallet's EVM chains and scope Whale's
   const evm = policies.find((policy) => policy.policyName.startsWith("EVM"));
   assert.match(evm?.condition ?? "", /eth\.tx\.chain_id == 42161/);
   assert.match(evm?.condition ?? "", /eth\.tx\.chain_id == 8453 && eth\.tx\.gas <= 1500000 && eth\.tx\.max_fee_per_gas <= 1000000000 /);
-  assert.doesNotMatch(evm?.condition ?? "", /eth\.tx\.chain_id == 1 /);
+  assert.match(evm?.condition ?? "", /eth\.tx\.chain_id == 1 /);
+  const limited = expectedPolicies({ delegateUserId, walletId, solanaAddress: SOLANA, policy: { ...DEFAULT_POLICY, chains: ["base", "arbitrum", "solana"] }, config: DELEGATION });
+  assert.doesNotMatch(limited.find((policy) => policy.policyName.startsWith("EVM"))?.condition ?? "", /eth\.tx\.chain_id == 1 /);
   const l1Chains = expectedPolicies({
     delegateUserId,
     walletId,
@@ -188,10 +190,11 @@ test("an enclave wallet gets its passkey as Turnkey root, then activates only af
 
     const synced = (await app.inject({ method: "GET", url: `/api/wallets/${wallet.id}/enclave/delegation`, headers: user.headers })).json();
     assert.deepEqual([synced.inSync, synced.delegatePolicyIds], [true, ["p0", "p1"]]);
-    await pool.query(`UPDATE policies SET document = jsonb_set(document, '{chains}', '["base", "arbitrum", "solana", "ethereum"]')`);
+    assert.match(JSON.stringify(synced.policies), /eth\.tx\.chain_id == 1 /);
+    await pool.query(`UPDATE policies SET document = jsonb_set(document, '{chains}', '["base", "arbitrum", "solana"]')`);
     const drifted = (await app.inject({ method: "GET", url: `/api/wallets/${wallet.id}/enclave/delegation`, headers: user.headers })).json();
     assert.equal(drifted.inSync, false);
-    assert.match(JSON.stringify(drifted.policies), /eth\.tx\.chain_id == 1 /);
+    assert.doesNotMatch(JSON.stringify(drifted.policies), /eth\.tx\.chain_id == 1 /);
     assert.equal((await app.inject({ method: "POST", url: `/api/wallets/${wallet.id}/enclave/resync`, headers: user.headers, payload: {} })).statusCode, 409);
     state.policies = drifted.policies.map((entry: object, index: number) => ({ ...entry, policyId: `q${index}` }));
     const resynced = await app.inject({ method: "POST", url: `/api/wallets/${wallet.id}/enclave/resync`, headers: user.headers, payload: {} });

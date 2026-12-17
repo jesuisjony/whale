@@ -67,6 +67,16 @@
   <p class="eyebrow">01 — Safety</p>
   <h2 class="display" id="profile-title">You decide what needs approval.</h2>
   <p>Full is the default. All three modes are preview-only during beta. Here’s when a passkey wallet would ask for approval if live sends open.</p>
+  <div class="approval-demo" hidden>
+    <label for="example">Try a request</label>
+    <select id="example">
+      <option value="routine">Swap within your Partial setting</option>
+      <option value="above">Swap above your Partial setting</option>
+      <option value="external">Send to a saved external recipient</option>
+    </select>
+    <output for="example" aria-live="polite"></output>
+    <small>Example only. Assumes the request meets your other rules. Nothing is sent or saved.</small>
+  </div>
   <div class="mode-options">
     <article><h3>Manual</h3><p>Every permitted transaction would need your passkey.</p></article>
     <article><h3>Partial</h3><p>For routine actions, Whale would ask only above the amount you choose.</p></article>
@@ -81,18 +91,10 @@
   <div class="wrap guide">
     <p class="eyebrow">02 — Networks</p>
     <h2 id="networks-title" class="display">Where you can start.</h2>
-    <div class="net-group">
-      <h3>Included in a new wallet</h3>
-      <ul class="chips">
-        <li><span class="chip"><img src="/assets/logos/c-base.webp" alt="" width="32" height="32">Base</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-arbitrum.webp" alt="" width="32" height="32">Arbitrum</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-solana.png" alt="" width="32" height="32">Solana</span></li>
-      </ul>
-      <p>Start here for balances and swap previews. Your wallet permissions determine which actions you can try.</p>
-    </div>
-    <h3>12 networks listed by hosted Whale</h3>
+    <h3 class="net-group">All 12 networks from the start</h3>
+    <p>New hosted wallets include every supported network by default. Your agent can use only the networks you allow. Existing wallets keep their settings.</p>
     <p><span data-networks="hosted">Arbitrum, Base, BNB Chain, Ethereum, HyperEVM, Linea, Monad, Optimism, Polygon, Robinhood, Scroll, Solana</span>.</p>
-    <p>Listing a network doesn’t turn it on. Ethereum requires local opt-in. Monad is off by default locally. Whale still needs to verify fees on Base, Optimism and Scroll before live use.</p>
+    <p>Hosted transactions are previews. Ethereum requires local opt-in. Monad is off by default locally. Whale still needs to verify fees on Base, Optimism and Scroll before live use.</p>
     <h3>Local only</h3>
     <p>Run Whale on your own machine for zkSync previews, native Bitcoin tools and Hyperliquid orders on HyperCore. Hosted perps are unavailable. <a href="/docs/">Network and tool reference</a></p>
   </div>
@@ -110,12 +112,108 @@
     <div class="guide step">
       <h3>2. Connect your agent</h3>
       <p>Model Context Protocol (MCP) connects your agent to Whale’s tools. Follow the instructions for your app, then sign in on Whale, select your wallet and review access.</p>
+      <nav class="hosts-picker" aria-label="Choose your agent"></nav>
       <div class="agent-guides">
-<article id="setup-mcp" class="guide"><h3>ChatGPT or Claude</h3><p>In ChatGPT web, open Settings → Apps → Create and choose OAuth. In Claude, open Customize → Connectors → Add custom connector. Name it Whale and paste this URL. </p><div class="paste-card"><div class="paste-bar"><span class="paste-label">ChatGPT or Claude</span><button class="copy-btn" type="button" data-copy-from="copy-mcp" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-mcp">https://app.mywhalewallet.com/mcp</pre></div></div></article>
-<article id="setup-grok" class="guide"><h3><img class="mono-logo" src="/assets/logos/h-grokbot.svg" alt="" width="24" height="24">Grok Bot</h3><p>Ask Grok Bot to add Whale, or open Connect apps → Add a custom connector → Remote HTTPS. <a href="https://docs.grok.com/grok-bot/computer-and-apps">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Grok Bot</span><button class="copy-btn" type="button" data-copy-from="copy-grok" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-grok">Add Whale as a remote MCP connector at https://app.mywhalewallet.com/mcp. Open the Whale sign-in page for me.</pre></div></div></article>
-<article id="setup-claude" class="guide"><h3><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Code</h3><p>Run in your terminal, then open /mcp in Claude Code and authenticate. <a href="https://code.claude.com/docs/en/mcp">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Claude Code</span><button class="copy-btn" type="button" data-copy-from="copy-claude" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-claude">claude mcp add --transport http whale https://app.mywhalewallet.com/mcp</pre></div></div></article>
-<article id="setup-codex" class="guide"><h3><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">Codex</h3><p>Run both commands in your terminal and sign in through your browser. <a href="https://developers.openai.com/codex/mcp/">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Codex</span><button class="copy-btn" type="button" data-copy-from="copy-codex" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-codex">codex mcp add whale --url https://app.mywhalewallet.com/mcp
-codex mcp login whale</pre></div></div></article>
+        <article id="setup-mcp">
+          <h4><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">ChatGPT</h4>
+          <p>Open <a href="https://chatgpt.com/plugins">ChatGPT Plugins</a> → + → Add custom MCP server. Name it Whale, paste the URL under Connection and choose OAuth. Review access and create the plugin.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Connector URL</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-mcp" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Connector URL</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-mcp">https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-claude-web">
+          <h4><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude</h4>
+          <p>Open Customize → Connectors → Add custom connector. Name it Whale, paste the URL and choose Connect.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Connector URL</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-claude-web" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Connector URL</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-claude-web">https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-codex">
+          <h4><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">Codex</h4>
+          <p>Run both commands in your terminal. Complete sign-in in your browser.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Terminal</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-codex" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Terminal</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-codex">codex mcp add whale --url https://app.mywhalewallet.com/mcp
+codex mcp login whale</pre></div>
+          </div>
+        </article>
+        <article id="setup-claude">
+          <h4><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Code</h4>
+          <p>Run this command in your terminal. In Claude Code, open <code>/mcp</code>, choose Whale and authenticate.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Terminal</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-claude" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Terminal</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-claude">claude mcp add --transport http whale https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-grok">
+          <h4><img class="mono-logo" src="/assets/logos/h-grokbot.svg" alt="" width="24" height="24">Grok Bot</h4>
+          <p>Open Connect apps → Add a custom connector → Remote HTTPS. Name it Whale, paste the URL and sign in.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Connector URL</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-grok" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Connector URL</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-grok">https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-gemini">
+          <h4><img src="/assets/logos/h-gemini-color.svg" alt="" width="24" height="24">Gemini</h4>
+          <p>In your project folder, run this command. Start Gemini CLI there, enter <code>/mcp auth whale</code> and sign in. Check <code>/mcp list</code> for Whale.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Gemini CLI</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-gemini" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Gemini CLI</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-gemini">gemini mcp add --transport http whale https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
+        <article id="setup-hermes">
+          <h4><img class="mono-logo" src="/assets/logos/h-hermesagent.svg" alt="" width="24" height="24">Hermes</h4>
+          <p>Merge this entry into <code>~/.hermes/config.yaml</code>. If you already have a server list, add Whale under it.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Hermes configuration</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-hermes" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Hermes configuration</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-hermes">mcp_servers:
+  whale:
+    url: https://app.mywhalewallet.com/mcp
+    auth: oauth</pre></div>
+          </div>
+          <p>In a new terminal, run the sign-in command. Restart Hermes and check <code>/tools</code>. For the local plugin, see <a href="/docs/#local-hermes">Hermes installation</a>.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Terminal</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-login" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Terminal</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-login">hermes mcp login whale</pre></div>
+          </div>
+        </article>
+        <article id="setup-dot">
+          <h4><img src="/assets/logos/h-dots.svg" alt="" width="24" height="24">Dot</h4>
+          <p>First add Whale in <a href="https://chatgpt.com/plugins">ChatGPT Plugins</a> → + → Add custom MCP server. Enter the URL, select OAuth and create the plugin. On mobile, open your Dot profile → Customize → Plugins → Whale. Review permissions and connect. If Whale is missing, use it in ChatGPT directly.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Connector URL</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-dot" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Connector URL</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-dot">https://app.mywhalewallet.com/mcp</pre></div>
+          </div>
+        </article>
       </div>
     </div>
     <div class="guide step">

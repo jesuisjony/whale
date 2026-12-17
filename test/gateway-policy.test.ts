@@ -9,9 +9,11 @@ function policy(overrides: Partial<WalletPolicy> = {}): WalletPolicy {
   return { ...DEFAULT_POLICY, ...overrides };
 }
 
-test("the default policy parses and hosted chains exclude HyperCore and zkSync", () => {
+test("the default policy includes every hosted network and excludes retired and local-only chains", () => {
   assert.deepEqual(walletPolicySchema.parse(DEFAULT_POLICY), DEFAULT_POLICY);
-  assert.ok(HOSTED_CHAINS.includes("base") && HOSTED_CHAINS.includes("solana"));
+  assert.deepEqual(DEFAULT_POLICY.chains, HOSTED_CHAINS);
+  assert.deepEqual([...HOSTED_CHAINS].sort(), ["arbitrum", "base", "bnb", "ethereum", "hyperevm", "linea", "monad", "optimism", "polygon", "robinhood", "scroll", "solana"]);
+  assert.equal(HOSTED_CHAINS.includes("blast"), false);
   assert.equal(HOSTED_CHAINS.includes("hypercore"), false);
   assert.equal(HOSTED_CHAINS.includes("zksync"), false);
 });
@@ -19,6 +21,7 @@ test("the default policy parses and hosted chains exclude HyperCore and zkSync",
 test("a policy refuses unknown chains, repeats, a daily cap under the per-tx cap, extra keys, and bad addresses", () => {
   const bad = [
     policy({ chains: ["base", "dogechain"] }),
+    policy({ chains: ["blast"] }),
     policy({ chains: ["base", "base"] }),
     policy({ maxTxUsd: 200, dailyUsd: 100 }),
     { ...policy(), unexpected: true },
@@ -31,7 +34,7 @@ test("a policy refuses unknown chains, repeats, a daily cap under the per-tx cap
 });
 
 test("any loosening is a widening, and only tightening is a narrowing", () => {
-  const base = policy({ approvalAboveUsd: 25, destinations: [{ family: "evm", address: EVM, label: "cold" }], tokenAllowlist: [{ chain: "base", address: EVM }] });
+  const base = policy({ chains: ["base", "arbitrum", "solana"], approvalAboveUsd: 25, destinations: [{ family: "evm", address: EVM, label: "cold" }], tokenAllowlist: [{ chain: "base", address: EVM }] });
   assert.equal(changeDirection(base, base), "same");
   const widened: Partial<WalletPolicy>[] = [
     { chains: [...base.chains, "optimism"] },
@@ -65,7 +68,7 @@ test("any loosening is a widening, and only tightening is a narrowing", () => {
 });
 
 test("agent limits must sit inside the wallet policy, and the effective limit is the intersection", () => {
-  const wallet = policy();
+  const wallet = policy({ chains: ["base", "arbitrum", "solana"] });
   const limits = { chains: ["base"], actions: ["swap" as const], maxTxUsd: 20, dailyUsd: 40 };
   assert.equal(limitsWithin(limits, wallet), null);
   assert.match(limitsWithin({ ...limits, chains: ["optimism"] }, wallet) ?? "", /chain/);

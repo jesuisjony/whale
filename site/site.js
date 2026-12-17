@@ -45,6 +45,44 @@ if (chapterLinks.length > 0 && "IntersectionObserver" in window) {
   }
 }
 
-for (const link of document.querySelectorAll("details.menu a")) {
-  link.addEventListener("click", () => link.closest("details")?.removeAttribute("open"));
+const picker = document.querySelector(".hosts-picker");
+if (picker) {
+  const guides = [...document.querySelectorAll(".agent-guides article")];
+  const links = guides.map(guide => {
+    const link = document.createElement("a");
+    link.className = "host-btn";
+    link.href = "#" + guide.id;
+    link.append(...guide.querySelector("h4").cloneNode(true).childNodes);
+    picker.append(link);
+    return link;
+  });
+
+  function showGuide() {
+    const selected = links.find(link => link.hash === location.hash) ?? links[0];
+    for (const [index, link] of links.entries()) {
+      guides[index].hidden = link !== selected;
+      if (link === selected) link.setAttribute("aria-current", "true");
+      else link.removeAttribute("aria-current");
+    }
+    if (location.hash === selected.hash) picker.scrollIntoView({ block: "start" });
+  }
+
+  showGuide();
+  window.addEventListener("hashchange", showGuide);
+}
+
+const demo = document.querySelector(".approval-demo");
+if (demo) {
+  const example = demo.querySelector("select");
+  const results = {
+    routine: "Only Manual would ask for your passkey.",
+    above: "Manual and Partial would ask for your passkey. Full would not.",
+    external: "All three modes would ask for your passkey.",
+  };
+  function preview() {
+    demo.querySelector("output").textContent = results[example.value];
+  }
+  example.addEventListener("change", preview);
+  preview();
+  demo.hidden = false;
 }

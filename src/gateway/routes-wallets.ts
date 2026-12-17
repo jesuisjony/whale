@@ -21,7 +21,7 @@ function notFound(reply: FastifyReply) {
 }
 
 export function registerWalletRoutes(app: FastifyInstance, pool: pg.Pool, passkeyWalletsConfigured: boolean): void {
-  app.get("/api/meta", async () => ({ passkeyWalletsConfigured, hostedChains: HOSTED_CHAINS.filter((chain) => chain !== "blast"), actions: ACTIONS, levels: LEVELS, availableLevels: AVAILABLE_LEVELS }));
+  app.get("/api/meta", async () => ({ passkeyWalletsConfigured, hostedChains: HOSTED_CHAINS, actions: ACTIONS, levels: LEVELS, availableLevels: AVAILABLE_LEVELS }));
 
   app.get("/api/wallets", async (request, reply) => {
     const session = await requireSession(pool, request, reply);

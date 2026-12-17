@@ -47,7 +47,7 @@ The [GitHub deployment record](https://api.github.com/repos/jesuisjony/whale/dep
 
 At `0a7985a` the gateway filters Blast from that list. The dashboard still uses the metadata. The PostgreSQL onboarding test checks the gateway response against a new wallet's default policy. The retired-network test checks historical chain lookup.
 
-For staging, record the gateway and dashboard revisions separately. Check that the public metadata and network picker omit Blast. Pair an agent with its first test wallet and compare the offered networks with Base, Arbitrum and Solana in the default policy. Confirm historical Blast records remain readable. Record redacted results and private evidence references without pairing codes or account identifiers. Do not sign or enable live operation.
+For staging, record the gateway and dashboard revisions separately. Check that the public metadata and network picker omit Blast. Pair an agent with its first test wallet and compare its initial policy with the full supported list returned by the gateway. Confirm historical Blast records remain readable. Record redacted results and private evidence references without pairing codes or account identifiers. Do not sign or enable live operation.
 
 ## Dec 17 go-live runbook
 
