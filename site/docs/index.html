@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Docs: install Whale and compare it</title>
-<meta name="description" content="Install Whale in any agent host, connect to the hosted gateway, compare it with MetaMask, Phantom and PayBox, and read the safety model.">
+<meta name="description" content="Connect an agent to Whale, check balances and quotes, and understand wallet permissions. Hosted swaps, transfers and bridges are previews during beta.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -32,7 +32,7 @@
       <a href="/#compare">Compare</a>
       <a href="/#networks">Networks</a>
       <a href="/#install">Install</a>
-      <a href="/#hosts">Hosts</a>
+      <a href="#tools">Tools</a>
       <a href="/#contribute">Contribute</a>
     </div>
     <div class="nav-end">
@@ -71,8 +71,8 @@
     </ol>
     <p class="docs-group">Reference</p>
     <ol>
-      <li><a href="/#networks"><span>3</span>Networks</a></li>
-      <li><a href="/#hosts"><span>4</span>Hosts</a></li>
+      <li><a href="#networks" data-chapter-link><span>3</span>Networks</a></li>
+      <li><a href="#tools" data-chapter-link><span>4</span>Tools</a></li>
       <li><a href="#safety-model" data-chapter-link><span>5</span>Safety model</a></li>
       <li><a href="/#contribute"><span>6</span>Contributing</a></li>
     </ol>
@@ -84,42 +84,17 @@
     <section id="install" class="chapter" aria-labelledby="install-title">
       <p class="chapter-label">chapter 01</p>
       <h1 id="install-title">Install</h1>
-      <p class="lede">Use the <a href="/#install">hosted setup picker</a> for a connection without a local build. Hosted transactions are previews during beta.</p>
-      <h2 class="step"><span>1.1</span>Connect your agent</h2>
-      <ul><li><a href="/#setup-grok">Grok Bot</a> — Ask Grok Bot to add Whale, or open Connect apps → Add a custom connector → Remote HTTPS.</li>
-<li><a href="/#setup-dots">Dots</a> — In ChatGPT web, use Settings → Apps → Create with OAuth. Scan tools and create the app. Check Customize → Plugins on your dot. Only continue if Whale appears. Workspace approval may be required.</li>
-<li><a href="/#setup-duet">Claude Duet</a> — In Claude, open Customize → Connectors → Add custom connector. Name it Whale, enter the URL and choose automatic registration. Connect, then reopen Duet and check for Whale.</li>
-<li><a href="/#setup-muse">Meta Muse</a> — Ask Muse to create a custom connector. Availability varies. Only sign in on Whale’s site.</li>
-<li><a href="/#setup-hermes">Hermes</a> — Merge the whale entry into mcp_servers in ~/.hermes/config.yaml. Restart Hermes, complete OAuth and check /tools.</li>
-<li><a href="/#setup-gemini">Gemini</a> — Gemini Enterprise Workflow Builder requires an administrator to register the remote MCP server. In the agent step, choose Tools &amp; Integrations → Whale → Authorize if available. Personal Gemini support is unverified.</li>
-<li><a href="/#setup-claude">Claude Code</a> — Run in your terminal, then open /mcp in Claude Code and authenticate.</li>
-<li><a href="/#setup-codex">Codex</a> — Run both commands in your terminal and sign in through your browser.</li>
-<li><a href="/#setup-mcp">Other MCP</a> — Add Whale as a Streamable HTTP server in a client that supports OAuth and dynamic client registration.</li>
-</ul>
-      <p>Sign in with your passkey or Google on Whale’s site. Create or select a wallet. Review permissions and approve only the intended agent. Ask it to call <code>wallet_status</code> to check available networks. Read about <a href="#account-safety">account safety</a> before connecting.</p>
-      <h2 class="step"><span>1.2</span>Local plugins and skills</h2>
-      <p>For local setup, follow the <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">installation guide</a>. Local MCP defaults to dry-run. These packages are separate from hosted connectors.</p>
-      <div class="table-scroll" tabindex="0" role="region" aria-label="Host manifests, scrolls sideways">
-        <table class="host-table">
-          <thead>
-            <tr><th scope="col">Host</th><th scope="col">Manifest</th><th scope="col">Loads</th></tr>
-          </thead>
-          <tbody>
-            <tr><td><span class="host-cell"><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Code</span></td><td>.claude-plugin/plugin.json</td><td>plugin.json mcpServers + skills/</td></tr>
-            <tr><td><span class="host-cell"><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">Codex</span></td><td>.codex-plugin/plugin.json</td><td>.mcp.json + skills/</td></tr>
-            <tr><td><span class="host-cell"><img class="mono-logo" src="/assets/logos/h-grok.png" alt="" width="24" height="24">Grok</span></td><td>.grok-plugin/plugin.json</td><td>.mcp.json + skills/</td></tr>
-            <tr><td><span class="host-cell"><img src="/assets/logos/h-meta-color.png" alt="" width="24" height="24">Muse</span></td><td>.muse-plugin/plugin.json</td><td>plugin.json mcpServers + skills/</td></tr>
-            <tr><td><span class="host-cell"><img class="mono-logo" src="/assets/logos/h-nousresearch.png" alt="" width="24" height="24">Hermes</span></td><td>plugin.json</td><td>mcp.json + skills/</td></tr>
-          </tbody>
-        </table>
-      </div>
-
-      <h2 class="step"><span>1.3</span>Hosted gateway</h2>
-      <p class="lede gateway-lede">No clone. Sign in to the dashboard with a passkey (Google as first-time fallback), connect MCP OAuth clients with only the URL, authorize headless terminals by device code (whale login, whale logout, whale whoami), or send an agent key as Authorization: Bearer whale_…. The Agents page shows each agent's sign-in method (api_key, oauth, device_code). Hosted tools include set_limits (to lower caps only) and dry-run bridge planning. Sends through the gateway are dry-run during beta.</p>
-      <div class="cmd"><code id="cmd-hosted">claude mcp add --transport http whale https://app.mywhalewallet.com/mcp</code><button class="cmd-copy" type="button" data-copy-from="cmd-hosted" aria-label="Copy the hosted gateway command" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg></button></div>
+      <p class="lede">Whale connects your agent to a wallet through the Model Context Protocol (MCP). You can check balances and get quotes. Hosted swaps, transfers and bridges are previews during beta. No deposit is needed to test the connection.</p>
+      <h2 class="step"><span>1.1</span>Create a wallet</h2>
+      <p class="lede">Sign in to <a href="https://app.mywhalewallet.com/wallets">Whale</a>, name your wallet and select the actions you want to preview. New to Whale? Choose <strong>Create wallet</strong> and follow the passkey prompts. Turnkey holds the signing key and you control access with your passkey. Choose <strong>Use your own signer</strong> only if you run <code>whale-signer</code> on your own machine.</p>
+      <h2 class="step"><span>1.2</span>Connect your agent</h2>
+      <p class="lede">Follow the setup instructions for <a href="/#setup-grok">Grok Bot</a>, <a href="/#setup-claude">Claude Code</a>, <a href="/#setup-codex">Codex</a> or <a href="/#setup-mcp">ChatGPT and Claude on the web</a>. For another MCP client, add this Streamable HTTP server with OAuth and dynamic client registration.</p>
+      <div class="cmd"><code id="cmd-hosted">https://app.mywhalewallet.com/mcp</code><button class="cmd-copy" type="button" data-copy-from="cmd-hosted" aria-label="Copy the hosted server URL" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg></button></div>
+      <p class="lede">Sign in on Whale’s site. Select your wallet, check the agent name and approve only the permissions it needs. See <a href="#account-safety">account safety</a> before granting access.</p>
+      <h2 class="step"><span>1.3</span>Test it</h2>
       <div class="callout">
         <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield-check"/></svg>
-        <p>Defaults are safe. The local MCP is dry-run by default, caps are optional until you set them with the caps tool (whale caps set|show|clear) or env vars, and no step ever asks for a seed phrase.</p>
+        <p>Ask your agent to “Call <code>wallet_status</code> and tell me which networks I can use. Don’t send anything.” Look for <code>dry_run</code> and the networks under <code>limits.chains</code>. If a network is missing, check both the wallet policy and the agent permissions.</p>
       </div>
     </section>
 
@@ -132,106 +107,34 @@
       <caption class="visually-hidden">How agents connect and how you control spending</caption>
       <thead><tr><th scope="col">Wallet</th><th scope="col">Agent connection</th><th scope="col">Spending controls</th></tr></thead>
       <tbody>
-        <tr><th scope="row">Whale</th><td>Local or hosted MCP</td><td>Set limits per request and per day. Hosted transfers are previews only.</td></tr>
+        <tr><th scope="row">Whale</th><td>Local or hosted MCP</td><td>Hosted limits start in place. Your agent can only lower them. Local limits are optional.</td></tr>
         <tr><th scope="row">MetaMask</th><td>Agent Wallet CLI and skills</td><td>Choose an approval mode and set daily limits.</td></tr>
         <tr><th scope="row">Phantom</th><td>Phantom MCP server</td><td>Check your wallet for available spending limits.</td></tr>
         <tr><th scope="row">PayBox</th><td>Plugin and hosted MCP</td><td>Choose which actions to allow and when to require approval.</td></tr>
       </tbody>
     </table>
-    <p class="footnote">MCP connects an AI assistant to wallet tools. <a href="https://github.com/jesuisjony/whale/blob/206b9ba1c0a266b4a28f477191ed87085c9677e2/site/index.html">Archived feature comparison</a></p>
-    <details class="wallet-info">
-      <summary>How we compare Whale and PayBox</summary>
-      <p>These checks cover how agents connect, find tools and recover from errors. We haven’t run them side by side for this release.</p>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">
-      <table class="compare">
-        <caption class="visually-hidden">Whale compared with PayBox</caption>
-        <colgroup><col class="label-col"><col class="whale-col"><col><col><col></colgroup>
-        <thead>
-          <tr>
-            <td class="sticky"></td>
-            <th scope="col" class="whale">Whale</th>
-            <th scope="col">PayBox</th>
-            <th scope="col">Action</th>
-            <th scope="col">Check</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Connect</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>Start</td>
-            <td>Reply</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Discover tools</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Names</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Inspect inputs</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Schemas</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Find a quote tool</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Quote</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Find a balance tool</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Balance</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Reject unknown tool</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>Call</td>
-            <td>Error</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Recover after error</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Same set</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Reconnect</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>Restart</td>
-            <td>Same set</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="swipe-hint" aria-hidden="true">swipe for task details →</p>
-
-      <p><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Run the checks yourself</a></p>
-    </details>
-    <details class="wallet-info">
-      <summary>What can my agent do?</summary>
-      <p>Use hosted Whale to check balances and get quotes. Swaps, transfers and bridges are previews. Transfers and bridges need an approved destination. Your agent can lower spending limits but cannot raise them.</p>
-      <p>Run Whale locally for paper trading, perpetuals tools and native Bitcoin tools. Local previews are on by default.</p>
-    <p><strong>Local</strong> · <span data-tools="local">balance, binance_perp, bitcoin_wallet, bridge, caps, find_token, perp, perp_cancel, perp_positions, portfolio, quote, ready, send_bitcoin, swap, transfer, verify_tx, wallet_status</span></p>
-    <p><strong>Hosted</strong> · <span data-tools="hosted">balance, bridge, cancel_request, deposit_address, network_costs, pending_requests, quote, set_limits, swap, transfer, wallet_status, x402_quote</span></p>
-    </details>
-    <details class="wallet-info">
-      <summary>Why is live trading off?</summary>
-      <p>Live trading is off while the <a href="https://github.com/jesuisjony/whale/issues/80">security review</a> continues. Hosted perps are unavailable. Whale blocks <a href="https://github.com/jesuisjony/whale/issues/187">LI.FI swaps</a> when it cannot verify delivery to the intended recipient.</p>
-      <p><a href="https://github.com/jesuisjony/whale/issues/191">Resolved accounting issue</a> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">Open issues</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">Test coverage</a></p>
-    </details>
       </div>
+    </section>
+
+    <section id="networks" class="chapter" aria-labelledby="networks-title">
+      <p class="chapter-label">chapter 03</p>
+      <h2 id="networks-title">Networks</h2>
+      <p class="lede">The hosted <a href="https://app.mywhalewallet.com/api/meta">network list</a> contains 12 networks. It describes what you can choose in a policy. It does not guarantee a route or a live send.</p>
+      <p class="lede"><span data-networks="hosted">Arbitrum, Base, BNB Chain, Ethereum, HyperEVM, Linea, Monad, Optimism, Polygon, Robinhood, Scroll, Solana</span></p>
+      <dl class="claims">
+        <div><dt>Available by default</dt><dd>New hosted wallets start with Base, Arbitrum and Solana. Your agent can use only networks allowed by both its permissions and the wallet policy.</dd></div>
+        <div><dt>Restrictions</dt><dd>Base, Optimism and Scroll still need review before live use because Turnkey cannot check the separate Ethereum data fee. Ethereum requires local opt-in. Monad is disabled by default locally.</dd></div>
+        <div><dt>Local only</dt><dd>zkSync defaults to previews. HyperCore tools cover Hyperliquid perpetuals. Native Bitcoin has separate wallet and send tools. None of these is on the hosted list.</dd></div>
+      </dl>
+    </section>
+
+    <section id="tools" class="chapter" aria-labelledby="tools-title">
+      <p class="chapter-label">chapter 04</p>
+      <h2 id="tools-title">Tools</h2>
+      <p class="lede">Hosted transfers and bridges require a saved recipient. Swaps also support paper trading. Hosted perps are unavailable. <code>x402_quote</code> reads payment options and pays nothing.</p>
+      <p class="lede">For a local installation, follow the <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">plugin guide</a>. Local MCP starts in dry-run mode.</p>
+      <p class="lede"><strong>Local</strong> · <span data-tools="local">balance, binance_perp, bitcoin_wallet, bridge, caps, find_token, perp, perp_cancel, perp_positions, portfolio, quote, ready, send_bitcoin, swap, transfer, verify_tx, wallet_status</span></p>
+      <p class="lede"><strong>Hosted</strong> · <span data-tools="hosted">balance, bridge, cancel_request, deposit_address, network_costs, pending_requests, quote, set_limits, swap, transfer, wallet_status, x402_quote</span></p>
     </section>
 
     <section id="safety-model" class="chapter" aria-labelledby="safety-title">
@@ -239,29 +142,29 @@
       <h2 id="safety-title">Safety model</h2>
       <h3 id="account-safety">Account safety</h3>
       <dl class="claims">
-        <div><dt>Security</dt><dd>Check the agent name and the destination before you approve a connection. If you see unfamiliar activity, open the <a href="https://app.mywhalewallet.com/wallets">dashboard</a> and freeze the affected wallet.</dd></div>
+        <div><dt>Security</dt><dd>Check the agent name and its permissions before you approve a connection. If you see unfamiliar activity, open the <a href="https://app.mywhalewallet.com/wallets">dashboard</a> and freeze the affected wallet.</dd></div>
         <div><dt>Privacy</dt><dd>Your agent provider can see tool results, including balances and public addresses. Never share private keys, recovery phrases, or sign-in codes in chat.</dd></div>
-        <div><dt>Recovery</dt><dd>Before you lose access, open <a href="https://app.mywhalewallet.com/settings">Settings</a> and choose <strong>Add backup passkey</strong> on another device. For enclave wallets, choose <strong>Add backups to every enclave</strong>. If you lose your first device, sign in with the backup. Neither Whale nor Turnkey can restore a lost passkey.</dd></div>
+        <div><dt>Recovery</dt><dd>Before you lose access, open <a href="https://app.mywhalewallet.com/settings">Settings</a> and choose <strong>Add backup passkey</strong> on another device. For passkey wallets, choose <strong>Add backups to every enclave</strong>. If you lose your first device, sign in with the backup. Neither Whale nor Turnkey can restore a lost passkey.</dd></div>
         <div><dt><a href="https://github.com/jesuisjony/whale/blob/main/LICENSE">MIT License</a></dt><dd>You can use, modify, and distribute Whale. Include the copyright and permission notices with copies or substantial portions of the software. Whale comes without a warranty.</dd></div>
       </dl>
-      <h3>Execution safeguards</h3>
-      <p class="lede">What stops a send, and where in the code it happens. Each line links to the code on main at the commit this page was checked against (a4849b7).</p>
+      <h3 class="step">Limits and approvals</h3>
+      <p class="lede">Local limits are optional and off until you set them. Hosted wallets start with per-request and daily limits. The hosted <code>set_limits</code> tool can only lower your agent’s limits. The stricter of the wallet and agent limits applies.</p>
+      <p class="lede">Full is the default. All three modes are preview-only during beta. Changing the mode cannot enable live sends. If live sends open, these rules will apply to eligible requests.</p>
       <dl class="claims">
-        <div><dt>Dry-run by default and stateless paper mode</dt><dd>swap, transfer, bridge, perp, perp_cancel, binance_perp and send_bitcoin default to dry_run and sign nothing unless the caller asks for live (live on-chain/HyperCore sends and dry-run Hyperliquid perp previews need whale-signer, whose refusal is final). swap (mode: "paper" or CLI swap --paper), perp, perp_cancel and binance_perp also offer explicit stateless paper mode: simulated fills, cancels or margin updates with venue checks and no signer, credentials, ledger or PnL. Hosted sends stay dry-run until hosted live opens.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/mcp-server.ts#L42">mcp-server.ts:42</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/cli.ts#L42">cli.ts:42</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/gateway/mcp-tools.ts#L123">gateway/mcp-tools.ts:123</a></span></dd></div>
-        <div><dt>Optional caps and hosted set_limits</dt><dd>Whale has no caps by default (#262): MAX_USD_PER_TRADE, DAILY_USD_CAP, MAX_PERP_LEVERAGE and every other cap are unlimited until set. Users set or clear caps through the MCP caps tool or CLI (whale caps set|show|clear) or env vars; the stricter of env and saved caps wins. Hosted wallet_status reports remainingTodayUsd, and hosted set_limits can only lower or keep an agent's caps (raising or clearing requires the dashboard with a passkey and a 24-hour wait).<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/caps-command.ts#L63">caps-command.ts:63</a> (#262) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/gateway/mcp-tools.ts#L125">gateway/mcp-tools.ts:125</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/gateway/mcp-tools.ts#L148">mcp-tools.ts:148</a></span></dd></div>
-        <div><dt>A sent BTC spend keeps counting</dt><dd>If the spend journal fails to commit after a Bitcoin send, the row stays reserved with its txid, so reconciliation can finish it. A TLA+ model checks the spend_journal cap across restarts and retries.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/bitcoin/send.ts#L52">bitcoin/send.ts:52</a> (#173, #192) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/.cursor/skills/spend-cap-model/SpendCap.tla">SpendCap.tla</a> (#199)</span></dd></div>
-        <div><dt>Hyperliquid perps</dt><dd>Read positions, margin, funding and open orders with perp_positions. Trade with perp: IOC or resting GTC limits (tif: "Gtc" with limitPx), reduceOnly (capped to the opposing open position), attached or standalone reduce-only SL/TP trigger orders (normalTpsl and positionTpsl), stateless mode: "paper", and perp_cancel (zero spend charge). Both TypeScript and Rust signers check every action before signing. MAX_PERP_LEVERAGE and USD caps are optional (unlimited when unset). When the signing key trades for another account, Whale verifies it is an approved agent. Orders under Hyperliquid's 10 USD venue minimum are refused before signing, in dry-run and paper too.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/local-perps.ts#L41">local-perps.ts:41</a> (#306, #309) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/signing-policy/hypercore.ts#L60">signing-policy/hypercore.ts:60</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/hyperliquid.ts#L174">hyperliquid.ts:174</a> (#195) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/limits.ts#L36">limits.ts:36</a> (#211)</span></dd></div>
-        <div><dt>Binance USDT-M perps</dt><dd>A separate binance_perp MCP tool handles Binance USDT-M perpetual futures: read actions (exchange_info, mark_price, position_mode, position_risk, open_orders, open_algo_orders, user_trades, get_order) and write actions (set_margin_leverage, MARKET/LIMIT order with optional reduceOnly, reduce-only STOP_MARKET/TAKE_PROFIT_MARKET algo_order on MARK_PRICE, cancel, cancel_algo). Default mode is dry_run; explicit stateless mode: "paper" simulates orders (with venue rounding and minNotional checks), algo orders, cancels and margin updates without credentials or a ledger; mode: "live" requires WHALE_BROADCAST=true plus BINANCE_FUTURES_API_KEY and BINANCE_FUTURES_API_SECRET and enforces one-way position mode.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/binance-futures/tool.ts#L16">binance-futures/tool.ts:16</a> (#310)</span></dd></div>
-        <div><dt>Portfolio, token lookup, preflight and tx verification</dt><dd>portfolio reads native and token balances across every enabled chain in one call; find_token resolves symbols from Whale's verified registry first, then LI.FI or Jupiter; ready (and ready --fix) checks gas, balance, allowances, allowlists and caps before a send; verify_tx confirms EVM, Solana and Bitcoin transactions on-chain.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/mcp-server.ts#L51">mcp-server.ts:51</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/find-token.ts#L132">find-token.ts:132</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/readiness.ts#L16">readiness.ts:16</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/verify-tx.ts#L51">verify-tx.ts:51</a></span></dd></div>
-        <div><dt>Native Bitcoin</dt><dd>Hold, receive and send BTC under the same optional USD caps. send_bitcoin pays only addresses in BITCOIN_WITHDRAW_ADDRESSES. No tool trades BTC.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/bitcoin/send.ts#L92">bitcoin/send.ts:92</a> (#155)</span></dd></div>
-        <div><dt>LI.FI swaps</dt><dd>On Ethereum, Optimism, zkSync, Base and Arbitrum, a LI.FI swap signs only when ROUTER_ALLOWLIST_JSON lists the LI.FI diamond, a self-hosted whale-signer's policy file lists it too, and every swap step calls a router in the LI.FI step table. A script generates that table for both signers from the diamond's on-chain allowlist, and CI compares it with the chains on matching pull requests, on main and daily.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/signing-policy/lifi-targets.ts#L3">lifi-targets.ts:3</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/signer/src/lifi_targets.rs#L3">lifi_targets.rs:3</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/.github/workflows/lifi-step-targets.yml#L53">lifi-step-targets.yml:53</a> (#183)</span></dd></div>
-        <div><dt>Bridges</dt><dd>Both signers can sign a live LI.FI AcrossV4 bridge under a decoding rule, and swap-then-bridge steps pass the same LI.FI step table. Local MCP bridge and CLI bridge --live sign live LI.FI or Across routes through whale-signer (Relay is quote-only), obeying MAX_BRIDGE_USD, DAILY_BRIDGE_USD_CAP and MAX_BRIDGE_FEE_BPS when set. The hosted gateway also exposes bridge planning (dry-run), ranking LI.FI, Across and Relay quotes inside agent and wallet limits.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/local-bridge.ts#L44">local-bridge.ts:44</a> (#222) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/cli.ts#L65">cli.ts:65</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/gateway/mcp-tools.ts#L103">gateway/mcp-tools.ts:103</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/signing-policy/bridge-terms.ts#L25">signing-policy/bridge-terms.ts:25</a> (#182)</span></dd></div>
-        <div><dt>Auth: passkey, device code and agent sign-in method</dt><dd>Owners sign in to the dashboard with a passkey (Google fallback) and approve sends above their threshold with a passkey. Headless CLI hosts use OAuth device code via whale login, revoke with whale logout, and inspect the active session with whale whoami. Each agent's sign-in method (api_key, oauth, device_code) is recorded and displayed on the Agents page.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/gateway/routes-auth.ts#L73">routes-auth.ts:73</a> · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/cli.ts#L196">cli.ts:196</a> (#300) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/web/src/pages/Agents.tsx">Agents.tsx</a> (#304)</span></dd></div>
-        <div><dt>Outside text stays outside</dt><dd>RPC failures, Hyperliquid rejections and Bitcoin indexer errors reach the agent in Whale's own words. A rejection in an unknown form reads “reason not in a known Hyperliquid format” or “reason not in a known bitcoind format”.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/rpc-reason.ts#L60">rpc-reason.ts:60</a> (#193) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/hyperliquid.ts#L406">hyperliquid.ts:406</a> (#178) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/bitcoin/esplora.ts#L83">esplora.ts:83</a> (#204)</span></dd></div>
-        <div><dt>Support tiers</dt><dd>SUPPORT_TIERS refuses a chain name it doesn't know at boot. Local live sends obey each chain's tier: zkSync defaults to dry-run and Monad to disabled.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/support.ts#L20">support.ts:20</a> (#189) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/local-sends.ts#L77">local-sends.ts:77</a> (#177) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/support.ts#L6">support.ts:6</a></span></dd></div>
-        <div><dt>Base, Optimism and Scroll in the enclave</dt><dd>The hosted policy includes L2 gas limits. Legacy delegations and residual L1 fee risk still require human review. Blast is retired. Its network identifier remains readable in historical records.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/src/signing-policy/turnkey.ts#L84">signing-policy/turnkey.ts:84</a> (#194)</span></dd></div>
-        <div><dt>No seed phrase, ever</dt><dd>Keys stay in the signer. No prompt, tool or skill asks for a mnemonic.</dd></div>
-        <div><dt>How it is checked</dt><dd>./scripts/verify.sh (run by CI) runs pnpm run check, smoke tests and Rust fmt/clippy/tests. The verify-whale skill drives the MCP server, the CLI and the executor in dry-run. A test keeps every tracked file clear of the Hermes install scan's high and critical patterns.<span class="cite"><a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/.cursor/skills/verify-whale/SKILL.md">verify-whale</a> (#198) · <a href="https://github.com/jesuisjony/whale/blob/a4849b7b13b35ee2866b4b8b4da18a8872eb75ec/test/host-manifests.test.ts#L201">host-manifests.test.ts:201</a> (#200)</span></dd></div>
+        <div><dt>Manual</dt><dd>Whale asks for your approval every time.</dd></div>
+        <div><dt>Partial</dt><dd>Whale asks for approval above the amount you choose.</dd></div>
+        <div><dt>Full</dt><dd>Whale does not ask for extra approval based on size. Your limits and other rules still apply.</dd></div>
+      </dl>
+      <p class="lede">In every mode, a live send to an external recipient always requires your passkey, even when the recipient is saved.</p>
+      <h3 class="step">Why is live trading off?</h3>
+      <p class="lede">Hosted sends stay in preview while we check that approvals, signing and delivery to the intended recipient work safely together.</p>
+      <p class="lede"><a href="https://github.com/jesuisjony/whale/issues/80">Security review</a> · <a href="https://github.com/jesuisjony/whale/issues/187">Delivery checks</a> · <a href="https://github.com/jesuisjony/whale/issues/191">Resolved accounting issue</a> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">Open issues</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">Test coverage</a></p>
+      <h3 class="step">Source reference</h3>
+      <p class="lede">Checked against <a href="https://github.com/jesuisjony/whale/commit/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7">45d873d</a> on main.</p>
+      <dl class="claims">
+        <div><dt>Networks</dt><dd><a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/routes-wallets.ts">Hosted metadata</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/chains.ts">Chain defaults and fees</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/support.ts">Local restrictions</a></dd></div>
+        <div><dt>Permissions</dt><dd><a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/config/load.ts">Local limits</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/policy.ts">Hosted defaults</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/mcp-tools.ts">Hosted tools</a></dd></div>
+        <div><dt>Approval rules</dt><dd><a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/web/src/profiles.ts">Mode names</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/mcp-sends.ts">Approval checks</a> · <a href="https://github.com/jesuisjony/whale/blob/45d873d7ad2f39d6942c7fc04f7b7579da3f61b7/src/gateway/send-ledger.ts">Recipient checks</a></dd></div>
       </dl>
     </section>
   </main>

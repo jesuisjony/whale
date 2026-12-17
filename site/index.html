@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Whale: a wallet your agents can actually use</title>
-<meta name="description" content="Open-source MCP wallet for AI agents. Quote, swap, paper-trade, bridge, transfer, trade Hyperliquid and Binance USDT-M perps, and hold and send native BTC across 15 networks, dry-run by default, with optional per-trade and daily USD caps.">
+<meta name="description" content="Whale is an open-source wallet for AI agents. Check balances, get quotes and preview swaps, transfers and bridges. Hosted transactions cannot move funds during beta.">
 <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
@@ -18,10 +18,8 @@
 <link rel="preload" href="/fonts/Geist-Variable.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="/styles.css">
 <link rel="stylesheet" href="/landing.css">
-<link rel="stylesheet" href="/motion.css">
 <script src="/theme.js"></script>
 <script src="/site.js" defer></script>
-  <script src="/breach.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main">Skip to content</a>
@@ -30,36 +28,17 @@
   <nav class="wrap nav" aria-label="Main">
     <a class="logo" href="/"><img class="logo-for-light" src="/assets/whale-logo.svg" alt="Whale" width="107" height="40"><img class="logo-for-dark" src="/assets/whale-logo-light.svg" alt="Whale" width="107" height="40"></a>
     <div class="nav-links">
-      <a href="#compare">Compare</a>
+      <a href="#profiles">Safety</a>
       <a href="#networks">Networks</a>
-      <a href="#install">Install</a>
-      <a href="#hosts">Hosts</a>
-      <a href="#contribute">Contribute</a>
+      <a href="#install">Get started</a>
+      <a href="#compare">Compare</a>
+      <a href="/docs/">Docs</a>
     </div>
     <div class="nav-end">
       <a class="pill pill-line pill-sm nav-signin" href="https://app.mywhalewallet.com/wallets">Sign in</a>
       <a class="pill pill-line pill-sm nav-github github-icon" href="https://github.com/jesuisjony/whale" aria-label="Whale on GitHub">
         <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg>
       </a>
-      <button class="theme-toggle" type="button" data-theme-toggle aria-pressed="false" aria-label="Dark theme">
-        <svg class="icon icon-moon" aria-hidden="true"><use href="/assets/icons.svg#moon"/></svg>
-        <svg class="icon icon-sun" aria-hidden="true"><use href="/assets/icons.svg#sun"/></svg>
-      </button>
-      <details class="menu">
-        <summary aria-label="Menu">
-          <svg class="icon icon-open" aria-hidden="true"><use href="/assets/icons.svg#list"/></svg>
-          <svg class="icon icon-close" aria-hidden="true"><use href="/assets/icons.svg#x"/></svg>
-        </summary>
-        <div class="menu-links">
-          <a href="#compare">Compare</a>
-          <a href="#networks">Networks</a>
-          <a href="#install">Install</a>
-          <a href="#hosts">Hosts</a>
-          <a href="#contribute">Contribute</a>
-          <a href="/docs/">Docs</a>
-          <a href="https://github.com/jesuisjony/whale">GitHub</a>
-        </div>
-      </details>
     </div>
   </nav>
 </header>
@@ -69,206 +48,81 @@
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="badge"><span class="dot" aria-hidden="true"></span>open source · MCP · 15 networks</p>
-      <h1 id="hero-title" class="display">A wallet your<br> agents can<br> actually use.</h1>
-      <p class="lede">Connect your agent to check balances, compare quotes and preview transfers across networks. You choose the wallet and permissions. Hosted transactions are previews during beta.</p>
+      <p class="badge"><span class="dot" aria-hidden="true"></span>Open source · Hosted beta</p>
+      <h1 id="hero-title" class="display">A wallet for<br> your AI agent.</h1>
+      <p class="lede">You control the funds. Your agent can check balances, get quotes and preview swaps, transfers and bridges. During beta, hosted transactions are previews only. No money moves.</p>
       <div class="actions">
-        <a class="pill pill-solid" href="#install">Connect your agent<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a>
+        <a class="pill pill-solid" href="#install">Get started in 3 steps<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a>
         <a class="pill pill-line github-icon" href="https://github.com/jesuisjony/whale" aria-label="Whale on GitHub"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg></a>
       </div>
     </div>
     <figure class="hero-art">
       <img src="/assets/whale.svg" width="640" height="420" alt="Pencil sketch of a whale breaching out of the sea, pectoral fins raised, spray falling around it.">
-      <canvas width="1280" height="840" aria-hidden="true" hidden></canvas>
-      <button class="breach-toggle" type="button" aria-label="Pause whale animation" hidden>Ⅱ</button>
     </figure>
   </div>
 </section>
 
-<section id="compare" class="section" aria-labelledby="compare-title">
-  <div class="wrap">
-    <p class="eyebrow">01 — compare</p>
-    <h2 id="compare-title" class="display">Compare agent wallets.</h2>
 
-    <p>Whale lets your agent check balances, compare quotes and preview transfers without moving funds.</p>
-    <table class="wallet-options">
-      <caption class="visually-hidden">How agents connect and how you control spending</caption>
-      <thead><tr><th scope="col">Wallet</th><th scope="col">Agent connection</th><th scope="col">Spending controls</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Whale</th><td>Local or hosted MCP</td><td>Set limits per request and per day. Hosted transfers are previews only.</td></tr>
-        <tr><th scope="row">MetaMask</th><td>Agent Wallet CLI and skills</td><td>Choose an approval mode and set daily limits.</td></tr>
-        <tr><th scope="row">Phantom</th><td>Phantom MCP server</td><td>Check your wallet for available spending limits.</td></tr>
-        <tr><th scope="row">PayBox</th><td>Plugin and hosted MCP</td><td>Choose which actions to allow and when to require approval.</td></tr>
-      </tbody>
-    </table>
-    <p class="footnote">MCP connects an AI assistant to wallet tools. <a href="https://github.com/jesuisjony/whale/blob/206b9ba1c0a266b4a28f477191ed87085c9677e2/site/index.html">Archived feature comparison</a></p>
-    <details class="wallet-info">
-      <summary>How we compare Whale and PayBox</summary>
-      <p>These checks cover how agents connect, find tools and recover from errors. We haven’t run them side by side for this release.</p>
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table, scrolls sideways">
-      <table class="compare">
-        <caption class="visually-hidden">Whale compared with PayBox</caption>
-        <colgroup><col class="label-col"><col class="whale-col"><col><col><col></colgroup>
-        <thead>
-          <tr>
-            <td class="sticky"></td>
-            <th scope="col" class="whale">Whale</th>
-            <th scope="col">PayBox</th>
-            <th scope="col">Action</th>
-            <th scope="col">Check</th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Connect</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>Start</td>
-            <td>Reply</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Discover tools</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Names</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Inspect inputs</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Schemas</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Find a quote tool</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Quote</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Find a balance tool</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Balance</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Reject unknown tool</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>Call</td>
-            <td>Error</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Recover after error</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>List</td>
-            <td>Same set</td>
-          </tr>
-          <tr>
-            <th scope="row" class="sticky"><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Reconnect</a></th>
-            <td class="whale"><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td><span class="cell-long">Not run</span><span class="cell-short" aria-hidden="true">Unrun</span></td>
-            <td>Restart</td>
-            <td>Same set</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-    <p class="swipe-hint" aria-hidden="true">swipe for task details →</p>
-
-      <p><a href="https://github.com/jesuisjony/whale/blob/main/bench/README.md#paybox-comparison">Run the checks yourself</a></p>
-    </details>
-    <details class="wallet-info">
-      <summary>What can my agent do?</summary>
-      <p>Use hosted Whale to check balances and get quotes. Swaps, transfers and bridges are previews. Transfers and bridges need an approved destination. Your agent can lower spending limits but cannot raise them.</p>
-      <p>Run Whale locally for paper trading, perpetuals tools and native Bitcoin tools. Local previews are on by default.</p>
-    <p><strong>Local</strong> · <span data-tools="local">balance, binance_perp, bitcoin_wallet, bridge, caps, find_token, perp, perp_cancel, perp_positions, portfolio, quote, ready, send_bitcoin, swap, transfer, verify_tx, wallet_status</span></p>
-    <p><strong>Hosted</strong> · <span data-tools="hosted">balance, bridge, cancel_request, deposit_address, network_costs, pending_requests, quote, set_limits, swap, transfer, wallet_status, x402_quote</span></p>
-    </details>
-    <details class="wallet-info">
-      <summary>Why is live trading off?</summary>
-      <p>Live trading is off while the <a href="https://github.com/jesuisjony/whale/issues/80">security review</a> continues. Hosted perps are unavailable. Whale blocks <a href="https://github.com/jesuisjony/whale/issues/187">LI.FI swaps</a> when it cannot verify delivery to the intended recipient.</p>
-      <p><a href="https://github.com/jesuisjony/whale/issues/191">Resolved accounting issue</a> · <a href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">Open issues</a> · <a href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">Test coverage</a></p>
-    </details>
+<section class="wrap section guide" id="profiles" aria-labelledby="profile-title">
+  <p class="eyebrow">01 — Safety</p>
+  <h2 class="display" id="profile-title">You decide what needs approval.</h2>
+  <p>Full is the default. All three modes are preview-only during beta. Here’s when a passkey wallet would ask for approval if live sends open.</p>
+  <div class="mode-options">
+    <article><h3>Manual</h3><p>Every permitted transaction would need your passkey.</p></article>
+    <article><h3>Partial</h3><p>For routine actions, Whale would ask only above the amount you choose.</p></article>
+    <article><h3>Full</h3><p>Your agent could carry out routine actions within your permissions without asking each time.</p></article>
   </div>
+  <p>In every mode, a live send to an external recipient always requires your passkey. Transfers and bridges need a saved recipient, even for previews.</p>
+  <p><strong>Spending limits.</strong> Local limits are optional and off until you set them. Hosted wallets start with per-request and daily limits. Your agent can only lower them.</p>
+  <p><strong>Why is live trading off?</strong> Whale is still testing whether every transaction reaches the right recipient and whether access can be revoked safely.</p>
 </section>
 
 <section id="networks" class="section networks" aria-labelledby="networks-title">
-  <div class="wrap">
-    <p class="eyebrow">02 — networks</p>
-    <h2 id="networks-title" class="display">15 networks.<br>One command shape.</h2>
-    <p class="lede">Quote, swap and transfer on supported EVM chains and Solana. Bridge USDC and USDT between supported EVM chains. Local MCP also supports Hyperliquid orders and native Bitcoin sends. Monad is disabled by default and zkSync sends are dry-run by default.</p>
-
+  <div class="wrap guide">
+    <p class="eyebrow">02 — Networks</p>
+    <h2 id="networks-title" class="display">Where you can start.</h2>
     <div class="net-group">
-      <h3>EVM · 12</h3>
+      <h3>Included in a new wallet</h3>
       <ul class="chips">
-        <li><span class="chip"><img src="/assets/logos/c-ethereum.png" alt="" width="32" height="32">Ethereum</span><span class="tag">opt-in</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-base.webp" alt="" width="32" height="32">Base</span><span class="tag">fee review required</span></li>
+        <li><span class="chip"><img src="/assets/logos/c-base.webp" alt="" width="32" height="32">Base</span></li>
         <li><span class="chip"><img src="/assets/logos/c-arbitrum.webp" alt="" width="32" height="32">Arbitrum</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-optimism.webp" alt="" width="32" height="32">Optimism</span><span class="tag">fee review required</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-polygon.webp" alt="" width="32" height="32">Polygon</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-binance.png" alt="" width="32" height="32">BNB Chain</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-linea.webp" alt="" width="32" height="32">Linea</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-scroll.webp" alt="" width="32" height="32">Scroll</span><span class="tag">fee review required</span></li>
-        <li><span class="chip off"><img src="/assets/logos/c-zksync-era.webp" alt="" width="32" height="32">zkSync</span><span class="tag">dry-run</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-robinhood-chain.webp" alt="" width="32" height="32">Robinhood Chain</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-hyperevm.webp" alt="" width="32" height="32">HyperEVM</span></li>
-        <li><span class="chip off"><img src="/assets/logos/c-monad.webp" alt="" width="32" height="32">Monad</span><span class="tag">disabled</span></li>
-      </ul>
-    </div>
-    <div class="net-group">
-      <h3>Non-EVM · 3</h3>
-      <ul class="chips">
         <li><span class="chip"><img src="/assets/logos/c-solana.png" alt="" width="32" height="32">Solana</span></li>
-        <li><span class="chip"><img src="/assets/logos/c-hyperliquid.webp" alt="" width="32" height="32">HyperCore (Hyperliquid)</span><span class="tag">orders only</span></li>
-        <li><span class="chip"><span class="glyph"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#currency-btc"/></svg></span>Bitcoin</span><span class="tag">hold + send</span></li>
       </ul>
+      <p>Start here for balances and swap previews. Your wallet permissions determine which actions you can try.</p>
     </div>
-    <p class="net-note">Chain table lives in src/chains.ts — add a network with one PR.</p>
+    <h3>12 networks listed by hosted Whale</h3>
+    <p><span data-networks="hosted">Arbitrum, Base, BNB Chain, Ethereum, HyperEVM, Linea, Monad, Optimism, Polygon, Robinhood, Scroll, Solana</span>.</p>
+    <p>Listing a network doesn’t turn it on. Ethereum requires local opt-in. Monad is off by default locally. Whale still needs to verify fees on Base, Optimism and Scroll before live use.</p>
+    <h3>Local only</h3>
+    <p>Run Whale on your own machine for zkSync previews, native Bitcoin tools and Hyperliquid orders on HyperCore. Hosted perps are unavailable. <a href="/docs/">Network and tool reference</a></p>
   </div>
 </section>
 
 <section id="install" class="section install" aria-labelledby="install-title">
   <div class="wrap">
-    <p class="eyebrow">03 — install</p>
-    <div class="install-head">
-      <h2 id="install-title" class="display">Choose your agent.</h2>
-      <p class="lede">Start with the hosted connection. No local build required. Sign in with your passkey or Google. Select your wallet and review permissions before choosing Allow.</p>
+    <p class="eyebrow">03 — Get started</p>
+    <h2 id="install-title" class="display">Try Whale in three steps.</h2>
+    <div class="guide step">
+      <h3>1. Create a wallet</h3>
+      <p><a href="https://app.mywhalewallet.com/wallets">Sign in to Whale</a>, name your wallet, choose the actions to preview and select <strong>Create wallet</strong>. Choose <strong>Create passkey</strong> on your device and review the permissions.</p>
+      <p>New to Whale? Start with the passkey wallet. Turnkey protects the signing key and you control the wallet with your passkey. Choose <strong>Use your own signer</strong> only if you run whale-signer on your machine.</p>
     </div>
-    <nav class="hosts-picker" aria-label="Agent setup"><a class="host-btn" href="#setup-grok" data-host="grok"><img class="mono-logo" src="/assets/logos/h-grokbot.svg" alt="" width="24" height="24">Grok Bot</a>
-<a class="host-btn" href="#setup-dots" data-host="dots"><img src="/assets/logos/h-dots.svg" alt="" width="24" height="24">Dots</a>
-<a class="host-btn" href="#setup-duet" data-host="duet"><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Duet</a>
-<a class="host-btn" href="#setup-muse" data-host="muse"><img src="/assets/logos/h-meta-color.png" alt="" width="24" height="24">Meta Muse</a>
-<a class="host-btn" href="#setup-hermes" data-host="hermes"><img class="mono-logo" src="/assets/logos/h-hermesagent.svg" alt="" width="24" height="24">Hermes</a>
-<a class="host-btn" href="#setup-gemini" data-host="gemini"><img src="/assets/logos/h-gemini-color.svg" alt="" width="24" height="24">Gemini</a>
-<a class="host-btn" href="#setup-claude" data-host="claude"><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Code</a>
-<a class="host-btn" href="#setup-codex" data-host="codex"><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">Codex</a>
-<a class="host-btn" href="#setup-mcp" data-host="mcp">Other MCP</a>
-</nav>
-    <div class="install-grid">
-      <div><article id="setup-grok" class="guide"><h3><img class="mono-logo" src="/assets/logos/h-grokbot.svg" alt="" width="24" height="24">Grok Bot</h3><p>Ask Grok Bot to add Whale, or open Connect apps → Add a custom connector → Remote HTTPS. <a href="https://docs.grok.com/grok-bot/computer-and-apps">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Grok Bot</span><button class="copy-btn" type="button" data-copy-from="copy-grok" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-grok">Add Whale as a remote MCP connector at https://app.mywhalewallet.com/mcp. Open the Whale OAuth sign-in for me. Stop if OAuth is unavailable.</pre></div></div></article>
-<article id="setup-dots" class="guide"><h3><img src="/assets/logos/h-dots.svg" alt="" width="24" height="24">Dots</h3><p>In ChatGPT web, use Settings → Apps → Create with OAuth. Scan tools and create the app. Check Customize → Plugins on your dot. Only continue if Whale appears. Workspace approval may be required. <a href="https://help.openai.com/en/articles/20001530-getting-started-with-your-dot">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Dots</span><button class="copy-btn" type="button" data-copy-from="copy-dots" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-dots">https://app.mywhalewallet.com/mcp</pre></div></div></article>
-<article id="setup-duet" class="guide"><h3><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Duet</h3><p>In Claude, open Customize → Connectors → Add custom connector. Name it Whale, enter the URL and choose automatic registration. Connect, then reopen Duet and check for Whale. <a href="https://claude.ai/customize/connectors">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Claude Duet</span><button class="copy-btn" type="button" data-copy-from="copy-duet" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-duet">https://app.mywhalewallet.com/mcp</pre></div></div></article>
-<article id="setup-muse" class="guide"><h3><img src="/assets/logos/h-meta-color.png" alt="" width="24" height="24">Meta Muse</h3><p>Ask Muse to create a custom connector. Availability varies. Only sign in on Whale’s site. <a href="https://www.cdata.com/kb/tech/github-cloud-muse.rst">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Meta Muse</span><button class="copy-btn" type="button" data-copy-from="copy-muse" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-muse">Connect Whale via Streamable HTTP MCP at https://app.mywhalewallet.com/mcp using browser OAuth. Stop if unsupported. Never ask me for a key.</pre></div></div></article>
-<article id="setup-hermes" class="guide"><h3><img class="mono-logo" src="/assets/logos/h-hermesagent.svg" alt="" width="24" height="24">Hermes</h3><p>Merge the whale entry into mcp_servers in ~/.hermes/config.yaml. Restart Hermes, complete OAuth and check /tools. <a href="https://hermes-agent.nousresearch.com/docs/user-guide/features/mcp">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Hermes</span><button class="copy-btn" type="button" data-copy-from="copy-hermes" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-hermes">mcp_servers:
-  whale:
-    url: https://app.mywhalewallet.com/mcp
-    auth: oauth</pre></div></div></article>
-<article id="setup-gemini" class="guide"><h3><img src="/assets/logos/h-gemini-color.svg" alt="" width="24" height="24">Gemini</h3><p>Gemini Enterprise Workflow Builder requires an administrator to register the remote MCP server. In the agent step, choose Tools &amp; Integrations → Whale → Authorize if available. Personal Gemini support is unverified. <a href="https://docs.cloud.google.com/gemini/enterprise/docs/workflow-builder/connect-mcp-servers">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Gemini</span><button class="copy-btn" type="button" data-copy-from="copy-gemini" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-gemini">https://app.mywhalewallet.com/mcp</pre></div></div></article>
+    <div class="guide step">
+      <h3>2. Connect your agent</h3>
+      <p>Model Context Protocol (MCP) connects your agent to Whale’s tools. Follow the instructions for your app, then sign in on Whale, select your wallet and review access.</p>
+      <div class="agent-guides">
+<article id="setup-mcp" class="guide"><h3>ChatGPT or Claude</h3><p>In ChatGPT web, open Settings → Apps → Create and choose OAuth. In Claude, open Customize → Connectors → Add custom connector. Name it Whale and paste this URL. </p><div class="paste-card"><div class="paste-bar"><span class="paste-label">ChatGPT or Claude</span><button class="copy-btn" type="button" data-copy-from="copy-mcp" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-mcp">https://app.mywhalewallet.com/mcp</pre></div></div></article>
+<article id="setup-grok" class="guide"><h3><img class="mono-logo" src="/assets/logos/h-grokbot.svg" alt="" width="24" height="24">Grok Bot</h3><p>Ask Grok Bot to add Whale, or open Connect apps → Add a custom connector → Remote HTTPS. <a href="https://docs.grok.com/grok-bot/computer-and-apps">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Grok Bot</span><button class="copy-btn" type="button" data-copy-from="copy-grok" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-grok">Add Whale as a remote MCP connector at https://app.mywhalewallet.com/mcp. Open the Whale sign-in page for me.</pre></div></div></article>
 <article id="setup-claude" class="guide"><h3><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Code</h3><p>Run in your terminal, then open /mcp in Claude Code and authenticate. <a href="https://code.claude.com/docs/en/mcp">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Claude Code</span><button class="copy-btn" type="button" data-copy-from="copy-claude" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-claude">claude mcp add --transport http whale https://app.mywhalewallet.com/mcp</pre></div></div></article>
 <article id="setup-codex" class="guide"><h3><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">Codex</h3><p>Run both commands in your terminal and sign in through your browser. <a href="https://developers.openai.com/codex/mcp/">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Codex</span><button class="copy-btn" type="button" data-copy-from="copy-codex" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-codex">codex mcp add whale --url https://app.mywhalewallet.com/mcp
 codex mcp login whale</pre></div></div></article>
-<article id="setup-mcp" class="guide"><h3>Other MCP</h3><p>Add Whale as a Streamable HTTP server in a client that supports OAuth and dynamic client registration. <a href="https://modelcontextprotocol.io/specification/latest/basic/authorization">Setup reference ↗</a></p><div class="paste-card"><div class="paste-bar"><span class="paste-label">Other MCP</span><button class="copy-btn" type="button" data-copy-from="copy-mcp" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="copy-mcp">https://app.mywhalewallet.com/mcp</pre></div></div></article>
-</div>
-      <div class="guide"><h3>Try your first request</h3>
-        <p>After connecting, paste this into your agent. Network access depends on your wallet policy and setup.</p>
-        <div class="paste-card"><div class="paste-bar"><span class="paste-label">Ask your agent</span><button class="copy-btn" type="button" data-copy-from="first-request" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="first-request">Call Whale wallet_status. Show my wallet status, available networks and permissions. Flag any setup still needed. Do not sign or send anything.</pre></div></div>
-        <p><a href="https://app.mywhalewallet.com/wallets">Open your dashboard ↗</a></p>
       </div>
+    </div>
+    <div class="guide step">
+      <h3>3. Test it</h3>
+      <p>Ask your agent the following question. Check that the networks and permissions match your wallet. You don’t need to deposit anything.</p>
+        <div class="paste-card"><div class="paste-bar"><span class="paste-label">Ask your agent</span><button class="copy-btn" type="button" data-copy-from="first-request" hidden><span data-copy-text>Copy</span></button></div><div class="paste-body"><pre id="first-request">Use Whale to show my wallet status, available networks and permissions. Flag any setup still needed. Do not sign or send anything.</pre></div></div>
+        <p><a href="https://app.mywhalewallet.com/wallets">Open your dashboard ↗</a></p>
     </div>
     <div class="guide">
       <h3><a href="/docs/#account-safety">Security, privacy, and recovery</a></h3>
@@ -278,84 +132,25 @@ codex mcp login whale</pre></div></div></article>
   </div>
 </section>
 
-<section id="hosts" class="section" aria-labelledby="hosts-title">
+<section id="compare" class="section" aria-labelledby="compare-title">
   <div class="wrap">
-    <p class="eyebrow">04 — hosts</p>
-    <h2 id="hosts-title" class="display">Local plugins<br>and skills.</h2>
-    <ul class="host-cards">
-      <li><a class="host-card dot-claude" href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md#claude">
-        <span class="host-mark"><img src="/assets/logos/h-claude-color.png" alt="" width="64" height="64"></span>
-        <span class="host-name">Claude Code</span>
-        <svg class="icon arrow" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"/></svg>
-        <span class="host-sub">Plugin + MCP + skills</span>
-      </a></li>
-      <li><a class="host-card dot-codex" href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md#codex">
-        <span class="host-mark"><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="64" height="64"></span>
-        <span class="host-name">Codex</span>
-        <svg class="icon arrow" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"/></svg>
-        <span class="host-sub">Plugin + MCP + skills</span>
-      </a></li>
-      <li><a class="host-card dot-grok" href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">
-        <span class="host-mark"><img class="mono-logo" src="/assets/logos/h-grok.png" alt="" width="64" height="64"></span>
-        <span class="host-name">Grok</span>
-        <svg class="icon arrow" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"/></svg>
-        <span class="host-sub">Plugin + MCP + skills</span>
-      </a></li>
-      <li><a class="host-card dot-muse" href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md#muse-meta">
-        <span class="host-mark"><img src="/assets/logos/h-meta-color.png" alt="" width="64" height="64"></span>
-        <span class="host-name">Muse</span>
-        <svg class="icon arrow" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"/></svg>
-        <span class="host-sub">Plugin + MCP + skills</span>
-      </a></li>
-      <li><a class="host-card dot-hermes" href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md#hermes-nous-research">
-        <span class="host-mark"><img class="mono-logo" src="/assets/logos/h-nousresearch.png" alt="" width="64" height="64"></span>
-        <span class="host-name">Hermes</span>
-        <svg class="icon arrow" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"/></svg>
-        <span class="host-sub">Plugin + MCP + skills</span>
-      </a></li>
-    </ul>
-  </div>
-</section>
+    <p class="eyebrow">04 — Compare</p>
+    <h2 id="compare-title" class="display">Compare agent wallets.</h2>
 
-<section class="wrap section" id="profiles" aria-labelledby="profile-title">
-  <h2 class="display" id="profile-title">When do I need my passkey?</h2>
-  <p>Preview how approvals work for one wallet. Hosted transactions never move funds.</p>
-  <div class="mode-options">
-    <article><h3>Manual</h3><p>Approve every request with your passkey.</p></article>
-    <article><h3>Partial</h3><p>Choose an amount. Your agent can act up to that amount on its own. Above it, Whale asks for your passkey.</p></article>
-    <article><h3>Full</h3><p>Your agent can carry out permitted actions without asking each time.</p></article>
-  </div>
-  <p><strong>In every mode</strong>, your spending limits still apply. Sending funds to an external recipient always requires your passkey.</p>
-</section>
-
-<section id="safety" class="wrap safety" aria-labelledby="safety-title">
-  <h2 id="safety-title" class="visually-hidden">Safety</h2>
-  <div class="safety-item">
-    <span class="glyph-dot dot-butter"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#flask"/></svg></span>
-    <div><h3>Dry-run by default + paper mode</h3><p>Swaps, transfers, bridges, perps and BTC sends default to dry-run. Swaps and perps also offer stateless mode: "paper" with no signer or ledger.</p></div>
-  </div>
-  <div class="safety-item">
-    <span class="glyph-dot dot-lavender"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#lock"/></svg></span>
-    <div><h3>Optional caps, enforced server-side</h3><p>Whale has no caps by default. Set per-trade, daily or leverage caps with the caps tool (whale caps set|show|clear) or env vars. Hosted set_limits can only lower caps, never raise them.</p></div>
-  </div>
-  <div class="safety-item">
-    <span class="glyph-dot dot-mint"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield-check"/></svg></span>
-    <div><h3>Never asks for a seed phrase</h3><p>Keys stay in the signer. No prompt, tool or skill ever requests a mnemonic. Check setup and receipts with portfolio, find_token, ready (--fix) and verify_tx.</p></div>
-  </div>
-  <div class="safety-item">
-    <span class="glyph-dot dot-sky"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chart-line-up"/></svg></span>
-    <div><h3>Perps checked before they move</h3><p>Hyperliquid perp orders — including reduceOnly, GTC limits, SL/TP triggers (normalTpsl/positionTpsl) and perp_cancel — pass the signing policy before any is sent, with a 10 USD venue minimum and optional MAX_PERP_LEVERAGE. Binance USDT-M perps run through the separate binance_perp tool.</p></div>
-  </div>
-  <div class="safety-item">
-    <span class="glyph-dot dot-peach"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#chat-centered-text"/></svg></span>
-    <div><h3>Outside text stays outside</h3><p>RPC failures, Hyperliquid rejections and Bitcoin indexer errors reach the agent in Whale's own words, never the service's text.</p></div>
-  </div>
-  <div class="safety-item">
-    <span class="glyph-dot dot-butter"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#sliders-horizontal"/></svg></span>
-    <div><h3>Typos fail at boot</h3><p>SUPPORT_TIERS refuses a chain name it doesn't know, and local live sends obey each chain's tier.</p></div>
+    <p>Whale lets your agent check balances, compare quotes and preview transfers without moving funds.</p>
+    <table class="wallet-options">
+      <caption class="visually-hidden">How agents connect and how you control spending</caption>
+      <thead><tr><th scope="col">Wallet</th><th scope="col">Agent connection</th><th scope="col">Spending controls</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Whale</th><td>Local or hosted MCP</td><td>Hosted limits start in place. Your agent can only lower them. Local limits are optional.</td></tr>
+        <tr><th scope="row">MetaMask</th><td>Agent Wallet CLI and skills</td><td>Choose an approval mode and set daily limits.</td></tr>
+        <tr><th scope="row">Phantom</th><td>Phantom MCP server</td><td>Check your wallet for available spending limits.</td></tr>
+        <tr><th scope="row">PayBox</th><td>Plugin and hosted MCP</td><td>Choose which actions to allow and when to require approval.</td></tr>
+      </tbody>
+    </table>
+    <p class="footnote">Further reading · <a href="https://github.com/jesuisjony/whale/issues/80">Beta safety review</a> · <a href="https://github.com/jesuisjony/whale/issues/187">Delivery checks</a> · <a href="https://github.com/jesuisjony/whale/issues/191">Accounting fix</a></p>
   </div>
 </section>
-<p class="wrap safety-more"><a href="/docs/#safety-model">Read the safety model<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a></p>
 
 <section id="contribute" class="contribute" aria-labelledby="contribute-title">
   <div class="wrap">
@@ -363,17 +158,17 @@ codex mcp login whale</pre></div></div></article>
       <div>
         <p class="eyebrow">05 — contribute</p>
         <h2 id="contribute-title" class="display">Build it<br>with us.</h2>
-        <p class="lede">Whale is open source. Pick an issue, add a network, improve a host integration, or fix the comparison table.</p>
+        <p class="lede">Whale is open source. Report a confusing step or help improve the setup guides.</p>
       </div>
       <ul class="paths">
-        <li><a class="path-card" href="https://github.com/jesuisjony/whale/issues">
+        <li><a class="path-card" href="https://github.com/jesuisjony/whale/issues?q=is%3Aissue+is%3Aopen">
           <span class="glyph-dot dot-mint"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#leaf"/></svg></span>
-          <div><h3>Good first issues</h3><p>Small, well-scoped tasks. Browse the open issues and pick one.</p></div>
+          <div><h3>Open issues</h3><p>Browse the open issues and pick one.</p></div>
           <svg class="icon arrow" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"/></svg>
         </a></li>
-        <li><a class="path-card" href="https://github.com/jesuisjony/whale/blob/main/src/chains.ts">
+        <li><a class="path-card" href="https://github.com/jesuisjony/whale/blob/main/docs/issue-coverage.md">
           <span class="glyph-dot dot-sky"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus-circle"/></svg></span>
-          <div><h3>Add a network</h3><p>An entry in src/chains.ts plus its fee limits, one PR, tests included.</p></div>
+          <div><h3>Test coverage</h3><p>See which reports have a regression test.</p></div>
           <svg class="icon arrow" aria-hidden="true"><use href="/assets/icons.svg#arrow-up-right"/></svg>
         </a></li>
         <li><a class="path-card" href="https://github.com/jesuisjony/whale/blob/main/AGENTS.md">
@@ -384,7 +179,6 @@ codex mcp login whale</pre></div></div></article>
       </ul>
       <div class="contribute-side">
         <div class="crowd" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><span>+ you</span></div>
-        <div class="cmd"><code id="cmd-check">pnpm run check</code><button class="cmd-copy" type="button" data-copy-from="cmd-check" aria-label="Copy pnpm run check" hidden><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#copy"/></svg></button></div>
         <a class="pill pill-solid" href="https://github.com/jesuisjony/whale">Open the repo<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a>
       </div>
     </div>

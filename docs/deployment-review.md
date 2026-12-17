@@ -51,9 +51,11 @@ For staging, record the gateway and dashboard revisions separately. Check that t
 
 ## Dec 17 go-live runbook
 
-[Decision D41](https://github.com/jesuisjony/binah/blob/main/fleet/DECISIONS.md#readiness17) remains NO-GO. Railway reported production gateway revision `439f8dd` and the staging gateway inside the whale project at `60afca1`. The separate whale-staging project had no serving deployment. These observations are historical. Neither revision proves the current dashboard artifact or parity with the reviewed candidate.
+[Decision D41](https://github.com/jesuisjony/binah/blob/main/fleet/DECISIONS.md#readiness17) remains NO-GO.
 
-The Dec 17 read-only observation found both health endpoints responding. Production listed Blast, while staging excluded it and reported passkey setup unavailable. The public login shells referenced different bundles (`index-Cw_pNr61.js` and `index-DnVn1xM1.js` respectively). A bundle name does not attest a source commit. Resolve the serving mismatch and the staging setup dependency before attempting authenticated pairing.
+Railway reported the production gateway, executor and staging gateway at `45d873d`. Both public shells referenced `index-BbZ0JMSg.js`. Both metadata responses omitted Blast and reported passkey setup configured. The reported readiness run passed all 13 checks. These observations supersede the earlier staging configuration blocker. They do not prove the dashboard source revision, authenticated picker contents or successful passkey wallet creation.
+
+Record end-to-end passkey creation and pairing in an authorized staging session before considering promotion. Keep live execution off.
 
 1. Record the full candidate SHA, service release IDs, dashboard asset manifest and effective policy revision privately. Confirm each service is actually serving the reviewed artifacts. Stop on unknown or mismatched versions. Capture a restorable disabled configuration. Keep hosted, executor and bridge submission off throughout rehearsal.
 2. Run `source /workspace/.cloud-dev/activate-ci.sh` in Cloud, then `./scripts/verify.sh` from the checkout. Confirm hosted CI, security checks and the test database suite pass at the exact SHA. Test the refusal of unbounded chains, unsigned external approvals, stale feeds, replayed requests and ambiguous settlement. Require a fresh review on any change.

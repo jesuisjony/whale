@@ -1,6 +1,6 @@
 # Whale website
 
-The public site for mywhalewallet.com: the landing page (`index.html`) and the docs page (`docs/index.html`). It is plain HTML and CSS with two small scripts. `theme.js` loads blocking in `<head>` and sets `data-theme` on `<html>` before the first paint, so no wrong theme flashes. It follows `prefers-color-scheme` until the visitor presses the theme toggle in the nav, and then it keeps that choice in `localStorage` (`whale-theme`). `site.js` runs the copy buttons, the host picker and the docs chapter highlight. There is no build step and no dependency. The design source is `../design/whale.pen`, and `../design/README.md` lists the code behind each claim on the page.
+The public site for mywhalewallet.com: the landing page (`index.html`) and the docs page (`docs/index.html`). It is plain HTML and CSS with two small scripts. `theme.js` loads blocking in `<head>` and sets `data-theme` on `<html>` before the first paint, so no wrong theme flashes. The landing page uses a static illustration and visible setup steps. The docs retain the theme control. `site.js` handles copy buttons and docs navigation. There is no build step and no dependency. The design source is `../design/whale.pen`, and `../design/README.md` lists the code behind each claim on the page.
 
 ## Preview
 
@@ -29,9 +29,9 @@ Each color token in `styles.css` is `light-dark(light, dark)`, with the light an
 
 ## Edit the copy
 
-Check both pages against the same source revision. Update the revision links above the local and hosted inventories when the shipped tools change. Copy the sorted names from `TOOLS` in `src/mcp-server.ts` and `HOSTED_TOOLS` in `src/gateway/mcp-tool-schemas.ts`. Review the hosted restrictions separately. A tool name alone does not imply live support.
+Check both pages against the same source revision. Update the revision links in the reference when the shipped tools change. Copy the sorted names from `TOOLS` in `src/mcp-server.ts` and `HOSTED_TOOLS` in `src/gateway/mcp-tool-schemas.ts`. Review the hosted restrictions separately. A tool name alone does not imply live support.
 
-Run `./scripts/verify.sh` at the repository root. The release test checks both inventories, icon links, manifest and icon bytes against this checkout. The comparison test checks the mobile labels against the design. Keep the [comparison tasks](../bench/README.md#paybox-comparison) and both tables in sync.
+Run `./scripts/verify.sh` at the repository root. The release test checks both inventories, icon links, manifest and icon bytes against this checkout. Keep the four-wallet tables in sync. The site tests also check network metadata, approval modes and limits against the implementation.
 
 For a release, record the site commit and compare both published pages, the manifest and its icons, favicons and touch icon byte for byte with that checkout. Compare each service’s reported revision and MCP tool list separately before describing a deployment as current. A passing local check covers only the files in the checkout.
 
@@ -47,4 +47,4 @@ For a release, record the site commit and compare both published pages, the mani
 
 The footer of both pages links to https://ko-fi.com/jesuisjony as a plain link with `rel="noopener"`. There is no Ko-fi script or remote image.
 
-The hosted setup picker links to client-specific guidance. Availability varies by account and workspace. Local plugin manifests are listed separately. Grok Bot, Hermes Agent and Gemini SVGs come from @lobehub/icons-static-svg 1.107.0 (see assets/logos/lobehub-license.txt). The Dots mark comes from https://openai.com/dots/. Claude and Meta use their parent brand marks. Trademarks belong to their owners.
+Grok Bot, Hermes Agent and Gemini SVGs come from @lobehub/icons-static-svg 1.107.0 (see assets/logos/lobehub-license.txt). The Dots mark comes from https://openai.com/dots/. Claude and Meta use their parent brand marks. Trademarks belong to their owners.
