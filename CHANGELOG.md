@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/jesuisjony/whale/compare/v0.9.0...v0.9.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* refuse LI.FI swaps without atomic recipient settlement ([#417](https://github.com/jesuisjony/whale/issues/417)) ([2feaa55](https://github.com/jesuisjony/whale/commit/2feaa55effac6221be98f349d269940992f8ad1b))
+
 ## [0.9.0](https://github.com/jesuisjony/whale/compare/v0.8.1...v0.9.0) (2026-12-16)
 
 
