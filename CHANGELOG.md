@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.3](https://github.com/jesuisjony/whale/compare/v0.9.2...v0.9.3) (2026-12-17)
+
+
+### Bug Fixes
+
+* **site:** restore wallet comparison and clarify passkey approvals ([#426](https://github.com/jesuisjony/whale/issues/426)) ([3e6316a](https://github.com/jesuisjony/whale/commit/3e6316afe6ab79d144e0d9fb8ff2b89bca564d7c))
+
 ## [0.9.2](https://github.com/jesuisjony/whale/compare/v0.9.1...v0.9.2) (2026-12-17)
 
 
