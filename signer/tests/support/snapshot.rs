@@ -28,5 +28,6 @@ pub fn fixture(case: &Value) -> Snapshot {
     Snapshot {
         feeds: json!([a, b]).to_string(),
         rounds: json!([x, y]).to_string(),
+        atomic_delivery: Some(evm::signing_hash(&tx)),
     }
 }

@@ -168,6 +168,7 @@ pub fn independent_floor(
 pub struct Snapshot {
     pub feeds: String,
     pub rounds: String,
+    pub atomic_delivery: Option<[u8; 32]>,
 }
 
 impl Snapshot {
@@ -175,6 +176,7 @@ impl Snapshot {
         Self {
             feeds: std::env::var("WHALE_LIFI_FEEDS").unwrap_or_default(),
             rounds: std::env::var("WHALE_LIFI_ROUNDS").unwrap_or_default(),
+            atomic_delivery: None,
         }
     }
 
@@ -192,6 +194,7 @@ impl Snapshot {
             return false;
         };
         independent_floor(market, minimum, now.as_secs(), &self.feeds, &self.rounds)
+            && self.atomic_delivery == Some(evm::signing_hash(tx))
     }
 }
 

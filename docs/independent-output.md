@@ -23,3 +23,13 @@ Before operational adoption require reviewed per-chain mappings, authenticated f
 The signer loads the operator snapshot when parsing its trusted policy. Both CLI entry points and direct library jobs check it in `run_job` before signing or charging. Reload policy to refresh observations. Never accept policy or snapshot data from a job. Every call uses the current system clock, including replay attempts.
 
 The positive parity fixtures supply synthetic feed extremes only inside the tests. They preserve the original signed bytes and debit assertions. A direct library regression confirms that missing observations and reversed feed values refuse the same job without a debit.
+
+## Settlement review for #187
+
+The Dec 17 review accepts D28 as an independent price floor. It does not establish atomic receipt by the authorized recipient. A venue quote, sufficient minimum, simulation, relay acknowledgement, or successful transaction status cannot substitute for that proof. Checking a receipt after broadcast would be too late to protect the debit.
+
+The managed signer refuses LI.FI swaps before forwarding to its signer backend, even with fresh independent observations. Rust checks the same price floor plus an exact transaction binding in the trusted snapshot before signing or charging. Runtime policy loading supplies no binding. No environment variable, policy file or job field enables settlement. Offline parity tests supply a synthetic binding to the exact unsigned transaction alongside the fixture observations. A digest alone cannot establish delivery and must never be derived from an untrusted job to authorize execution. Direct library integrators must keep policy construction inside their trusted process.
+
+Reconsider only after independent review proves that the deployed route atomically delivers the entire required output to the intended recipient or reverts the entire swap. Pin the network, deployed implementation and any upgradeable dependencies. Verify those guarantees on a pinned fork with the redirect corpus, comparing recipient balance changes and revert behavior. Invalidate evidence on any implementation, chain, mapping, recipient or policy change. A future trusted adapter must bind each approval to the exact chain, target, calldata, value, nonce and fees. Keep indeterminate execution charged and pending reconciliation. Never issue a compensating transfer or release budget on a caller assertion.
+
+This restriction covers same-chain LI.FI swaps. Bridge policy and non-LI.FI routes retain their separate checks. Quote availability is not execution approval.

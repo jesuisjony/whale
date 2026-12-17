@@ -89,6 +89,7 @@ export function withPolicy(inner: TransactionSigner, config: AppConfig): Transac
         if (!terms || !independentFloor(terms.market, terms.minimum, Math.floor(Date.now() / 1000))) {
           throw new Error("independent LI.FI output check failed");
         }
+        throw new Error("atomic LI.FI recipient settlement is unverified");
       }
       return inner.signEvm(input);
     },
