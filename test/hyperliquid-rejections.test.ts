@@ -157,3 +157,24 @@ test("a whale-signer leverage batch fails before signing or posting without trus
   await assert.rejects(broadcastRoute(config, remote, leveragedOrder, 1, post, []), /trusted batch settlement/);
   assert.deepEqual(calls, []);
 });
+
+test("combined whale-signer submissions cannot reach accounting on retries or reversed batches", async () => {
+  const calls: string[] = [];
+  const remote: TransactionSigner = {
+    ...signer,
+    backend: "whale-signer",
+    checkHyperliquid: () => { calls.push("check"); },
+    signHyperliquid: async () => { calls.push("sign"); throw new Error("unexpected signing"); },
+  };
+  const config = loadConfig({ HYPERLIQUID_API_URL: "https://hl.invalid" });
+  const post = async () => { calls.push("post"); throw new Error("unexpected post"); };
+  const hooks = { onTx: async () => { calls.push("journal"); } };
+  const actions = leveragedOrder.hyperliquidActions;
+  for (const hyperliquidActions of [actions, actions, [...actions].reverse(), [...actions, ...actions]]) {
+    await assert.rejects(
+      broadcastRoute(config, remote, { ...leveragedOrder, hyperliquidActions }, 1, post, [], hooks),
+      { message: "whale-signer leverage orders require trusted batch settlement", broadcast: false },
+    );
+  }
+  assert.deepEqual(calls, []);
+});

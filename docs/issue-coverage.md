@@ -19,7 +19,7 @@ The design notes identify failure modes worth testing. The checks below use loca
 The Phantom references in the design could not be confirmed against a public tracker. Treat them as test scenarios only.
 
 - Authentication service failure — [agent sign-in](../test/gateway-agent-signin-pg.test.ts) covers the local gateway. External service availability remains unknown.
-- Rejected perpetual orders — [exchange rejection handling](../test/hyperliquid-rejections.test.ts) covers errors. [Ledger accounting](https://github.com/jesuisjony/whale/issues/191) remains open.
+- Rejected perpetual orders — [exchange rejection handling](../test/hyperliquid-rejections.test.ts) covers errors. [Ledger accounting](https://github.com/jesuisjony/whale/issues/191) uses pre-sign refusal for combined submissions. See the [review](hypercore-batch-review.md).
 - Missing Robinhood Chain support — the dry-run route checks above cover discovery and simulated routing.
 - Versioned Solana transactions — [signing refusal tests](../test/signing-refusal-chain-solana.test.ts) cover rejection paths. They do not prove universal transaction compatibility.
 
