@@ -5,7 +5,7 @@ import test from "node:test";
 const revision = "a".repeat(40);
 const deployment = "fixture";
 const legacy = ["network-coverage", "jupiter-route", "jupiter-shared-accounts", "kyber", "delegation-review"];
-const checks = [...legacy, "live-disabled", "enclave-coverage", "router-review", "accounting-review", "onboarding-parity"];
+const checks = [...legacy, "live-disabled", "enclave-coverage", "router-review", "accounting-review", "onboarding-parity", "testnet", "evm-fork", "solana-clone", "atomic-settlement", "public-probes", "rollback-rehearsal"];
 const reviews = checks.map(check => ({ check, result: "passed", reviewer: "reviewer", evidence: check, deployment, revision }));
 
 function run(rows: unknown[]) {
@@ -41,4 +41,9 @@ test("legacy route and delegation evidence alone leaves live risks unresolved", 
   for (const check of checks.filter(name => !legacy.includes(name))) {
     assert.ok(result.stderr.includes(check));
   }
+});
+
+test("the read-only workflow rejects stale metadata and incomplete quotes", () => {
+  const result = spawnSync(process.execPath, ["--experimental-strip-types", "--test", "scripts/readiness.test.mjs"], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
 });
