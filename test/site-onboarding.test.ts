@@ -63,6 +63,15 @@ test("hosted setup keeps the supported client commands separate from the local p
   }
   assert.ok(docs.includes("hermes plugins install jesuisjony/whale --no-enable\nhermes plugins enable whale\nhermes"));
   assert.ok(html.includes('aria-label="Choose your agent"'));
-  assert.deepEqual([...html.matchAll(/<option value="([^"]+)"/g)].map(m => m[1]), ["routine", "above", "external"]);
-  assert.ok(html.includes('<output for="example" aria-live="polite">'));
+});
+
+test("the examples and comparison offer accessible choices and live answers", () => {
+  for (const [name, expected] of [["example", ["routine", "above", "external"]], ["focus-question", ["connect", "control"]]] as const) {
+    const group = html.split(`<fieldset class="choices" id="${name}" hidden>`)[1].split("</fieldset>")[0];
+    assert.match(group, /<legend>[^<]+<\/legend>/);
+    const options = [...group.matchAll(/<label><input type="radio" name="([^"]+)" value="([^"]+)"( checked)?><span>[^<]+<\/span><\/label>/g)];
+    assert.deepEqual(options.map(m => [m[1], m[2], Boolean(m[3])]), expected.map((v, i) => [name, v, i === 0]));
+  }
+  assert.ok(html.includes('class="mode-options" aria-live="polite" aria-atomic="true"'));
+  assert.ok(html.includes('<output class="answer" aria-live="polite"'));
 });

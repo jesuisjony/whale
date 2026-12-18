@@ -43,7 +43,24 @@ test("the site separates the gateway inventory from default and limited networks
   assert.equal(local.supportByChain.zksync, "dry_run");
   for (const page of ["site/index.html", "site/docs/index.html"]) {
     const html = readFileSync(page, "utf8");
-    assert.deepEqual([...html.matchAll(/<span data-networks="hosted">([^<]+)<\/span>/g)].map(m => m[1]), [names.join(", ")], page);
+    if (page === "site/index.html") {
+      for (const [scope, expected] of [["hosted", names], ["local", ["zkSync", "Bitcoin", "HyperCore"]]] as const) {
+        const list = html.split(`data-networks="${scope}">`)[1].split("</ul>")[0];
+        const rows = [...list.matchAll(/<li>(.*?)<\/li>/g)].map(match => match[1]);
+        assert.deepEqual(rows.map(row => row.replace(/<[^>]*>/g, "")), expected);
+        for (const row of rows) {
+          if (row.endsWith("Bitcoin")) {
+            assert.ok(row.includes("/assets/icons.svg#currency-btc"));
+            assert.ok(readFileSync("site/assets/icons.svg", "utf8").includes('id="currency-btc"'));
+          } else {
+            const path = row.match(/<img src="(\/assets\/logos\/c-[a-z-]+\.(?:png|webp))" alt=""/)?.[1];
+            assert.ok(path && readFileSync("site" + path).length, row);
+          }
+        }
+      }
+    } else {
+      assert.deepEqual([...html.matchAll(/<span data-networks="hosted">([^<]+)<\/span>/g)].map(m => m[1]), [names.join(", ")], page);
+    }
     assert.ok(html.includes(`${names.length} networks`), page);
     assert.doesNotMatch(html, /15 networks/i);
     const copy = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");

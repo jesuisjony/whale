@@ -65,24 +65,21 @@
 
 <section class="wrap section guide" id="profiles" aria-labelledby="profile-title">
   <p class="eyebrow">01 — Safety</p>
-  <h2 class="display" id="profile-title">You decide what needs approval.</h2>
-  <p>Full is the default. All three modes are preview-only during beta. Here’s when a passkey wallet would ask for approval if live sends open.</p>
-  <div class="approval-demo" hidden>
-    <label for="example">Try a request</label>
-    <select id="example">
-      <option value="routine">Swap within your Partial setting</option>
-      <option value="above">Swap above your Partial setting</option>
-      <option value="external">Send to a saved external recipient</option>
-    </select>
-    <output for="example" aria-live="polite"></output>
-    <small>Example only. Assumes the request meets your other rules. Nothing is sent or saved.</small>
-  </div>
-  <div class="mode-options">
-    <article><h3>Manual</h3><p>Every permitted transaction would need your passkey.</p></article>
-    <article><h3>Partial</h3><p>For routine actions, Whale would ask only above the amount you choose.</p></article>
-    <article><h3>Full</h3><p>Your agent could carry out routine actions within your permissions without asking each time.</p></article>
+  <h2 class="display" id="profile-title">Would Whale ask you first?</h2>
+  <p>All three modes are preview-only during beta. Your agent can show you a transaction, but it can’t move your funds.</p>
+  <fieldset class="choices" id="example" hidden>
+      <legend>Pick an example. If live sends open, which modes would ask for your passkey?</legend>
+      <label><input type="radio" name="example" value="routine" checked><span>Swap below your chosen amount</span></label>
+      <label><input type="radio" name="example" value="above"><span>Swap above your chosen amount</span></label>
+      <label><input type="radio" name="example" value="external"><span>Send to someone else</span></label>
+    </fieldset>
+  <div class="mode-options" aria-live="polite" aria-atomic="true">
+    <article><h3>Manual</h3><p>You would approve every transaction.</p></article>
+    <article><h3>Partial</h3><p>Whale would ask for swaps above the amount you choose.</p></article>
+    <article><h3>Full</h3><p>Your agent could swap without asking each time. Full is the default.</p></article>
   </div>
   <p>In every mode, a live send to an external recipient always requires your passkey. Transfers and bridges need a saved recipient, even for previews.</p>
+  <p><strong>Approval and spending are separate.</strong> These examples assume the request is within your spending limits. All modes respect those limits.</p>
   <p><strong>Spending limits.</strong> Local limits are optional and off until you set them. Hosted wallets start with per-request and daily limits. Your agent can only lower them.</p>
   <p><strong>Why is live trading off?</strong> Whale is still testing whether every transaction reaches the right recipient and whether access can be revoked safely.</p>
 </section>
@@ -93,9 +90,27 @@
     <h2 id="networks-title" class="display">Where you can start.</h2>
     <h3 class="net-group">All 12 networks from the start</h3>
     <p>New hosted wallets include every supported network by default. Your agent can use only the networks you allow. Existing wallets keep their settings.</p>
-    <p><span data-networks="hosted">Arbitrum, Base, BNB Chain, Ethereum, HyperEVM, Linea, Monad, Optimism, Polygon, Robinhood, Scroll, Solana</span>.</p>
+    <ul class="network-list" data-networks="hosted">
+      <li><img src="/assets/logos/c-arbitrum.webp" alt="" width="32" height="32">Arbitrum</li>
+      <li><img src="/assets/logos/c-base.webp" alt="" width="32" height="32">Base</li>
+      <li><img src="/assets/logos/c-binance.png" alt="" width="32" height="32">BNB Chain</li>
+      <li><img src="/assets/logos/c-ethereum.png" alt="" width="32" height="32">Ethereum</li>
+      <li><img src="/assets/logos/c-hyperevm.webp" alt="" width="32" height="32">HyperEVM</li>
+      <li><img src="/assets/logos/c-linea.webp" alt="" width="32" height="32">Linea</li>
+      <li><img src="/assets/logos/c-monad.webp" alt="" width="32" height="32">Monad</li>
+      <li><img src="/assets/logos/c-optimism.webp" alt="" width="32" height="32">Optimism</li>
+      <li><img src="/assets/logos/c-polygon.webp" alt="" width="32" height="32">Polygon</li>
+      <li><img src="/assets/logos/c-robinhood-chain.webp" alt="" width="32" height="32">Robinhood</li>
+      <li><img src="/assets/logos/c-scroll.webp" alt="" width="32" height="32">Scroll</li>
+      <li><img src="/assets/logos/c-solana.png" alt="" width="32" height="32">Solana</li>
+    </ul>
     <p>Hosted transactions are previews. Ethereum requires local opt-in. Monad is off by default locally. Whale still needs to verify fees on Base, Optimism and Scroll before live use.</p>
     <h3>Local only</h3>
+    <ul class="network-list" data-networks="local">
+      <li><img src="/assets/logos/c-zksync-era.webp" alt="" width="32" height="32">zkSync</li>
+      <li><svg class="icon bitcoin" aria-hidden="true"><use href="/assets/icons.svg#currency-btc"/></svg>Bitcoin</li>
+      <li><img src="/assets/logos/c-hyperliquid.webp" alt="" width="32" height="32">HyperCore</li>
+    </ul>
     <p>Run Whale on your own machine for zkSync previews, native Bitcoin tools and Hyperliquid orders on HyperCore. Hosted perps are unavailable. <a href="/docs/">Network and tool reference</a></p>
   </div>
 </section>
@@ -235,7 +250,12 @@ codex mcp login whale</pre></div>
     <p class="eyebrow">04 — Compare</p>
     <h2 id="compare-title" class="display">Compare agent wallets.</h2>
 
-    <p>Whale lets your agent check balances, compare quotes and preview transfers without moving funds.</p>
+    <fieldset class="choices" id="focus-question" hidden>
+      <legend>What matters to you?</legend>
+      <label><input type="radio" name="focus-question" value="connect" checked><span>How do I connect my agent?</span></label>
+      <label><input type="radio" name="focus-question" value="control"><span>How do I control spending?</span></label>
+    </fieldset>
+    <output class="answer" aria-live="polite" hidden></output>
     <table class="wallet-options">
       <caption class="visually-hidden">How agents connect and how you control spending</caption>
       <thead><tr><th scope="col">Wallet</th><th scope="col">Agent connection</th><th scope="col">Spending controls</th></tr></thead>
