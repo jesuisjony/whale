@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/jesuisjony/whale/compare/v0.10.1...v0.10.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **site:** simplify approval previews and show a sourced wallet comparison ([#438](https://github.com/jesuisjony/whale/issues/438)) ([5917efd](https://github.com/jesuisjony/whale/commit/5917efd7d3b541f15e133290a5341751bd7d3d11))
+
 ## [0.10.1](https://github.com/jesuisjony/whale/compare/v0.10.0...v0.10.1) (2026-12-18)
 
 
