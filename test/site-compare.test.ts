@@ -13,10 +13,12 @@ function text(html: string): string {
 
 test("both pages show the same accessible four-wallet comparison without unrun results", () => {
   const expected = [
-    ["Whale", "Local or hosted MCP", "Hosted limits start in place. Your agent can only lower them. Local limits are optional."],
-    ["MetaMask", "Agent Wallet CLI and skills", "Choose an approval mode and set daily limits."],
-    ["Phantom", "Phantom MCP server", "Check your wallet for available spending limits."],
-    ["PayBox", "Plugin and hosted MCP", "Choose which actions to allow and when to require approval."],
+    ["Key custody", "Turnkey or local signer", "Server enclave or local keys", "Phantom key management service", "Self-custody in signing window"],
+    ["AI agent support", "Local or hosted MCP", "CLI and agent skills", "MCP and Agent Kit", "Grok plugin and hosted MCP"],
+    ["Networks", "12 hosted networks", "Preconfigured EVM networks", "Solana and EVM networks", "EVM networks and Solana"],
+    ["Spending limits", "Per-request and daily caps", "Guard requests approval above limit", "MCP caps not documented", "Server-enforced spending limits"],
+    ["Approval modes", "Manual, Partial, Full", "Guard or Beast mode", "Simulate then confirm transfers", "Auto, window confirmation, passkey"],
+    ["Open source", "MIT-licensed wallet code", "MIT-licensed agent skills", "MIT-licensed Agent Kit", "MIT-licensed plugin"],
   ];
   for (const page of ["site/index.html", "site/docs/index.html"]) {
     const html = read(page);
@@ -24,9 +26,13 @@ test("both pages show the same accessible four-wallet comparison without unrun r
     assert.equal(tables.length, 1, page);
     const table = tables[0][1];
     assert.match(table, /<caption[^>]*>[^<]+<\/caption>/);
-    assert.equal(table.match(/<th scope="col">/g)?.length, 3);
-    const rows = [...table.matchAll(/<tr>\s*<th scope="row">([^<]+)<\/th>\s*<td>([^<]+)<\/td>\s*<td>([^<]+)<\/td>\s*<\/tr>/g)];
-    assert.deepEqual(rows.map(row => row.slice(1)), expected, page);
+    assert.deepEqual([...table.matchAll(/<th scope="col">([^<]+)<\/th>/g)].map(m => m[1]),
+      ["Feature", "Whale", "MetaMask", "Phantom", "PayBox"]);
+    const rows = [...table.matchAll(/<tr>\s*<th scope="row">([^<]+)<\/th>([\s\S]*?)<\/tr>/g)];
+    assert.deepEqual(rows.map(([, label, cells]) => [label, ...[...cells.matchAll(/<td>([^<]+)<\/td>/g)].map(m => m[1])]), expected);
+    for (const row of expected) for (const cell of row.slice(1)) assert.match(cell, /^\S+(?: \S+){1,5}$/);
+    assert.ok(html.includes('role="region" aria-label="Agent wallet comparison" tabindex="0"'));
+    assert.doesNotMatch(html, /focus-question|Check your wallet for available/);
     assert.doesNotMatch(html, /cell-short|paybox-comparison|Archived feature comparison|class="compare"|\bUnrun\b|>Not run</i);
   }
 });
@@ -77,6 +83,12 @@ test("both pages give icon-only GitHub links accessible names", () => {
 
 test("all approval modes show their explanation and the external recipient exception", () => {
   const html = read("site/index.html");
-  for (const name of ["Manual", "Partial", "Full"]) assert.ok(html.includes(`<article><h3>${name}</h3><p>`));
-  assert.match(html, /external recipient always requires your passkey/);
+  const safety = html.split('id="profiles"')[1].split("</section>")[0];
+  assert.equal(text(safety).match(/beta/gi)?.length, 1);
+  assert.equal(safety.match(/Beta:/g)?.length, 1);
+  assert.match(safety, /Your keys never go to the agent/);
+  assert.match(safety, /Turnkey.*local signer/);
+  assert.match(safety, /External sends always need your passkey/);
+  assert.match(safety, /Transfers and bridges require a saved recipient/);
+  assert.doesNotMatch(safety, /If live sends open|Approval and spending are separate/i);
 });
