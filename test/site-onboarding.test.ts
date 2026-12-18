@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 
 const site = new URL("../../site/", import.meta.url);
 const html = readFileSync(new URL("index.html", site), "utf8");
@@ -65,13 +66,44 @@ test("hosted setup keeps the supported client commands separate from the local p
   assert.ok(html.includes('aria-label="Choose your agent"'));
 });
 
-test("the examples and comparison offer accessible choices and live answers", () => {
-  for (const [name, expected] of [["example", ["routine", "above", "external"]], ["focus-question", ["connect", "control"]]] as const) {
-    const group = html.split(`<fieldset class="choices" id="${name}" hidden>`)[1].split("</fieldset>")[0];
-    assert.match(group, /<legend>[^<]+<\/legend>/);
-    const options = [...group.matchAll(/<label><input type="radio" name="([^"]+)" value="([^"]+)"( checked)?><span>[^<]+<\/span><\/label>/g)];
-    assert.deepEqual(options.map(m => [m[1], m[2], Boolean(m[3])]), expected.map((v, i) => [name, v, i === 0]));
-  }
+test("all three example buttons update the passkey badges without switching comparison columns", () => {
+  const group = html.split('<fieldset class="choices" id="example" hidden>')[1].split("</fieldset>")[0];
+  assert.match(group, /<legend>[^<]+<\/legend>/);
+  const options = [...group.matchAll(/<label><input type="radio" name="example" value="([^"]+)"( checked)?><span>([^<]+)<\/span><\/label>/g)];
+  assert.deepEqual(options.map(m => [m[1], Boolean(m[2]), m[3]]), [
+    ["routine", true, "Small swap"], ["above", false, "Large swap"], ["external", false, "Send to someone else"],
+  ]);
   assert.ok(html.includes('class="mode-options" aria-live="polite" aria-atomic="true"'));
-  assert.ok(html.includes('<output class="answer" aria-live="polite"'));
+  const cards = [...html.matchAll(/<article data-mode="([^"]+)">[^]*?<strong hidden><\/strong>/g)].map(([, mode]) => {
+    const badge = { hidden: true, textContent: "" };
+    return { dataset: { mode }, badge, querySelector: (selector: string) => selector === "strong" ? badge : null };
+  });
+  assert.deepEqual(cards.map(card => card.dataset.mode), ["manual", "partial", "full"]);
+  let value = "routine";
+  let change: () => void = () => assert.fail("missing change handler");
+  const examples = {
+    hidden: true,
+    querySelector: (selector: string) => selector === "input:checked" ? { value } : null,
+    addEventListener(event: string, listener: () => void) {
+      assert.equal(event, "change");
+      change = listener;
+    },
+  };
+  const document = {
+    querySelector: () => null,
+    querySelectorAll: (selector: string) => selector === ".mode-options article" ? cards : [],
+    getElementById: (id: string) => id === "example" ? examples : null,
+  };
+  runInNewContext(readFileSync(new URL("site.js", site), "utf8"), { document, navigator: {} });
+  assert.equal(examples.hidden, false);
+  const statuses = () => cards.filter(card => !card.badge.hidden).map(card => card.badge.textContent);
+  const ask = "Passkey required";
+  assert.deepEqual(statuses(), [ask, "Auto", "Auto"]);
+  value = "above";
+  change();
+  assert.deepEqual(statuses(), [ask, ask, "Auto"]);
+  value = "external";
+  change();
+  assert.deepEqual(statuses(), [ask, ask, ask]);
+  assert.doesNotMatch(html, /focus-question|data-focus/);
 });

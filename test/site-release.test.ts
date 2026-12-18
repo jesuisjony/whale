@@ -37,16 +37,26 @@ for (const page of ["site/index.html", "site/docs/index.html"]) {
     assert.ok(DEFAULT_POLICY.maxTxUsd > 0 && DEFAULT_POLICY.dailyUsd >= DEFAULT_POLICY.maxTxUsd);
     assert.match(HOSTED_TOOLS.find(tool => tool.name === "set_limits")!.description, /can only lower or keep/i);
     const copy = html.replace(/<[^>]+>/g, "").replace(/\s+/g, " ");
-    assert.match(copy, /Local limits are optional and off until you set them\. Hosted wallets start with per-request and daily limits\./);
+    assert.match(copy, /Local limits are optional and off until you set them\./);
+    assert.match(copy, /Hosted wallets start with per-request and daily limits\./);
     assert.match(copy, /(?:Your agent|set_limits tool) can only lower/);
     assert.equal(DEFAULT_POLICY.approvalAboveUsd, null);
-    assert.match(copy, /Full is the default\./);
     assert.deepEqual(hostedModes, { swap: ["dry_run", "paper"], transfer: ["dry_run"], bridge: ["dry_run"] });
-    assert.match(copy, /All three modes are preview-only during beta/);
-    assert.match(copy, /Manual[^.]*every/i);
-    assert.match(copy, /Partial[^.]*[.]?[^.]*above the amount you choose/i);
-    assert.match(copy, /Full[^.]*(?:without asking|does not ask)/);
-    assert.match(copy, /external recipient always requires your passkey/);
+    if (page === "site/index.html") {
+      assert.match(copy, /Beta: hosted transactions are preview-only — no funds move/);
+      assert.match(copy, /Manual Approve every request with your passkey/);
+      assert.match(copy, /Partial Auto up to the amount you choose\. Passkey above it/);
+      assert.match(copy, /Full Default Auto within your spending limits/);
+      assert.match(copy, /Your agent can only lower them, never raise them/);
+      assert.match(copy, /External sends always need your passkey/);
+    } else {
+      assert.match(copy, /Full is the default\./);
+      assert.match(copy, /All three modes are preview-only during beta/);
+      assert.match(copy, /Manual[^.]*every/i);
+      assert.match(copy, /Partial[^.]*[.]?[^.]*above the amount you choose/i);
+      assert.match(copy, /Full[^.]*(?:without asking|does not ask)/);
+      assert.match(copy, /external recipient always requires your passkey/);
+    }
     if (page === "site/docs/index.html") assert.match(copy, /x402_quote reads payment options and pays nothing/);
     assert.match(html, /<meta name="description" content="[^"]*preview/i);
   });

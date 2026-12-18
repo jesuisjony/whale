@@ -38,7 +38,12 @@ One block that a user pastes into any agent host that can run shell commands. Th
 
 ## Comparison
 
-Both pages link to the [Whale and PayBox MCP tasks](../bench/README.md#paybox-comparison). The mobile comparison frame supplies the short labels checked by `test/site-compare.test.ts`. Keep results unpublished until both runs are publicly reproducible.
+The table compares agent integrations. Network examples describe transaction support, not every network with a readable balance. The license row identifies the published component, without making claims about hosted infrastructure. Reviewed December 18, 2026.
+
+- Whale uses [Turnkey or a local signer](../web/src/pages/Wallets.tsx), [hosted permissions](../src/gateway/policy.ts), [approval modes](../web/src/profiles.ts), [agent integrations](../docs/agent-integrations.md) and the [MIT license](../LICENSE). Per-request and daily caps refer to hosted defaults. Local limits are optional.
+- MetaMask Agent Wallet documents [key management](https://github.com/MetaMask/metamask-docs/blob/main/agent-wallet/reference/architecture.md), [chains](https://github.com/MetaMask/metamask-docs/blob/main/agent-wallet/reference/supported-chains.md), [modes](https://github.com/MetaMask/metamask-docs/blob/main/agent-wallet/reference/trading-modes.md) and [outflow policy](https://github.com/MetaMask/metamask-docs/blob/main/agent-wallet/reference/outflow-policy.md). Guard requests additional approval above the rolling daily limit on server wallets. See the [CLI and MIT skills](https://github.com/MetaMask/agent-skills).
+- Phantom documents [MCP signing and the dedicated agent account](https://docs.phantom.com/phantom-mcp-server). The MCP reference does not specify configurable spending caps. The [transfer flow](https://github.com/phantom/phantom-agent-kit/blob/main/skills/phantom-wallet-mcp/SKILL.md#two-step-transaction-flow) defaults to simulation before confirmation and supports an explicit skip. See the [MIT Agent Kit](https://github.com/phantom/phantom-agent-kit).
+- PayBox documents [key custody, agent support, server limits and plugin license](https://github.com/moonpay/paybox-plugin), [network families](https://github.com/moonpay/paybox-plugin/blob/main/skills/paybox-pay-and-swap/SKILL.md) and [credential approval modes](https://github.com/moonpay/paybox-plugin/blob/main/skills/paybox-get-started/SKILL.md#approval-modes).
 
 The local and hosted inventories come from the MCP registries in the linked source revision. `test/site-release.test.ts` checks both pages against the checkout and compares the site icons with `assets/brand`.
 

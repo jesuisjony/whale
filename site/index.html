@@ -63,25 +63,47 @@
 </section>
 
 
-<section class="wrap section guide" id="profiles" aria-labelledby="profile-title">
+<section class="wrap section" id="profiles" aria-labelledby="profile-title">
   <p class="eyebrow">01 — Safety</p>
-  <h2 class="display" id="profile-title">Would Whale ask you first?</h2>
-  <p>All three modes are preview-only during beta. Your agent can show you a transaction, but it can’t move your funds.</p>
-  <fieldset class="choices" id="example" hidden>
-      <legend>Pick an example. If live sends open, which modes would ask for your passkey?</legend>
-      <label><input type="radio" name="example" value="routine" checked><span>Swap below your chosen amount</span></label>
-      <label><input type="radio" name="example" value="above"><span>Swap above your chosen amount</span></label>
+  <p class="beta-note"><span class="dot" aria-hidden="true"></span>Beta: hosted transactions are preview-only — no funds move</p>
+  <h2 class="display" id="profile-title">Your keys never go to the agent.</h2>
+  <p class="lede">Your agent requests actions while your private key stays with Turnkey for a passkey wallet or with your local signer.</p>
+
+  <div class="approval-preview">
+    <h3>Pick your approval mode</h3>
+    <fieldset class="choices" id="example" hidden>
+      <legend>Try an example to see when Whale asks for your passkey.</legend>
+      <label><input type="radio" name="example" value="routine" checked><span>Small swap</span></label>
+      <label><input type="radio" name="example" value="above"><span>Large swap</span></label>
       <label><input type="radio" name="example" value="external"><span>Send to someone else</span></label>
     </fieldset>
-  <div class="mode-options" aria-live="polite" aria-atomic="true">
-    <article><h3>Manual</h3><p>You would approve every transaction.</p></article>
-    <article><h3>Partial</h3><p>Whale would ask for swaps above the amount you choose.</p></article>
-    <article><h3>Full</h3><p>Your agent could swap without asking each time. Full is the default.</p></article>
+    <div class="mode-options" aria-live="polite" aria-atomic="true">
+      <article data-mode="manual">
+        <h4>Manual</h4>
+        <p>Approve every request with your passkey.</p>
+        <strong hidden></strong>
+      </article>
+      <article data-mode="partial">
+        <h4>Partial</h4>
+        <p>Auto up to the amount you choose. Passkey above it.</p>
+        <strong hidden></strong>
+      </article>
+      <article data-mode="full">
+        <h4>Full <span>Default</span></h4>
+        <p>Auto within your spending limits.</p>
+        <strong hidden></strong>
+      </article>
+    </div>
+    <p>External sends always need your passkey. Transfers and bridges require a saved recipient.</p>
   </div>
-  <p>In every mode, a live send to an external recipient always requires your passkey. Transfers and bridges need a saved recipient, even for previews.</p>
-  <p><strong>Approval and spending are separate.</strong> These examples assume the request is within your spending limits. All modes respect those limits.</p>
-  <p><strong>Spending limits.</strong> Local limits are optional and off until you set them. Hosted wallets start with per-request and daily limits. Your agent can only lower them.</p>
-  <p><strong>Why is live trading off?</strong> Whale is still testing whether every transaction reaches the right recipient and whether access can be revoked safely.</p>
+
+  <div class="limits-strip">
+    <svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#shield-check"/></svg>
+    <div>
+      <h3>Hard spending limits</h3>
+      <p>Hosted wallets start with per-request and daily limits. Your agent can only lower them, never raise them. Local limits are optional and off until you set them.</p>
+    </div>
+  </div>
 </section>
 
 <section id="networks" class="section networks" aria-labelledby="networks-title">
@@ -250,22 +272,62 @@ codex mcp login whale</pre></div>
     <p class="eyebrow">04 — Compare</p>
     <h2 id="compare-title" class="display">Compare agent wallets.</h2>
 
-    <fieldset class="choices" id="focus-question" hidden>
-      <legend>What matters to you?</legend>
-      <label><input type="radio" name="focus-question" value="connect" checked><span>How do I connect my agent?</span></label>
-      <label><input type="radio" name="focus-question" value="control"><span>How do I control spending?</span></label>
-    </fieldset>
-    <output class="answer" aria-live="polite" hidden></output>
-    <table class="wallet-options">
-      <caption class="visually-hidden">How agents connect and how you control spending</caption>
-      <thead><tr><th scope="col">Wallet</th><th scope="col">Agent connection</th><th scope="col">Spending controls</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Whale</th><td>Local or hosted MCP</td><td>Hosted limits start in place. Your agent can only lower them. Local limits are optional.</td></tr>
-        <tr><th scope="row">MetaMask</th><td>Agent Wallet CLI and skills</td><td>Choose an approval mode and set daily limits.</td></tr>
-        <tr><th scope="row">Phantom</th><td>Phantom MCP server</td><td>Check your wallet for available spending limits.</td></tr>
-        <tr><th scope="row">PayBox</th><td>Plugin and hosted MCP</td><td>Choose which actions to allow and when to require approval.</td></tr>
-      </tbody>
-    </table>
+    <div class="comparison">
+      <p class="scroll-hint">Scroll across to compare all four wallets →</p>
+      <div class="wallet-scroll" role="region" aria-label="Agent wallet comparison" tabindex="0">
+        <table class="wallet-options">
+          <caption class="visually-hidden">Agent wallet features and published open-source components</caption>
+          <thead>
+            <tr><th scope="col">Feature</th><th scope="col">Whale</th><th scope="col">MetaMask</th><th scope="col">Phantom</th><th scope="col">PayBox</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Key custody</th>
+              <td>Turnkey or local signer</td>
+              <td>Server enclave or local keys</td>
+              <td>Phantom key management service</td>
+              <td>Self-custody in signing window</td>
+            </tr>
+            <tr>
+              <th scope="row">AI agent support</th>
+              <td>Local or hosted MCP</td>
+              <td>CLI and agent skills</td>
+              <td>MCP and Agent Kit</td>
+              <td>Grok plugin and hosted MCP</td>
+            </tr>
+            <tr>
+              <th scope="row">Networks</th>
+              <td>12 hosted networks</td>
+              <td>Preconfigured EVM networks</td>
+              <td>Solana and EVM networks</td>
+              <td>EVM networks and Solana</td>
+            </tr>
+            <tr>
+              <th scope="row">Spending limits</th>
+              <td>Per-request and daily caps</td>
+              <td>Guard requests approval above limit</td>
+              <td>MCP caps not documented</td>
+              <td>Server-enforced spending limits</td>
+            </tr>
+            <tr>
+              <th scope="row">Approval modes</th>
+              <td>Manual, Partial, Full</td>
+              <td>Guard or Beast mode</td>
+              <td>Simulate then confirm transfers</td>
+              <td>Auto, window confirmation, passkey</td>
+            </tr>
+            <tr>
+              <th scope="row">Open source</th>
+              <td>MIT-licensed wallet code</td>
+              <td>MIT-licensed agent skills</td>
+              <td>MIT-licensed Agent Kit</td>
+              <td>MIT-licensed plugin</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="comparison-links">Agent integrations · <a href="https://github.com/jesuisjony/whale/tree/main/design#comparison">Sources and scope</a> · <a href="https://github.com/MetaMask/metamask-docs/tree/main/agent-wallet/reference">MetaMask</a> · <a href="https://docs.phantom.com/phantom-mcp-server">Phantom</a> · <a href="https://github.com/moonpay/paybox-plugin">PayBox</a></p>
+    </div>
     <p class="footnote">Further reading · <a href="https://github.com/jesuisjony/whale/issues/80">Beta safety review</a> · <a href="https://github.com/jesuisjony/whale/issues/187">Delivery checks</a> · <a href="https://github.com/jesuisjony/whale/issues/191">Accounting fix</a></p>
   </div>
 </section>

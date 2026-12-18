@@ -203,19 +203,62 @@ hermes</pre></div>
     <section id="comparison" class="chapter" aria-labelledby="comparison-title">
       <p class="chapter-label">chapter 02</p>
       <h2 id="comparison-title">Comparison</h2>
-      <div class="compare-wrap">
-    <p>Whale lets your agent check balances, compare quotes and preview transfers without moving funds.</p>
-    <table class="wallet-options">
-      <caption class="visually-hidden">How agents connect and how you control spending</caption>
-      <thead><tr><th scope="col">Wallet</th><th scope="col">Agent connection</th><th scope="col">Spending controls</th></tr></thead>
-      <tbody>
-        <tr><th scope="row">Whale</th><td>Local or hosted MCP</td><td>Hosted limits start in place. Your agent can only lower them. Local limits are optional.</td></tr>
-        <tr><th scope="row">MetaMask</th><td>Agent Wallet CLI and skills</td><td>Choose an approval mode and set daily limits.</td></tr>
-        <tr><th scope="row">Phantom</th><td>Phantom MCP server</td><td>Check your wallet for available spending limits.</td></tr>
-        <tr><th scope="row">PayBox</th><td>Plugin and hosted MCP</td><td>Choose which actions to allow and when to require approval.</td></tr>
-      </tbody>
-    </table>
+    <div class="comparison">
+      <p class="scroll-hint">Scroll across to compare all four wallets →</p>
+      <div class="wallet-scroll" role="region" aria-label="Agent wallet comparison" tabindex="0">
+        <table class="wallet-options">
+          <caption class="visually-hidden">Agent wallet features and published open-source components</caption>
+          <thead>
+            <tr><th scope="col">Feature</th><th scope="col">Whale</th><th scope="col">MetaMask</th><th scope="col">Phantom</th><th scope="col">PayBox</th></tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Key custody</th>
+              <td>Turnkey or local signer</td>
+              <td>Server enclave or local keys</td>
+              <td>Phantom key management service</td>
+              <td>Self-custody in signing window</td>
+            </tr>
+            <tr>
+              <th scope="row">AI agent support</th>
+              <td>Local or hosted MCP</td>
+              <td>CLI and agent skills</td>
+              <td>MCP and Agent Kit</td>
+              <td>Grok plugin and hosted MCP</td>
+            </tr>
+            <tr>
+              <th scope="row">Networks</th>
+              <td>12 hosted networks</td>
+              <td>Preconfigured EVM networks</td>
+              <td>Solana and EVM networks</td>
+              <td>EVM networks and Solana</td>
+            </tr>
+            <tr>
+              <th scope="row">Spending limits</th>
+              <td>Per-request and daily caps</td>
+              <td>Guard requests approval above limit</td>
+              <td>MCP caps not documented</td>
+              <td>Server-enforced spending limits</td>
+            </tr>
+            <tr>
+              <th scope="row">Approval modes</th>
+              <td>Manual, Partial, Full</td>
+              <td>Guard or Beast mode</td>
+              <td>Simulate then confirm transfers</td>
+              <td>Auto, window confirmation, passkey</td>
+            </tr>
+            <tr>
+              <th scope="row">Open source</th>
+              <td>MIT-licensed wallet code</td>
+              <td>MIT-licensed agent skills</td>
+              <td>MIT-licensed Agent Kit</td>
+              <td>MIT-licensed plugin</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
+      <p class="comparison-links">Agent integrations · <a href="https://github.com/jesuisjony/whale/tree/main/design#comparison">Sources and scope</a> · <a href="https://github.com/MetaMask/metamask-docs/tree/main/agent-wallet/reference">MetaMask</a> · <a href="https://docs.phantom.com/phantom-mcp-server">Phantom</a> · <a href="https://github.com/moonpay/paybox-plugin">PayBox</a></p>
+    </div>
     </section>
 
     <section id="networks" class="chapter" aria-labelledby="networks-title">

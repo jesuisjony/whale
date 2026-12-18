@@ -71,33 +71,21 @@ if (picker) {
   window.addEventListener("hashchange", showGuide);
 }
 
-function choose(id, render) {
-  const group = document.getElementById(id);
-  if (!group) return;
-  const update = () => render(group.querySelector("input:checked").value);
-  group.addEventListener("change", update);
-  update();
-  group.hidden = false;
-}
-
-choose("example", request => {
-  for (const card of document.querySelectorAll(".mode-options article")) {
-    const heading = card.querySelector("h3");
-    const mode = heading.textContent;
-    const ask = request === "external" || mode === "Manual" || (mode === "Partial" && request === "above");
-    const badge = card.querySelector("strong") ?? document.createElement("strong");
-    badge.textContent = ask ? "Passkey required" : "No passkey prompt";
-    badge.className = ask ? "ask" : "automatic";
-    heading.after(badge);
+const examples = document.getElementById("example");
+if (examples) {
+  const cards = document.querySelectorAll(".mode-options article");
+  function showApprovals() {
+    const request = examples.querySelector("input:checked").value;
+    for (const card of cards) {
+      const mode = card.dataset.mode;
+      const ask = request === "external" || mode === "manual" || (mode === "partial" && request === "above");
+      const badge = card.querySelector("strong");
+      badge.textContent = ask ? "Passkey required" : "Auto";
+      badge.className = ask ? "ask" : "automatic";
+      badge.hidden = false;
+    }
   }
-});
-
-choose("focus-question", question => {
-  const table = document.querySelector("#compare table");
-  const answer = document.querySelector("#compare output");
-  table.dataset.focus = question;
-  answer.textContent = question === "connect"
-    ? "Already using an agent with MCP? Whale, Phantom and PayBox list MCP connections. MetaMask offers command-line tools and skills."
-    : "Want to set daily limits? Whale and MetaMask both offer them. In Whale’s hosted beta, your agent can lower its limits but cannot spend funds.";
-  answer.hidden = false;
-});
+  examples.addEventListener("change", showApprovals);
+  showApprovals();
+  examples.hidden = false;
+}

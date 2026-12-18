@@ -1012,60 +1012,40 @@ pre,
   flex: none;
 }
 
+.comparison { margin-top: 32px; container-type: inline-size; }
+.wallet-scroll { overflow-x: auto; border: 1px solid var(--hairline); border-radius: 20px; }
 .wallet-options {
   width: 100%;
-  border-collapse: collapse;
-  margin-block: 32px 16px;
+  min-width: 780px;
+  table-layout: fixed;
+  border-spacing: 0;
   text-align: left;
-  line-height: 1.5;
+  line-height: 1.4;
+  font-size: 15px;
 }
-
-.wallet-options :is(th, td) {
-  padding: 18px 12px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-  vertical-align: top;
+.wallet-options :is(th, td) { padding: 18px 14px; text-align: left; overflow-wrap: anywhere; }
+.wallet-options tbody :is(th, td) { border-top: 1px solid var(--hairline); }
+.wallet-options th { font-weight: 500; }
+.wallet-options thead th { font-size: 18px; }
+.wallet-options tr > :first-child {
+  position: sticky;
+  left: 0;
+  width: 17%;
+  background: var(--bg);
+  box-shadow: 1px 0 var(--hairline);
 }
-
-.wallet-options tbody tr:first-child {
-  background: color-mix(in srgb, var(--lavender) 12%, transparent);
-}
-
-.wallet-info {
-  margin-top: 20px;
-  overflow-wrap: anywhere;
-}
-
-.wallet-info summary {
-  cursor: pointer;
-  font-weight: 600;
-}
-
-.wallet-info p,
-#profiles > p {
-  margin-top: 16px;
-  line-height: 1.55;
-}
-
-@media (max-width: 640px) {
-  .wallet-options thead {
-    position: absolute;
-    clip-path: inset(50%);
-  }
-
-  .wallet-options :is(table, tbody, tr, th, td) {
-    display: block;
-  }
-
-  .wallet-options :is(th, td) {
-    border: 0;
-    padding: 4px 12px;
-  }
-
-  .wallet-options tr {
-    padding-block: 12px;
-    border-bottom: 1px solid var(--line);
-  }
+.wallet-options tr > :nth-child(2) { background: var(--wash); }
+.wallet-options thead th:nth-child(2) { color: var(--link); font-weight: 600; }
+.comparison-links, .scroll-hint { font-size: 14px; line-height: 1.6; color: var(--muted); }
+.comparison-links { margin-top: 16px; }
+.comparison-links a { text-decoration: underline; text-underline-offset: 3px; }
+.scroll-hint { display: none; margin-bottom: 8px; }
+@container (max-width: 781px) {
+  .scroll-hint { display: block; }
+  .wallet-options { min-width: 686px; font-size: 14px; }
+  .wallet-options :is(th, td) { padding: 14px 10px; }
+  .wallet-options thead th { font-size: 16px; }
+  .wallet-options tr > :first-child { width: 108px; }
 }
 
 @media (max-width: 1079px) {
