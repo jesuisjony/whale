@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/jesuisjony/whale/compare/v0.10.0...v0.10.1) (2026-12-18)
+
+
+### Bug Fixes
+
+* **site:** show approval outcomes, network icons and focused comparisons ([#435](https://github.com/jesuisjony/whale/issues/435)) ([d1bdad3](https://github.com/jesuisjony/whale/commit/d1bdad351f82c287b9af331e06304bffc475e9dd))
+
 ## [0.10.0](https://github.com/jesuisjony/whale/compare/v0.9.4...v0.10.0) (2026-12-17)
 
 
