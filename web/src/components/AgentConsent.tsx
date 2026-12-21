@@ -1,11 +1,19 @@
 import { SetupAvailable, SetupNotice } from "../setup.js";
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { api, ApiError, describe, type Limits, type Me, type Wallet } from "../api.js";
 import { agentScope, type Scope } from "../scope.js";
-import { connectionWallets } from "../connection-wallets.js";
+import { connectionStep, connectionWallets } from "../connection-wallets.js";
 import { EnclaveSetup } from "../pages/EnclaveSetup.js";
 import { SignInOptions } from "../pages/Login.js";
+import { Icon } from "./Icon.js";
 import { LimitsFields, limitsFrom } from "./LimitsFields.js";
+
+const steps = [
+  { label: "Account", icon: "plug" },
+  { label: "Passkey", icon: "lock" },
+  { label: "Permissions", icon: "sliders-horizontal" },
+] as const;
+type Step = (typeof steps)[number]["label"];
 
 export type Consent = { walletId: string; name: string; limits: Limits | null };
 
@@ -14,6 +22,7 @@ export type Consent = { walletId: string; name: string; limits: Limits | null };
 export function AgentConsent(props: { defaultName: string; returnTo: string; retry: string; onAllow: (consent: Consent) => Promise<void>; onDeny: () => Promise<void> }) {
   const ready = useContext(SetupAvailable);
   const { defaultName, returnTo, retry } = props;
+  const [step, setStep] = useState<Step>("Account");
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [wallets, setWallets] = useState<Wallet[]>([]);
   const [frozen, setFrozen] = useState(false);
@@ -23,6 +32,16 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
   const [name, setName] = useState(defaultName.trim().slice(0, 64));
   const [limits, setLimits] = useState<Limits | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const currentStep = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    currentStep.current?.focus();
+  }, [step]);
+
+  const go = (next: Step) => {
+    setError(null);
+    setStep(next);
+  };
 
   useEffect(() => {
     api<Me>("/api/me")
@@ -73,20 +92,27 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
       setLoaded(false);
       throw new Error("Wallet unavailable.");
     }
+    if (updated.status === "active") go("Permissions");
     setWallets((previous) => previous.map((wallet) => wallet.id === updated.id ? updated : wallet));
   });
   const allow = answer(() => props.onAllow({ walletId, name, limits }));
   const deny = answer(props.onDeny);
   const chosen = wallets.find((wallet) => wallet.id === walletId);
 
+  const nextStep = chosen ? connectionStep(chosen) : "Account";
+
   if (me === undefined && !error) return <p className="muted">Loading…</p>;
   return (
     <>
+      <div className="progress">
+        {steps.map(({ label, icon }, index) => (
+          <span key={label} ref={label === step ? currentStep : null} tabIndex={-1} aria-current={label === step ? "step" : undefined}>
+            <Icon name={icon} /> {index + 1} {label}
+          </span>
+        ))}
+      </div>
       {me === null ? (
-        <>
-          <SignInOptions returnTo={returnTo} />
-          <button onClick={() => void deny()}>Deny</button>
-        </>
+        <SignInOptions returnTo={returnTo} />
       ) : !loaded ? (
         error ? <button onClick={() => window.location.reload()}>Reload wallets</button> : <p>Loading wallets…</p>
       ) : wallets.length === 0 && frozen ? (
@@ -98,11 +124,10 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
           <div className="row">
             <SetupNotice />
             <button className="primary" disabled={!ready || creating} onClick={() => void create()}>{creating ? "Creating…" : "Create wallet"}</button>
-            <button disabled={creating} onClick={() => void deny()}>Deny</button>
           </div>
           <a href="/wallets" target="_blank" rel="noopener noreferrer">Prefer your own signer? Set up a self-hosted wallet</a>
         </>
-      ) : (
+      ) : step === "Account" ? (
         <>
           <label>
             Wallet
@@ -121,12 +146,21 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
               ))}
             </select>
           </label>
-          {chosen?.status === "pending" ? (
-            <>
-              <p className="notice">This wallet is pending. Connecting an agent does not activate it or fund it.</p>
-              {chosen.level === "enclave" ? <EnclaveSetup key={chosen.id} wallet={chosen} onDone={() => void refresh()} /> : null}
-            </>
-          ) : null}
+          <button className="primary" onClick={() => go(nextStep)}>Continue</button>
+        </>
+      ) : step === "Passkey" && chosen ? (
+        <EnclaveSetup
+          key={chosen.id}
+          wallet={chosen}
+          onDone={refresh}
+          connection={{ back: () => go("Account"), skip: () => go("Permissions"), deny }}
+        />
+      ) : (
+        <>
+          <h2>Review access to {chosen?.label}</h2>
+          {chosen?.status === "pending" && (
+            <p className="notice">This wallet is pending. Connecting an agent does not activate it or fund it. Finish setup later from Wallets.</p>
+          )}
           <details className="stack">
             <summary>Customize permissions</summary>
             <label>
@@ -137,6 +171,7 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
           </details>
           {chosen && limits ? <ScopeList name={name || defaultName} scope={agentScope(chosen.policy, limits)} /> : null}
           <div className="row">
+            <button onClick={() => go(nextStep === "Passkey" ? "Passkey" : "Account")}>Back</button>
             <button className="primary" onClick={() => void allow()}>
               Allow
             </button>
@@ -144,7 +179,8 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
           </div>
         </>
       )}
-      {error ? <p className="error">{error}</p> : null}
+      {(step === "Account" || !loaded) && <button disabled={creating} onClick={() => void deny()}>Deny</button>}
+      {error ? <p role="alert" className="error">{error}</p> : null}
     </>
   );
 }
