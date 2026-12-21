@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.0](https://github.com/jesuisjony/whale/compare/v0.11.0...v0.12.0) (2026-12-21)
+
+
+### Features
+
+* **web:** show stable whale avatars across the dashboard ([#449](https://github.com/jesuisjony/whale/issues/449)) ([3dc13e7](https://github.com/jesuisjony/whale/commit/3dc13e7060d7845dd41d4850f316ea5d20006470))
+
+
+### Bug Fixes
+
+* **dashboard:** guide passkey recovery and show one approval step at a time ([#447](https://github.com/jesuisjony/whale/issues/447)) ([3b01659](https://github.com/jesuisjony/whale/commit/3b01659312be4de6cbdd4840aa575e55d3a2acd1))
+
 ## [0.11.0](https://github.com/jesuisjony/whale/compare/v0.10.2...v0.11.0) (2026-12-21)
 
 
