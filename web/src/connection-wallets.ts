@@ -8,3 +8,7 @@ export function connectionWallets<T extends Pick<Wallet, "status">>(all: T[]) {
     frozen: all.some(({ status }) => status === "frozen"),
   };
 }
+
+export function connectionStep(wallet: Pick<Wallet, "status" | "level" | "addresses">) {
+  return wallet.status === "pending" && wallet.level === "enclave" && !wallet.addresses.length ? "Passkey" : "Permissions";
+}

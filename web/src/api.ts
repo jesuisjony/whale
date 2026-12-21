@@ -36,7 +36,26 @@ export function describe(error: unknown): string {
     const detail = Array.isArray(error.detail) ? error.detail.join("; ") : typeof error.detail === "string" ? error.detail : "";
     return detail ? `${error.code.replace(/_/g, " ")}: ${detail}` : error.code.replace(/_/g, " ");
   }
-  if (error instanceof DOMException && error.name === "NotAllowedError") return "The passkey prompt was dismissed or timed out.";
+  if (error instanceof DOMException) {
+    switch (error.name) {
+      case "InvalidStateError":
+        return "This device or security key already has a passkey for your account. To create a separate passkey, use another device or security key.";
+      case "NotAllowedError":
+        return "The passkey prompt was dismissed or timed out. Try again.";
+      case "SecurityError":
+        return "Your browser blocked the passkey request. Open Whale directly in a secure browser tab and try again.";
+      case "NotSupportedError":
+        return "This setup doesn’t support the requested passkey. Try another browser or security key.";
+      case "AbortError":
+        return "The passkey request was canceled. Try again.";
+      case "TimeoutError":
+        return "The passkey request timed out. Try again.";
+      case "ConstraintError":
+        return "This device can’t meet the passkey requirements. Try another device or security key.";
+      default:
+        return "The browser couldn’t finish the request. Try again or use another browser.";
+    }
+  }
   return error instanceof Error ? error.message : "Something went wrong.";
 }
 

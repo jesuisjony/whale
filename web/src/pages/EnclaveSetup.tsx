@@ -9,7 +9,11 @@ import { createPasskey, type CreationOptions } from "../webauthn.js";
 
 // Two passkey moments. First the passkey becomes the only owner of a new Turnkey enclave. Then the same passkey adds
 // Whale's limited key and its policies; Whale checks Turnkey before it marks the wallet active.
-export function EnclaveSetup({ wallet, onDone }: { wallet: Wallet; onDone: () => void }) {
+export function EnclaveSetup({ wallet, onDone, connection }: {
+  wallet: Wallet;
+  onDone: () => void | Promise<void>;
+  connection?: { back: () => void; skip: () => void; deny: () => void };
+}) {
   const ready = useContext(SetupAvailable);
   const [step, setStep] = useState<"passkey" | "delegate">(wallet.addresses.length > 0 ? "delegate" : "passkey");
   const [label, setLabel] = useState("This device");
@@ -23,7 +27,7 @@ export function EnclaveSetup({ wallet, onDone }: { wallet: Wallet; onDone: () =>
   const created = () => {
     setPolling(false);
     setStep("delegate");
-    onDone();
+    return onDone();
   };
 
   const settle = (caught: unknown) => {
@@ -93,29 +97,30 @@ export function EnclaveSetup({ wallet, onDone }: { wallet: Wallet; onDone: () =>
           setStatus("Creating your enclave…");
           return api(`/api/wallets/${wallet.id}/enclave`, { method: "POST", body: { ...body, assertion } });
         });
-        created();
+        await created();
       } catch (caught) {
-        settle(caught);
+        await settle(caught);
       }
     });
 
   const delegate = () =>
     run(async () => {
       await authorizeDelegate({ api, addDelegate, deletePolicies, addPolicies, addOwnerPasskeys }, wallet.id, setStatus);
-      onDone();
+      await onDone();
     });
 
   return (
-    <div className="card setup stack" aria-busy={busy || polling}>
-      <div className="progress">
+    <div className={connection ? "stack" : "card setup stack"} aria-busy={busy || polling}>
+      {!connection && <div className="progress">
         <span className="done">✓ Account</span><span aria-current={step === "passkey" ? "step" : undefined}>{step === "delegate" ? "✓" : "2"} Passkey</span>
         <span aria-current={step === "delegate" ? "step" : undefined}>3 Permissions</span>
-      </div>
+      </div>}
+      <h2 aria-live="polite">{step === "passkey" ? "Secure your wallet" : "Review Whale’s limited access"}</h2>
       <div key={step} className="step stack">
-        <h2>{step === "passkey" ? "Secure your wallet" : "Review Whale’s access"}</h2>
-        <p className="muted">{step === "passkey" ? "Use your fingerprint, face scan or device PIN to create a passkey. You’ll review permissions next." : "Your passkey is ready. Approve a limited signing key for approved swap routes. Transfers out are blocked. Whale enforces daily limits."}</p>
+        <p className="muted">{step === "passkey" ? "Create a new passkey for this wallet with your fingerprint, face scan or device PIN." : "Your passkey is ready. Approve a limited signing key for approved swap routes. Transfers out are blocked. Whale enforces daily limits."}</p>
         <SetupNotice />
         {ready && (step === "passkey" ? <>
+          <p>Already have a Whale passkey for this account? You’ll use it to approve the new one.</p>
           <label>Passkey name<input value={label} maxLength={64} onChange={(event) => setLabel(event.target.value)} /></label>
           <p>Only your passkey controls this wallet. Whale can’t recover it. Add a backup passkey after setup.</p>
           <button className="primary" disabled={busy || polling || conflict || !label.trim()} onClick={() => void createEnclave()}>
@@ -130,6 +135,13 @@ export function EnclaveSetup({ wallet, onDone }: { wallet: Wallet; onDone: () =>
       {notice ? <p className="notice">{notice}</p> : null}
       {status ? <p role="status" className="muted">{status}</p> : null}
       {error ? <p role="alert" className="error">{error === "enclave unavailable" ? "Wallet setup is unavailable. Please try again later." : error}</p> : null}
+      {connection && (
+        <div className="row">
+          <button disabled={busy} onClick={connection.back}>Back</button>
+          <button disabled={busy} onClick={connection.skip}>Finish setup later</button>
+          <button disabled={busy} onClick={connection.deny}>Deny</button>
+        </div>
+      )}
     </div>
   );
 }
