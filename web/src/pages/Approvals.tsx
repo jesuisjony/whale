@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon.js";
 import { useEffect, useState } from "react";
 import { api, describe } from "../api.js";
 import { Link } from "../router.js";
@@ -23,9 +24,11 @@ function summary(approval: Approval): string {
   return `Swap ${String(command.sellAmount)} of ${String(command.sellToken)} for ${String(command.buyToken)} on ${String(command.chainKey)}`;
 }
 
-export function Approvals({ preview = false }: { preview?: boolean }) {
+export function Approvals({ preview = false, onPending }: { preview?: boolean; onPending?: (items: Approval[]) => void }) {
   const [approvals, setApprovals] = useState<Approval[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => { if (approvals) onPending?.(approvals); }, [approvals, onPending]);
 
   const load = () =>
     api<{ approvals: Approval[] }>("/api/approvals?status=pending")
@@ -55,7 +58,7 @@ export function Approvals({ preview = false }: { preview?: boolean }) {
     return (
       <section className="card stack">
         <div className="row">
-          <h2>Pending approvals</h2>
+          <h2><Icon name="shield-check" /> Pending approvals</h2>
           <Link to="/approvals">Review all{count ? ` (${count})` : ""}</Link>
         </div>
         {error ? <p className="error">Could not load approvals.</p> : null}
@@ -72,7 +75,7 @@ export function Approvals({ preview = false }: { preview?: boolean }) {
 
   return (
     <div className="stack">
-      <h1>Approvals{count ? ` (${count} pending)` : ""}</h1>
+      <h1><Icon name="shield-check" /> Approvals{count ? ` (${count} pending)` : ""}</h1>
       {error ? <p className="error">{error}</p> : null}
       {approvals === null && !error ? <p className="muted">Loading…</p> : null}
       {approvals?.length === 0 ? <p className="muted">Nothing is waiting for you.</p> : null}

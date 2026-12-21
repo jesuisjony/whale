@@ -1,0 +1,10 @@
+.deposit,.network-label,.deposit button {display:flex;align-items:center;gap:8px}
+.deposit {justify-content:space-between;flex-wrap:wrap}
+.deposit .mono {user-select:all;font-size:14px;margin-top:6px}
+.network-label {font-weight:500;text-transform:capitalize;flex-wrap:wrap}
+.network-label img {border-radius:50%}
+.assets {table-layout:fixed}
+.assets :is(td,th):last-child {text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:480px) {
+  .assets :is(td,th) {padding:8px 2px;font-size:12px}
+}

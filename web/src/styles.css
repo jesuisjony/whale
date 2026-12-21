@@ -79,7 +79,6 @@ a {color:inherit;text-underline-offset:4px}
 .kicker,.progress,.badge {font:12px/1.5 var(--mono)}
 .kicker {display:block;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px}
 .badge {display:inline-flex;align-items:center;gap:8px;padding:6px 12px;text-transform:capitalize}
-.badge.pending:before {content:"";width:9px;height:9px;border-radius:50%;background:#ffba85}
 .setup-grid {display:grid;grid-template-columns:1.7fr 1fr;gap:16px;margin-top:32px}
 .setup-grid > * {min-width:0}
 .setup {border-color:var(--text);padding:32px}

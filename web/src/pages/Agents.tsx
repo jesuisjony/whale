@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon.js";
 import { useEffect, useState } from "react";
 import { formatSignInMethod } from "../agent-signin.js";
 import { api, describe, type Agent, type Wallet } from "../api.js";
@@ -7,10 +8,11 @@ function mcpConfig(origin: string, apiKey: string): string {
   return JSON.stringify({ mcpServers: { whale: { type: "http", url: `${origin}/mcp`, headers: { Authorization: `Bearer ${apiKey}` } } } }, null, 2);
 }
 
-export function Agents({ wallet }: { wallet: Wallet }) {
+export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents: Agent[] | null) => void }) {
   const [copy, setCopy] = useState("Copy link");
   const endpoint = window.location.origin + "/mcp";
   const [agents, setAgents] = useState<Agent[] | null>(null);
+  useEffect(() => onChange(agents), [agents, onChange]);
   const [name, setName] = useState("My agent");
   const [limits, setLimits] = useState(limitsFrom(wallet.policy));
   const [secret, setSecret] = useState<string | null>(null);
@@ -42,8 +44,8 @@ export function Agents({ wallet }: { wallet: Wallet }) {
 
   return (
     <div className="card stack">
-      <h2>Connected agents</h2>
-      <details className="stack">
+      <h2><Icon name="plug" /> Connected agents</h2>
+      <details id="agents" className="stack">
         <summary>Connect an agent</summary>
         <p>Open your agent’s connector settings. Add Whale using this server link, sign in and review the limits before allowing access.</p>
         <div className="row">
@@ -51,12 +53,12 @@ export function Agents({ wallet }: { wallet: Wallet }) {
           <button onClick={async () => {
             try {
               await navigator.clipboard.writeText(endpoint);
-              setCopy("Copied ✓");
+              setCopy("Copied");
               setTimeout(() => setCopy("Copy link"), 2200);
             } catch {
               setCopy("Select and copy the link manually");
             }
-          }}><span aria-live="polite">{copy}</span></button>
+          }}><Icon name={copy.startsWith("Copied") ? "check" : "copy"} /> <span aria-live="polite">{copy}</span></button>
         </div>
       </details>
       {secret ? (
