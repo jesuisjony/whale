@@ -115,12 +115,12 @@ export function EnclaveSetup({ wallet, onDone, connection }: {
         <span className="done">✓ Account</span><span aria-current={step === "passkey" ? "step" : undefined}>{step === "delegate" ? "✓" : "2"} Passkey</span>
         <span aria-current={step === "delegate" ? "step" : undefined}>3 Permissions</span>
       </div>}
-      <h2 aria-live="polite">{step === "passkey" ? "Secure your wallet" : "Review Whale’s access"}</h2>
+      <h2 aria-live="polite">{step === "passkey" ? "Secure your wallet" : "Review Whale’s limited access"}</h2>
       <div key={step} className="step stack">
-        <p className="muted">{step === "passkey" ? "Use your fingerprint, face scan or device PIN to create a passkey. You’ll review permissions next." : "Your passkey is ready. Approve a limited signing key for approved swap routes. Transfers out are blocked. Whale enforces daily limits."}</p>
+        <p className="muted">{step === "passkey" ? "Create a new passkey for this wallet with your fingerprint, face scan or device PIN." : "Your passkey is ready. Approve a limited signing key for approved swap routes. Transfers out are blocked. Whale enforces daily limits."}</p>
         <SetupNotice />
         {ready && (step === "passkey" ? <>
-          <p>This wallet needs its own passkey. If you already have an account passkey, create this one on another device or security key, then approve it with your existing passkey.</p>
+          <p>Already have a Whale passkey for this account? You’ll use it to approve the new one.</p>
           <label>Passkey name<input value={label} maxLength={64} onChange={(event) => setLabel(event.target.value)} /></label>
           <p>Only your passkey controls this wallet. Whale can’t recover it. Add a backup passkey after setup.</p>
           <button className="primary" disabled={busy || polling || conflict || !label.trim()} onClick={() => void createEnclave()}>

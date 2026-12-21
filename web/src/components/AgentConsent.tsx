@@ -9,11 +9,11 @@ import { Icon } from "./Icon.js";
 import { LimitsFields, limitsFrom } from "./LimitsFields.js";
 
 const steps = [
-  { label: "Account", icon: "plug" },
-  { label: "Passkey", icon: "lock" },
-  { label: "Permissions", icon: "sliders-horizontal" },
+  { id: "Account", label: "Account", icon: "plug" },
+  { id: "Passkey", label: "Wallet setup", icon: "lock" },
+  { id: "Permissions", label: "Agent access", icon: "sliders-horizontal" },
 ] as const;
-type Step = (typeof steps)[number]["label"];
+type Step = (typeof steps)[number]["id"];
 
 export type Consent = { walletId: string; name: string; limits: Limits | null };
 
@@ -104,13 +104,15 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
   if (me === undefined && !error) return <p className="muted">Loading…</p>;
   return (
     <>
-      <div className="progress">
-        {steps.map(({ label, icon }, index) => (
-          <span key={label} ref={label === step ? currentStep : null} tabIndex={-1} aria-current={label === step ? "step" : undefined}>
-            <Icon name={icon} /> {index + 1} {label}
-          </span>
-        ))}
-      </div>
+      {me && loaded && chosen && (
+        <div className="progress">
+          {steps.filter(({ id }) => id !== "Passkey" || step === "Passkey" || nextStep === "Passkey").map(({ id, label, icon }, index) => (
+            <span key={id} ref={id === step ? currentStep : null} tabIndex={-1} aria-current={id === step ? "step" : undefined}>
+              <Icon name={icon} /> {index + 1} {label}
+            </span>
+          ))}
+        </div>
+      )}
       {me === null ? (
         <SignInOptions returnTo={returnTo} />
       ) : !loaded ? (
@@ -157,7 +159,7 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
         />
       ) : (
         <>
-          <h2>Review access to {chosen?.label}</h2>
+          <h2>Review agent access to {chosen?.label}</h2>
           {chosen?.status === "pending" && (
             <p className="notice">This wallet is pending. Connecting an agent does not activate it or fund it. Finish setup later from Wallets.</p>
           )}

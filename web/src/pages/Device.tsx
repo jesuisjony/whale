@@ -1,11 +1,12 @@
 import { useState, type FormEvent } from "react";
 import { api, ApiError, describe } from "../api.js";
 import { AgentConsent, type Consent } from "../components/AgentConsent.js";
+import { Icon } from "../components/Icon.js";
 
 type DeviceRequest = { client: string; deviceName: string; requesterIp: string; createdAt: string; expiresAt: string };
-type Step = { kind: "enter" } | { kind: "review"; code: string; request: DeviceRequest } | { kind: "done"; text: string };
+type Step = { kind: "enter" } | { kind: "review"; code: string; request: DeviceRequest } | { kind: "connected" } | { kind: "denied" };
 
-const NOT_FOUND = "No pending sign-in has that code. It may have expired or been answered. Run `whale login` again for a new one.";
+const NOT_FOUND = "No pending sign-in has that code. It may have expired or been answered. Start sign-in again to get a new code.";
 
 // RFC 8628's verification page. The code arrives typed by the owner or prefilled from the CLI's link, and the owner
 // sees where the request came from before choosing a wallet and limits.
@@ -26,14 +27,23 @@ export function Device({ initialCode }: { initialCode: string }) {
   const answered = step.kind === "review" ? encodeURIComponent(step.code.trim()) : "";
   const approve = async (consent: Consent) => {
     await api(`/api/device/${answered}/approve`, { method: "POST", body: consent });
-    setStep({ kind: "done", text: "Connected. Go back to your terminal. `whale login` finishes on its own." });
+    setStep({ kind: "connected" });
   };
   const deny = async () => {
     await api(`/api/device/${answered}/deny`, { method: "POST", body: {} });
-    setStep({ kind: "done", text: "Denied. The terminal that asked gets no access." });
+    setStep({ kind: "denied" });
   };
 
-  if (step.kind === "done") return <p className="card">{step.text}</p>;
+  if (step.kind === "denied") return <p className="card">Connection denied. No access was granted.</p>;
+  if (step.kind === "connected") {
+    return (
+      <div className="card stack">
+        <h1><Icon name="check" /> Agent connected</h1>
+        <p>You can close this tab and return to your agent or app.</p>
+        <a className="button primary" href="/wallets">Open wallet dashboard</a>
+      </div>
+    );
+  }
   if (step.kind === "review") {
     const { request } = step;
     return (
@@ -42,15 +52,15 @@ export function Device({ initialCode }: { initialCode: string }) {
         <p className="mono">
           {request.client} on {request.deviceName} · {request.requesterIp} · started {new Date(request.createdAt).toLocaleTimeString()}
         </p>
-        <p className="notice">Allow this only if you just ran `whale login` yourself and it printed this code. Whale never asks for a code by email or chat.</p>
-        <AgentConsent defaultName={request.deviceName} returnTo={`/device?code=${encodeURIComponent(step.code)}`} retry="run `whale login` again" onAllow={approve} onDeny={deny} />
+        <p className="notice">Allow this only if you started this sign-in yourself and your agent or app showed you this code. Whale never asks for a code by email or chat.</p>
+        <AgentConsent defaultName={request.deviceName} returnTo={`/device?code=${encodeURIComponent(step.code)}`} retry="start sign-in again" onAllow={approve} onDeny={deny} />
       </div>
     );
   }
   return (
     <form className="card stack" onSubmit={(event) => void lookUp(event)}>
-      <h1>Enter the code from your server</h1>
-      <p>Your VPS or SSH session printed it after `whale login`. It expires in 10 minutes.</p>
+      <h1>Enter your sign-in code</h1>
+      <p>Use the code your agent or app showed you when you started sign-in. It expires in 10 minutes.</p>
       <input className="mono" value={code} maxLength={16} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="WDJB-MJHT" aria-label="Code" onChange={(event) => setCode(event.target.value)} />
       <button className="primary" type="submit">
         Continue
