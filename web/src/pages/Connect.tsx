@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon.js";
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../api.js";
 import { AgentConsent, type Consent } from "../components/AgentConsent.js";
@@ -35,7 +36,7 @@ export function Connect({ requestId }: { requestId: string }) {
 
   return (
     <div className="card stack">
-      <h1>Connect {request.client.name} to Whale</h1>
+      <h1><Icon name="plug" /> Connect {request.client.name} to Whale</h1>
       <p>
         <strong>{request.client.name}</strong> wants to act as an agent on one of your wallets, inside limits you choose. It will be sent back to{" "}
         <span className="mono">{request.client.redirectHost}</span>.

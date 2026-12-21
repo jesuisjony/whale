@@ -1,3 +1,5 @@
+import { WalletStatus } from "../components/Icon.js";
+import { NextStep } from "../components/NextStep.js";
 import { SetupAvailable, SetupNotice } from "../setup.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import { api, describe, type Wallet } from "../api.js";
@@ -7,6 +9,7 @@ import { Approvals } from "./Approvals.js";
 import { Link, navigate } from "../router.js";
 
 export function Wallets() {
+  const [pending, setPending] = useState<{ walletId: string }[]>([]);
   const ready = useContext(SetupAvailable);
   const [wallets, setWallets] = useState<Wallet[] | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -44,7 +47,8 @@ export function Wallets() {
   return (
     <div className="stack">
       <h1>Wallets</h1>
-      <Approvals preview />
+      {wallets && <NextStep wallets={wallets} pending={pending} />}
+      <Approvals preview onPending={setPending} />
       {error ? <p className="error">{error}</p> : null}
       {wallets === null && !error ? <p className="muted">Loading…</p> : null}
       {wallets?.length === 0 ? <p className="muted">Start with a passkey. You can connect your agent after setup.</p> : null}
@@ -55,14 +59,14 @@ export function Wallets() {
               <strong>{wallet.label}</strong> <span className="muted">· {wallet.level === "enclave" ? "Passkey" : "Self-hosted"}</span>
             </span>
             <span className="row">
-              <span className={`badge ${wallet.status}`}>{wallet.status === "pending" ? "Continue setup →" : wallet.status}</span>
+              <WalletStatus wallet={wallet} />
               <span className="badge">{wallet.live ? "live" : "preview"}</span>
             </span>
           </Link>
           <FreezeControl wallet={wallet} reload={load} />
         </div>
       ))}
-      {wallets && <details className="card stack" open={wallets.length === 0}>
+      {wallets && <details id="create" className="card stack" open={wallets.length === 0}>
         <summary>{wallets.length ? "Add another wallet" : "Create your first wallet"}</summary>
         <label>Wallet name<input value={label} maxLength={64} onChange={(event) => setLabel(event.target.value)} /></label>
         <WalletActions actions={actions} onChange={setActions} />

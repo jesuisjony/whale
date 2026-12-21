@@ -1,3 +1,4 @@
+import { Icon } from "../components/Icon.js";
 import { useEffect, useState } from "react";
 import { api, describe } from "../api.js";
 import { addBackupPasskey, syncBackupPasskeys } from "../backup-passkey.js";
@@ -68,7 +69,7 @@ export function Settings() {
 
   return (
     <div className="stack">
-      <h1>Settings</h1>
+      <h1><Icon name="sliders-horizontal" /> Settings</h1>
       {error ? <p className="error">{error}</p> : null}
       <div className="card stack">
         <h2>Passkeys</h2>

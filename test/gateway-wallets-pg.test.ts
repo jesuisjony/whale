@@ -3,16 +3,16 @@ import crypto from "node:crypto";
 import { syncBuiltinESMExports } from "node:module";
 import test, { mock } from "node:test";
 import { authenticateApiKey } from "../src/gateway/agents.js";
-import { buildGateway } from "../src/gateway/app.js";
+import { buildGateway, type GatewayDeps } from "../src/gateway/app.js";
 import { createWallet } from "../src/gateway/wallets.js";
 import { gatewayConfig, signedInAccount } from "./gateway-fixtures.js";
 import { migratedSchema, TEST_DATABASE_URL } from "./pg-schema.js";
 
 const LIMITS = { chains: ["base"], actions: ["swap"], maxTxUsd: 20, dailyUsd: 40 };
 
-async function harness() {
+async function harness(executor: GatewayDeps["executor"] = null) {
   const { pool, drop } = await migratedSchema();
-  const app = await buildGateway({ config: gatewayConfig(), pool, logger: false, keys: { key: async () => null } });
+  const app = await buildGateway({ config: gatewayConfig(), pool, executor, logger: false, keys: { key: async () => null } });
   return { app, pool, drop: async () => (await app.close(), await drop()) };
 }
 
@@ -194,6 +194,40 @@ test("setup saves only the selected actions and starts with no approved recipien
       assert.deepEqual(policy.actions, actions ?? ["swap"]);
       assert.deepEqual(policy.destinations, []);
       assert.equal(live, false);
+    }
+  } finally {
+    await drop();
+  }
+});
+
+test("only the owner can read balances and only stored addresses reach the executor", { skip: !TEST_DATABASE_URL }, async () => {
+  const calls: unknown[] = [];
+  let result: unknown = { kind: "balance", holdings: [] };
+  const { app, pool, drop } = await harness({
+    run: async (request) => {
+      calls.push(request.command);
+      if (!result) throw new Error("offline");
+      return result;
+    },
+    report: async () => assert.fail(),
+  });
+  try {
+    const { accountId, headers } = await signedInAccount(pool);
+    const other = await signedInAccount(pool);
+    const wallet = await createWallet(pool, accountId, { label: "test", level: "enclave" });
+    assert.ok("walletId" in wallet);
+    const url = `/api/wallets/${wallet.walletId}/balance?address=ignored&kind=transfer`;
+    const read = () => app.inject({ method: "GET", url, headers });
+    assert.deepEqual((await read()).json(), { networks: [] });
+    const address = crypto.randomUUID();
+    await pool.query("INSERT INTO wallet_addresses (wallet_id, family, address) VALUES ($1, 'solana', $2)", [wallet.walletId, address]);
+    assert.equal((await app.inject({ method: "GET", url })).statusCode, 401);
+    assert.equal((await app.inject({ method: "GET", url, headers: other.headers })).statusCode, 404);
+    assert.deepEqual(calls, []);
+    assert.deepEqual((await read()).json(), { networks: [{ chain: "solana", holdings: [] }] });
+    assert.deepEqual(calls, [{ kind: "balance", chainKey: "solana", address }]);
+    for (result of [{ kind: "balance", holdings: [], reason: "missing RPC" }, {}, null]) {
+      assert.deepEqual((await read()).json(), { networks: [{ chain: "solana", holdings: null }] });
     }
   } finally {
     await drop();

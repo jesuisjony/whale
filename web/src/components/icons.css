@@ -1,0 +1,8 @@
+.icon { width: 1.15em; height: 1.15em; vertical-align: -.2em; fill: currentColor; flex: none; }
+header.top nav a, .next-step button { display: inline-flex; align-items: center; gap: 6px; }
+.next-step { justify-content: space-between; }
+.next-step .icon { padding: 8px; box-sizing: content-box; background: #dfd7ff; color: #33235d; border-radius: 50%; }
+.next-step strong { overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  header.top nav a { flex-direction: column; gap: 3px; }
+}

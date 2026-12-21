@@ -1,3 +1,4 @@
+import { Icon } from "./components/Icon.js";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { api, type Me } from "./api.js";
@@ -40,7 +41,7 @@ function App() {
   else if (path === "/approvals") page = <Approvals />;
   else if (path === "/activity") page = <Activity />;
   else if (path === "/settings") page = <Settings />;
-  else if (path.startsWith("/wallets/")) page = <WalletDetail walletId={path.slice("/wallets/".length)} chains={onboardingNetworks(meta.hostedChains)} />;
+  else if (path.startsWith("/wallets/")) page = <WalletDetail key={path} walletId={path.slice("/wallets/".length)} chains={onboardingNetworks(meta.hostedChains)} />;
   else page = <Wallets />;
 
   return (
@@ -49,9 +50,9 @@ function App() {
         <Link to="/" className="brand"><img src="/assets/whale-logo.svg" alt="Whale" width="112" height="42" /></Link>
         {me && <>
           <nav aria-label="Dashboard">
-            {["Wallets", "Approvals", "Activity", "Settings"].map((name) => {
+            {Object.entries({ Wallets: "list", Approvals: "shield-check", Activity: "chart-line-up", Settings: "sliders-horizontal" }).map(([name, icon]) => {
               const route = "/" + name.toLowerCase();
-              return <Link key={name} to={route} aria-current={path.startsWith(route) || (path === "/" && name === "Wallets") ? "page" : undefined}>{name}</Link>;
+              return <Link key={name} to={route} aria-current={path.startsWith(route) || (path === "/" && name === "Wallets") ? "page" : undefined}><Icon name={icon} /> {name}</Link>;
             })}
           </nav>
           <details className="account"><summary aria-label="Account">{(me.email || "Account").slice(0,1).toUpperCase()}</summary>

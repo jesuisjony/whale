@@ -44,7 +44,8 @@ export async function buildGateway(deps: GatewayDeps): Promise<FastifyInstance> 
   registerAuthRoutes(app, { config: deps.config, pool: deps.pool, fetchImpl, keys: deps.keys ?? googleKeys(fetchImpl, now), now });
   const turnkey = deps.turnkey !== undefined ? deps.turnkey : turnkeyParentFromEnv(process.env);
   const delegation = deps.delegation !== undefined ? deps.delegation : delegationFromEnv(process.env);
-  registerWalletRoutes(app, deps.pool, Boolean(turnkey && delegation));
+  const executor = deps.executor ?? (deps.config.executor ? executorClient(deps.config.executor, fetchImpl) : null);
+  registerWalletRoutes(app, deps.pool, Boolean(turnkey && delegation), executor);
   registerPasskeyRoutes(app, { config: deps.config, pool: deps.pool, now });
   registerPolicyRoutes(app, { config: deps.config, pool: deps.pool, now: deps.now });
   registerApprovalRoutes(app, { config: deps.config, pool: deps.pool, now });
@@ -58,7 +59,7 @@ export async function buildGateway(deps: GatewayDeps): Promise<FastifyInstance> 
   });
   registerOAuthRoutes(app, { config: deps.config, pool: deps.pool, now, ...(deps.fetchDocument ? { fetchDocument: deps.fetchDocument } : {}) });
   registerDeviceRoutes(app, { config: deps.config, pool: deps.pool, now });
-  registerMcpRoutes(app, { config: deps.config, pool: deps.pool, ...(deps.fetch402 ? { fetch402: deps.fetch402 } : {}), executor: deps.executor ?? (deps.config.executor ? executorClient(deps.config.executor, fetchImpl) : null) });
+  registerMcpRoutes(app, { config: deps.config, pool: deps.pool, ...(deps.fetch402 ? { fetch402: deps.fetch402 } : {}), executor });
   if (deps.webDir !== undefined) registerStatic(app, deps.webDir);
   return app;
 }
