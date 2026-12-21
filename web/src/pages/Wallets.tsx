@@ -4,6 +4,7 @@ import { SetupAvailable, SetupNotice } from "../setup.js";
 import { useContext, useEffect, useRef, useState } from "react";
 import { api, describe, type Wallet } from "../api.js";
 import { WalletActions, walletActions } from "../components/WalletActions.js";
+import { Avatar } from "../components/Avatar.js";
 import { FreezeControl } from "../components/FreezeControl.js";
 import { Approvals } from "./Approvals.js";
 import { Link, navigate } from "../router.js";
@@ -55,8 +56,11 @@ export function Wallets() {
       {wallets?.map((wallet) => (
         <div key={wallet.id} className="card stack">
           <Link to={`/wallets/${wallet.id}`} className="row link">
-            <span className="agent-name">
-              <strong>{wallet.label}</strong> <span className="muted">· {wallet.level === "enclave" ? "Passkey" : "Self-hosted"}</span>
+            <span className="wallet-name">
+              <Avatar identifier={wallet.id} />
+              <span className="agent-name">
+                <strong>{wallet.label}</strong> <span className="muted">· {wallet.level === "enclave" ? "Passkey" : "Self-hosted"}</span>
+              </span>
             </span>
             <span className="row">
               <WalletStatus wallet={wallet} />

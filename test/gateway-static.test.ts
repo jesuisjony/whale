@@ -91,3 +91,18 @@ test("the gateway refuses to boot when the dashboard build is missing", async ()
     await pool.end();
   }
 });
+
+test("the dashboard serves whale avatars but ignores unrelated nested files", async (t) => {
+  const app = Fastify();
+  t.after(() => app.close());
+  const dir = site();
+  const avatars = path.join(dir, "assets", "avatars");
+  mkdirSync(avatars);
+  writeFileSync(path.join(avatars, "whale-01.webp"), "avatar");
+  writeFileSync(path.join(avatars, "other.webp"), "private");
+  registerStatic(app, dir);
+  const reply = await app.inject("/assets/avatars/whale-01.webp");
+  assert.equal(reply.headers["content-type"], "image/webp");
+  assert.equal(reply.body, "avatar");
+  assert.equal((await app.inject("/assets/avatars/other.webp")).statusCode, 404);
+});

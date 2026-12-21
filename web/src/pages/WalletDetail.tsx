@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { api, describe, type Agent, type Wallet } from "../api.js";
+import { Avatar } from "../components/Avatar.js";
 import { FreezeControl } from "../components/FreezeControl.js";
 import { WalletOverview } from "../components/WalletOverview.js";
 import { WalletStatus } from "../components/Icon.js";
@@ -31,7 +32,7 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
     <div className="stack">
       <div className="heading">
         <div><span className="kicker">{wallet.level === "enclave" ? "Passkey wallet" : "Self-hosted wallet"}</span>
-        <h1>{wallet.label}</h1></div>
+        <h1 className="wallet-name"><Avatar identifier={wallet.id} />{wallet.label}</h1></div>
         <WalletStatus wallet={wallet} />
       </div>
       <p className="muted">{wallet.live ? "Live wallet · Transactions can move funds." : "Preview mode · Transactions won’t move funds."}</p>
