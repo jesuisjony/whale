@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/jesuisjony/whale/compare/v0.10.2...v0.11.0) (2026-12-21)
+
+
+### Features
+
+* **dashboard:** show wallet addresses, balances and next steps ([#444](https://github.com/jesuisjony/whale/issues/444)) ([de41588](https://github.com/jesuisjony/whale/commit/de41588a7f29b17eeb9df22afce6a5a731ac8463))
+
 ## [0.10.2](https://github.com/jesuisjony/whale/compare/v0.10.1...v0.10.2) (2026-12-18)
 
 
