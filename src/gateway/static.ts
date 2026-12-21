@@ -56,15 +56,24 @@ export function registerStatic(app: FastifyInstance, dir: string): void {
       if (entry.isFile() && type && /^[A-Za-z0-9._-]+$/.test(entry.name)) assets.set(entry.name, { type, body: readFileSync(path.join(assetsDir, entry.name)) });
     }
   }
-  const rootFiles = new Map<string, { type: string; body: Buffer }>();
+  const publicFiles = new Map<string, { type: string; body: Buffer }>();
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const type = TYPES[path.extname(entry.name)];
     if (entry.isFile() && ROOT_FILES.has(entry.name) && type) {
-      rootFiles.set(entry.name, { type, body: readFileSync(path.join(dir, entry.name)) });
+      publicFiles.set(entry.name, { type, body: readFileSync(path.join(dir, entry.name)) });
     }
   }
 
-  for (const [name, file] of rootFiles) {
+  const avatarsDir = path.join(assetsDir, "avatars");
+  if (existsSync(avatarsDir)) {
+    for (const entry of readdirSync(avatarsDir, { withFileTypes: true })) {
+      if (entry.isFile() && /^whale-\d{2}\.webp$/.test(entry.name)) {
+        publicFiles.set(`assets/avatars/${entry.name}`, { type: TYPES[".webp"], body: readFileSync(path.join(avatarsDir, entry.name)) });
+      }
+    }
+  }
+
+  for (const [name, file] of publicFiles) {
     app.get(`/${name}`, async (_request, reply) =>
       reply.header("content-type", file.type).header("cache-control", "public, max-age=86400").send(file.body),
     );

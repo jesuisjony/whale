@@ -64,7 +64,8 @@ nav {display:flex;gap:6px}
 header.top nav a {font-weight:500;color:var(--muted);padding:10px 16px;border-radius:40px}
 header.top nav a:is(:hover,[aria-current]) {background:var(--soft);color:var(--text)}
 .account {position:relative;z-index:2}
-.account summary {width:40px;height:40px;border-radius:50%;background:#ab9ff2;color:#111;display:grid;place-items:center;justify-content:center}
+.avatar {display:flex;width:40px;height:40px;flex:none;overflow:hidden;border-radius:50%;background:var(--border)}
+.wallet-name {display:flex;align-items:center;gap:12px;overflow-wrap:anywhere}
 .account summary::after {content:none}
 .account .card {position:absolute;right:0;width:min(300px,85vw);box-shadow:0 8px 30px #0001;margin-top:8px}
 h1,h2,p,dl,dd {margin:0}
