@@ -17,9 +17,9 @@ export type SubOrgLookup = { state: "listed"; found: CreatedSubOrg[] } | { state
 export type CreateOutcome = { state: "completed"; created: CreatedSubOrg } | { state: "failed"; status: string } | { state: "pending" };
 
 export type TurnkeyParent = {
-  submitSubOrganization(input: { name: string; authenticator: RootAuthenticator }): Promise<{ activityId: string; outcome: CreateOutcome }>;
+  submitSubOrganization(input: { name: string; walletName?: string; authenticator: RootAuthenticator }): Promise<{ activityId: string; outcome: CreateOutcome }>;
   subOrganizationActivity(activityId: string, polls: number): Promise<CreateOutcome>;
-  findSubOrganizations(rootCredentialId: string): Promise<SubOrgLookup>;
+  findSubOrganizations(rootCredentialId: string, walletName?: string): Promise<SubOrgLookup>;
   readSubOrganization(subOrganizationId: string): Promise<SubOrgState>;
 };
 
@@ -187,7 +187,7 @@ export function turnkeyParentFromEnv(env: NodeJS.ProcessEnv): TurnkeyParent | nu
             },
           ],
           wallet: {
-            walletName: "whale",
+            walletName: input.walletName ?? "whale",
             accounts: [
               { curve: "CURVE_SECP256K1", pathFormat: "PATH_FORMAT_BIP32", path: "m/44'/60'/0'/0/0", addressFormat: "ADDRESS_FORMAT_ETHEREUM" },
               { curve: "CURVE_ED25519", pathFormat: "PATH_FORMAT_BIP32", path: "m/44'/501'/0'/0'", addressFormat: "ADDRESS_FORMAT_SOLANA" },
@@ -213,7 +213,7 @@ export function turnkeyParentFromEnv(env: NodeJS.ProcessEnv): TurnkeyParent | nu
         await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
       }
     },
-    async findSubOrganizations(rootCredentialId) {
+    async findSubOrganizations(rootCredentialId, walletName = "whale") {
       const api = await client();
       const { organizationIds } = await api.getSubOrgIds({ filterType: "CREDENTIAL_ID", filterValue: rootCredentialId, paginationOptions: { limit: String(LOOKUP_PAGE) } });
       if (organizationIds.length >= LOOKUP_PAGE) return { state: "truncated" };
@@ -227,7 +227,8 @@ export function turnkeyParentFromEnv(env: NodeJS.ProcessEnv): TurnkeyParent | nu
           const ownerUserId = configs.quorum?.userIds?.[0];
           const owner = users.find((user) => user.userId === ownerUserId);
           if (!ownerUserId || !owner?.authenticators.some((entry) => entry.credentialId === rootCredentialId)) return null;
-          const wallet = wallets.find((entry) => entry.walletName === "whale");
+          const wallet = wallets.find((entry) => entry.walletName === walletName);
+          if (!wallet && walletName !== "whale") return null;
           const { accounts } = wallet ? await api.getWalletAccounts({ organizationId: subOrganizationId, walletId: wallet.walletId }) : { accounts: [] };
           const evm = accounts.find((entry) => entry.addressFormat === "ADDRESS_FORMAT_ETHEREUM")?.address;
           const solana = accounts.find((entry) => entry.addressFormat === "ADDRESS_FORMAT_SOLANA")?.address;
