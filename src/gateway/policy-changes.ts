@@ -2,7 +2,7 @@ import type pg from "pg";
 import { audit, inTransaction } from "./accounts.js";
 import type { GatewayConfig } from "./config.js";
 import { verifyStepUp, type AssertionPayload } from "./passkeys.js";
-import { changeDirection, storedPolicySchema, type WalletPolicy } from "./policy.js";
+import { changeDirection, limitsWithin, storedLimitsSchema, storedPolicySchema, type AgentLimits, type WalletPolicy } from "./policy.js";
 
 export const WIDEN_DELAY_MS = 24 * 60 * 60 * 1000;
 
@@ -176,4 +176,40 @@ export async function unfreezeWallet(pool: pg.Pool, config: GatewayConfig, accou
   if ((updated.rowCount ?? 0) === 0) return "the wallet is not frozen";
   await audit(pool, { accountId, walletId, actor: "user", action: "wallet.unfrozen" });
   return true;
+}
+
+export async function changeAgentLimits(
+  pool: pg.Pool,
+  config: GatewayConfig,
+  input: { accountId: string; agentId: string; limits: AgentLimits; assertion: AssertionPayload | null },
+  now?: number,
+): Promise<{ limits: AgentLimits } | { refused: "not_found" | "wallet_frozen" | "limits_outside_policy" | "step_up_required" | "step_up_failed"; detail?: string }> {
+  const { accountId, agentId, limits, assertion } = input;
+  if (assertion) {
+    const approved = await verifyStepUp(pool, config, accountId, { kind: "agent.limits", agentId, limits }, assertion, now);
+    if (approved !== true) return { refused: "step_up_failed", detail: approved };
+  }
+  return inTransaction(pool, async (client) => {
+    const found = await client.query<{ wallet_id: string; status: string; limits: unknown; document: unknown }>(
+      `SELECT a.wallet_id, w.status, a.limits, p.document
+       FROM agents a
+       JOIN wallets w ON w.id = a.wallet_id AND w.account_id = a.account_id
+       JOIN policies p ON p.wallet_id = w.id
+       WHERE a.id = $1 AND a.account_id = $2 AND a.revoked_at IS NULL AND w.status <> 'archived'
+       FOR UPDATE OF a FOR SHARE OF w, p`,
+      [agentId, accountId],
+    );
+    const row = found.rows[0];
+    if (!row) return { refused: "not_found" as const };
+    const outside = limitsWithin(limits, storedPolicySchema.parse(row.document));
+    if (outside) return { refused: "limits_outside_policy" as const, detail: outside };
+    const before = storedLimitsSchema.parse(row.limits);
+    if (limitsWithin(limits, before)) {
+      if (row.status === "frozen") return { refused: "wallet_frozen" as const };
+      if (!assertion) return { refused: "step_up_required" as const };
+    }
+    await client.query("UPDATE agents SET limits = $2 WHERE id = $1", [agentId, JSON.stringify(limits)]);
+    await audit(client, { accountId, agentId, walletId: row.wallet_id, actor: "user", action: "agent.limits_changed", detail: { before, after: limits } });
+    return { limits };
+  });
 }

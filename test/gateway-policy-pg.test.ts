@@ -5,7 +5,7 @@ import pg from "pg";
 import { authenticateApiKey, createAgent } from "../src/gateway/agents.js";
 import { buildGateway } from "../src/gateway/app.js";
 import { applyDueChanges, unfreezeAction, WIDEN_DELAY_MS, widenAction } from "../src/gateway/policy-changes.js";
-import { DEFAULT_POLICY } from "../src/gateway/policy.js";
+import { DEFAULT_POLICY, type AgentLimits } from "../src/gateway/policy.js";
 import { gatewayConfig, signedInAccount } from "./gateway-fixtures.js";
 import { migratedSchema, TEST_DATABASE_URL } from "./pg-schema.js";
 import { softAuthenticator } from "./webauthn-fixtures.js";
@@ -377,6 +377,69 @@ test("new wallets start with every advertised network without expanding an older
     assert.deepEqual(listed.find((entry: { id: string }) => entry.id === wallet.id).policy.chains, previous.chains);
     assert.deepEqual(listed.find((entry: { id: string }) => entry.id === created.json().id).policy.chains, hostedChains);
     assert.equal((await put({ baseVersion: 2, document: DEFAULT_POLICY })).statusCode, 428);
+  } finally {
+    await drop();
+  }
+});
+
+test("only the owner can widen agent limits with a passkey for this agent and change", { skip: !TEST_DATABASE_URL }, async () => {
+  const { app, pool, user, wallet, approve, drop } = await harness();
+  try {
+    const initial: AgentLimits = { chains: ["base", "arbitrum"], actions: ["swap"], maxTxUsd: 20, dailyUsd: 40 };
+    const create = async (name: string) => {
+      const agent = await createAgent(pool, { accountId: user.accountId, walletId: wallet.id, name, limits: initial });
+      if ("refused" in agent) throw new Error(agent.refused);
+      return agent;
+    };
+    const { agentId } = await create("bot");
+    const url = `/api/agents/${agentId}/limits`;
+    const edit = (limits: AgentLimits, assertion?: unknown) =>
+      app.inject({ method: "PUT", url, headers: user.headers, payload: { limits, assertion } });
+    const current = async () => {
+      const response = await app.inject({ method: "GET", url: `/api/wallets/${wallet.id}/agents`, headers: user.headers });
+      return response.json().agents.find((agent: { id: string }) => agent.id === agentId).limits;
+    };
+    const lower = { ...initial, chains: ["base"], maxTxUsd: 10, dailyUsd: 30 };
+    assert.equal((await edit(lower)).statusCode, 200);
+    assert.deepEqual(await current(), lower);
+
+    for (const change of [{ chains: initial.chains }, { maxTxUsd: 11 }, { dailyUsd: 31 }]) {
+      assert.equal((await edit({ ...lower, ...change })).statusCode, 428);
+    }
+    const action = { kind: "agent.limits", agentId, limits: initial };
+    const sibling = await create("sibling");
+    assert.equal((await edit(initial, await approve({ ...action, agentId: sibling.agentId }))).statusCode, 403);
+    assert.equal((await edit({ ...initial, dailyUsd: 41 }, await approve(action))).statusCode, 403);
+    const outside = { ...initial, dailyUsd: DEFAULT_POLICY.dailyUsd + 1 };
+    assert.equal((await edit(outside, await approve({ ...action, limits: outside }))).statusCode, 400);
+    assert.deepEqual(await current(), lower);
+
+    const assertion = await approve(action);
+    assert.equal((await edit(initial, assertion)).statusCode, 200);
+    assert.deepEqual(await current(), initial);
+    assert.equal((await edit(lower)).statusCode, 200);
+    assert.equal((await edit(initial, assertion)).statusCode, 403);
+    assert.deepEqual(await current(), lower);
+  } finally {
+    await drop();
+  }
+});
+
+test("agent credentials and another owner cannot edit limits through the dashboard", { skip: !TEST_DATABASE_URL }, async () => {
+  const { app, pool, user, wallet, drop } = await harness();
+  try {
+    const limits: AgentLimits = { chains: ["base"], actions: ["swap"], maxTxUsd: 10, dailyUsd: 20 };
+    const agent = await createAgent(pool, { accountId: user.accountId, walletId: wallet.id, name: "bot", limits });
+    if ("refused" in agent) throw new Error(agent.refused);
+    const url = `/api/agents/${agent.agentId}/limits`;
+    const payload = { limits: { ...limits, dailyUsd: 30 } };
+    const bearer = await app.inject({ method: "PUT", url, headers: { authorization: `Bearer ${agent.apiKey}`, origin: RP.origin }, payload });
+    assert.equal(bearer.statusCode, 401);
+    const other = await signedInAccount(pool);
+    assert.equal((await app.inject({ method: "PUT", url, headers: other.headers, payload })).statusCode, 404);
+    const context = await authenticateApiKey(pool, agent.apiKey);
+    assert.ok(context && "limits" in context);
+    assert.deepEqual(context.limits, limits);
   } finally {
     await drop();
   }

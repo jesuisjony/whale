@@ -154,3 +154,9 @@ dialog.avatar-picker {margin:auto;width:min(310px,94vw);background:var(--surface
 .avatar-options button {padding:4px;border:2px solid transparent}
 .avatar-options button[aria-pressed=true] {border-color:var(--text)}
 .avatar-picker .error {margin-bottom:12px}
+@media (max-width: 760px) {
+  .agents thead { display: none; }
+  .agents tbody, .agents tr, .agents td { display: block; }
+  .agents td { border: none; padding: var(--space-1) 0; }
+  .agents tr { border-top: 1px solid var(--border); padding: var(--space-2) 0; }
+}

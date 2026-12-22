@@ -123,7 +123,7 @@ An omitted Rust spend limit is unlimited. Turnkey omits the native value conditi
 
 Whale checks planned EVM native amounts against the configured backstop before reserving spend and checks refreshed quotes before sending the first leg. The app cannot read a separate Rust process’s private policy or predict the actual proceeds of a swap. Independent signer checks still apply, including fees, allowed destinations and transaction decoding.
 
-The hosted gateway creates a separate wallet policy with initial transaction and daily limits. The owner edits those limits on the dashboard. Local `caps` commands do not change them. A hosted agent can lower its own per-transaction (`maxTxUsd`) and daily (`dailyUsd`) caps through the hosted MCP tool `set_limits`; raising or clearing limits stays on the dashboard, where widening needs a passkey and a waiting period.
+The hosted gateway creates a separate wallet policy with initial transaction and daily limits. The owner edits those limits on the dashboard. Local `caps` commands do not change them. A hosted agent can lower its own per-transaction (`maxTxUsd`) and daily (`dailyUsd`) caps through the hosted MCP tool `set_limits`. On the dashboard, choose **Edit limits** beside a connected agent to change its networks, actions, or caps within the wallet policy. Restrictions apply immediately. Expanding access takes effect once you approve the change with your passkey. Widening the wallet policy itself still requires a passkey and a 24-hour wait.
 
 ## Readiness
 

@@ -1,14 +1,58 @@
 import { Icon } from "../components/Icon.js";
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { formatSignInMethod } from "../agent-signin.js";
-import { api, describe, type Agent, type Wallet } from "../api.js";
+import { api, ApiError, describe, type Agent, type Wallet } from "../api.js";
+import { stepUp } from "../stepup.js";
 import { LimitsFields, limitsFrom } from "../components/LimitsFields.js";
 
 function mcpConfig(origin: string, apiKey: string): string {
   return JSON.stringify({ mcpServers: { whale: { type: "http", url: `${origin}/mcp`, headers: { Authorization: `Bearer ${apiKey}` } } } }, null, 2);
 }
 
+function AgentLimitsEditor({ agent, wallet, close, reload }: { agent: Agent; wallet: Wallet; close: () => void; reload: () => Promise<void> }) {
+  const [limits, setLimits] = useState(() => ({
+    ...agent.limits,
+    chains: agent.limits.chains.filter((chain) => wallet.policy.chains.includes(chain)),
+    actions: agent.limits.actions.filter((action) => wallet.policy.actions.includes(action)),
+  }));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    setBusy(true);
+    setError(null);
+    const path = `/api/agents/${agent.id}/limits`;
+    try {
+      await api(path, { method: "PUT", body: { limits } }).catch(async (caught: unknown) => {
+        if (!(caught instanceof ApiError) || caught.status !== 428) throw caught;
+        const assertion = await stepUp({ kind: "agent.limits", agentId: agent.id, limits });
+        return api(path, { method: "PUT", body: { limits, assertion } });
+      });
+      await reload();
+      close();
+    } catch (caught) {
+      setError(describe(caught));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <fieldset className="stack" disabled={busy}>
+      <legend>Edit limits for {agent.name}</legend>
+      <p>Tighter limits apply immediately. Expanding access requires your passkey.</p>
+      <LimitsFields policy={wallet.policy} value={limits} onChange={setLimits} />
+      {error ? <p role="alert" className="error">{error}</p> : null}
+      <div className="row">
+        <button className="primary" disabled={!limits.chains.length || !limits.actions.length} onClick={() => void save()}>Save limits</button>
+        <button onClick={close}>Cancel</button>
+      </div>
+    </fieldset>
+  );
+}
+
 export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents: Agent[] | null) => void }) {
+  const [editing, setEditing] = useState<string | null>(null);
   const [copy, setCopy] = useState("Copy link");
   const endpoint = window.location.origin + "/mcp";
   const [agents, setAgents] = useState<Agent[] | null>(null);
@@ -73,7 +117,7 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
         error ? null : <p className="muted">Loading…</p>
       ) : agents.length > 0 ? (
         <div className="table-wrap">
-          <table>
+          <table className="agents">
             <thead>
               <tr>
                 <th>Name</th>
@@ -85,28 +129,38 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
             </thead>
             <tbody>
               {agents.map((agent) => (
-                <tr key={agent.id}>
-                  <td>
-                    <strong className="agent-name">{agent.name}</strong>
-                  </td>
-                  <td>
-                    <span className={`badge sign-in sign-in-${agent.signInMethod}`}>{formatSignInMethod(agent)}</span>
-                  </td>
-                  <td className="muted">
-                    {agent.limits.chains.join(", ")} · {agent.limits.actions.join(", ")} · ${agent.limits.maxTxUsd}/tx · ${agent.limits.dailyUsd}/day
-                  </td>
-                  <td className="muted">{agent.revoked ? "revoked" : agent.lastUsedAt ? `used ${new Date(agent.lastUsedAt).toLocaleString()}` : "never used"}</td>
-                  <td>
-                    {agent.revoked ? null : (
-                      <div className="row">
-                        {agent.keyPrefixes.length > 0 ? <button onClick={() => void act(() => api(`/api/agents/${agent.id}/rotate`, { method: "POST", body: {} }))}>New key</button> : null}
-                        <button className="danger" onClick={() => void act(() => api(`/api/agents/${agent.id}/revoke`, { method: "POST", body: {} }))}>
-                          Revoke
-                        </button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
+                <Fragment key={agent.id}>
+                  <tr>
+                    <td>
+                      <strong className="agent-name">{agent.name}</strong>
+                    </td>
+                    <td>
+                      <span className={`badge sign-in sign-in-${agent.signInMethod}`}>{formatSignInMethod(agent)}</span>
+                    </td>
+                    <td className="muted">
+                      {agent.limits.chains.join(", ")} · {agent.limits.actions.join(", ")} · ${agent.limits.maxTxUsd}/tx · ${agent.limits.dailyUsd}/day
+                    </td>
+                    <td className="muted">{agent.revoked ? "revoked" : agent.lastUsedAt ? `used ${new Date(agent.lastUsedAt).toLocaleString()}` : "never used"}</td>
+                    <td>
+                      {agent.revoked ? null : (
+                        <div className="row">
+                          <button aria-expanded={editing === agent.id} onClick={() => setEditing(editing === agent.id ? null : agent.id)}>Edit limits</button>
+                          {agent.keyPrefixes.length > 0 ? <button onClick={() => void act(() => api(`/api/agents/${agent.id}/rotate`, { method: "POST", body: {} }))}>New key</button> : null}
+                          <button className="danger" onClick={() => void act(() => api(`/api/agents/${agent.id}/revoke`, { method: "POST", body: {} }))}>
+                            Revoke
+                          </button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                  {!agent.revoked && editing === agent.id ? (
+                    <tr>
+                      <td colSpan={5}>
+                        <AgentLimitsEditor key={wallet.policyVersion} agent={agent} wallet={wallet} close={() => setEditing((id) => id === agent.id ? null : id)} reload={load} />
+                      </td>
+                    </tr>
+                  ) : null}
+                </Fragment>
               ))}
             </tbody>
           </table>
