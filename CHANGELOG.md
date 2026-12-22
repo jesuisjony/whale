@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/jesuisjony/whale/compare/v0.12.0...v0.13.0) (2026-12-22)
+
+
+### Features
+
+* **web:** muted, simpler avatar art ([#457](https://github.com/jesuisjony/whale/issues/457)) ([2a9537a](https://github.com/jesuisjony/whale/commit/2a9537a1501ef04000c7383ad3a8aa0aa188af92)), closes [#456](https://github.com/jesuisjony/whale/issues/456)
+
 ## [0.12.0](https://github.com/jesuisjony/whale/compare/v0.11.0...v0.12.0) (2026-12-21)
 
 
