@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/jesuisjony/whale/compare/v0.13.0...v0.14.0) (2026-12-22)
+
+
+### Features
+
+* **web:** let owners choose saved dashboard avatars ([#460](https://github.com/jesuisjony/whale/issues/460)) ([ceda42c](https://github.com/jesuisjony/whale/commit/ceda42c2470b624a8f4ed415d71c7b5aabd33c9e))
+
 ## [0.13.0](https://github.com/jesuisjony/whale/compare/v0.12.0...v0.13.0) (2026-12-22)
 
 
