@@ -98,10 +98,10 @@ test("the dashboard serves whale avatars but ignores unrelated nested files", as
   const dir = site();
   const avatars = path.join(dir, "assets", "avatars");
   mkdirSync(avatars);
-  writeFileSync(path.join(avatars, "whale-01.webp"), "avatar");
+  writeFileSync(path.join(avatars, "whale-01-v2.webp"), "avatar");
   writeFileSync(path.join(avatars, "other.webp"), "private");
   registerStatic(app, dir);
-  const reply = await app.inject("/assets/avatars/whale-01.webp");
+  const reply = await app.inject("/assets/avatars/whale-01-v2.webp");
   assert.equal(reply.headers["content-type"], "image/webp");
   assert.equal(reply.body, "avatar");
   assert.equal((await app.inject("/assets/avatars/other.webp")).statusCode, 404);

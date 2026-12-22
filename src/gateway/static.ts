@@ -67,7 +67,7 @@ export function registerStatic(app: FastifyInstance, dir: string): void {
   const avatarsDir = path.join(assetsDir, "avatars");
   if (existsSync(avatarsDir)) {
     for (const entry of readdirSync(avatarsDir, { withFileTypes: true })) {
-      if (entry.isFile() && /^whale-\d{2}\.webp$/.test(entry.name)) {
+      if (entry.isFile() && /^whale-\d{2}-v2\.webp$/.test(entry.name)) {
         publicFiles.set(`assets/avatars/${entry.name}`, { type: TYPES[".webp"], body: readFileSync(path.join(avatarsDir, entry.name)) });
       }
     }
