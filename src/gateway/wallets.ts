@@ -9,6 +9,7 @@ export const MAX_WALLETS_PER_ACCOUNT = 10;
 
 export type WalletView = {
   id: string;
+  avatarId?: number;
   label: string;
   level: Level;
   status: string;
@@ -36,6 +37,7 @@ export async function createWallet(pool: pg.Pool, accountId: string, input: { la
 export async function listWallets(pool: pg.Pool, accountId: string, walletId?: string): Promise<WalletView[]> {
   const rows = await pool.query<{
     id: string;
+    avatar_id: number | null;
     label: string;
     level: Level;
     status: string;
@@ -45,7 +47,7 @@ export async function listWallets(pool: pg.Pool, accountId: string, walletId?: s
     version: number;
     addresses: { family: string; address: string }[];
   }>(
-    `SELECT w.id, w.label, w.level, w.status, w.live, w.created_at, p.document, p.version,
+    `SELECT w.id, w.avatar_id, w.label, w.level, w.status, w.live, w.created_at, p.document, p.version,
        COALESCE((SELECT json_agg(json_build_object('family', a.family, 'address', a.address) ORDER BY a.family) FROM wallet_addresses a WHERE a.wallet_id = w.id), '[]') AS addresses
      FROM wallets w JOIN policies p ON p.wallet_id = w.id
      WHERE w.account_id = $1 AND w.status <> 'archived' AND ($2::uuid IS NULL OR w.id = $2::uuid)
@@ -54,6 +56,7 @@ export async function listWallets(pool: pg.Pool, accountId: string, walletId?: s
   );
   return rows.rows.map((row) => ({
     id: row.id,
+    avatarId: row.avatar_id ?? undefined,
     label: row.label,
     level: row.level,
     status: row.status,

@@ -1,4 +1,4 @@
-import { Avatar } from "./components/Avatar.js";
+import { Avatar, AvatarPicker } from "./components/Avatar.js";
 import { Icon } from "./components/Icon.js";
 import { StrictMode, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -56,8 +56,12 @@ function App() {
               return <Link key={name} to={route} aria-current={path.startsWith(route) || (path === "/" && name === "Wallets") ? "page" : undefined}><Icon name={icon} /> {name}</Link>;
             })}
           </nav>
-          <details className="account"><summary aria-label="Account"><Avatar identifier={me.accountId} /></summary>
-            <div className="card stack"><p>{me.email || "Account"}</p><button onClick={() => void logout()}>Sign out</button></div>
+          <details className="account"><summary aria-label="Account"><Avatar identifier={me.accountId} avatarId={me.avatarId} /></summary>
+            <div className="card stack">
+              <p>{me.email || "Account"}</p>
+              <AvatarPicker identifier={me.accountId} avatarId={me.avatarId} target="account" onSave={(avatarId) => setMe({ ...me, avatarId })} />
+              <button onClick={() => void logout()}>Sign out</button>
+            </div>
           </details>
         </>}
       </header>

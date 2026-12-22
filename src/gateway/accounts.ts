@@ -8,7 +8,7 @@ export const SESSION_MAX_MS = 7 * 24 * 60 * 60 * 1000;
 // Writing last_seen_at on every request would turn reads into writes. Five minutes keeps the idle check honest.
 const TOUCH_AFTER_MS = 5 * 60 * 1000;
 
-export type Session = { accountId: string; email: string | null };
+export type Session = { accountId: string; email: string | null; avatarId?: number };
 
 export function tokenHash(token: string): Buffer {
   return createHash("sha256").update(token).digest();
@@ -84,8 +84,8 @@ export async function createSession(pool: pg.Pool, accountId: string, now = Date
 export async function readSession(pool: pg.Pool, token: string, now = Date.now()): Promise<Session | null> {
   if (token.length < 40 || token.length > 64) return null;
   const hash = tokenHash(token);
-  const found = await pool.query<{ account_id: string; last_seen_at: Date; expires_at: Date; email: string | null }>(
-    `SELECT s.account_id, s.last_seen_at, s.expires_at,
+  const found = await pool.query<{ account_id: string; last_seen_at: Date; expires_at: Date; avatar_id: number | null; email: string | null }>(
+    `SELECT s.account_id, s.last_seen_at, s.expires_at, a.avatar_id,
        (SELECT email FROM identities i WHERE i.account_id = s.account_id ORDER BY last_login_at DESC NULLS LAST LIMIT 1) AS email
      FROM sessions s JOIN accounts a ON a.id = s.account_id
      WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND a.status = 'active'`,
@@ -95,7 +95,7 @@ export async function readSession(pool: pg.Pool, token: string, now = Date.now()
   if (!row) return null;
   if (row.expires_at.getTime() <= now || row.last_seen_at.getTime() + SESSION_IDLE_MS <= now) return null;
   if (now - row.last_seen_at.getTime() >= TOUCH_AFTER_MS) await pool.query("UPDATE sessions SET last_seen_at = $2 WHERE token_hash = $1", [hash, new Date(now)]);
-  return { accountId: row.account_id, email: row.email };
+  return { accountId: row.account_id, email: row.email, avatarId: row.avatar_id ?? undefined };
 }
 
 export async function revokeSession(pool: pg.Pool, token: string): Promise<void> {

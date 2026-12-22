@@ -17,3 +17,9 @@ test("a failed avatar hides the broken image to expose the fallback circle", () 
   hideFailedAvatar(image);
   assert.equal(image.hidden, true);
 });
+
+test("a saved avatar replaces the identifier fallback across accounts and wallets", () => {
+  assert.equal(avatarSrc("a", 12), "/assets/avatars/whale-12-v2.webp");
+  assert.equal(avatarSrc("b", 12), avatarSrc("a", 12));
+  assert.equal(avatarSrc("a", undefined), "/assets/avatars/whale-02-v2.webp");
+});

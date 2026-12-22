@@ -95,6 +95,6 @@ export function registerAuthRoutes(app: FastifyInstance, deps: AuthDeps): void {
   app.get("/api/me", async (request, reply) => {
     const session = await requireSession(pool, request, reply);
     if (!session) return reply;
-    return { accountId: session.accountId, email: session.email };
+    return { accountId: session.accountId, email: session.email, avatarId: session.avatarId };
   });
 }
