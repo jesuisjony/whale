@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/jesuisjony/whale/compare/v0.14.0...v0.15.0) (2026-12-22)
+
+
+### Features
+
+* **web:** purely abstract avatar art ([#463](https://github.com/jesuisjony/whale/issues/463)) ([c3a4bb4](https://github.com/jesuisjony/whale/commit/c3a4bb4bd741b22389c2fe00d50fcaec8c449f7c)), closes [#462](https://github.com/jesuisjony/whale/issues/462)
+
 ## [0.14.0](https://github.com/jesuisjony/whale/compare/v0.13.0...v0.14.0) (2026-12-22)
 
 
