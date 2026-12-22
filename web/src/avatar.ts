@@ -7,7 +7,7 @@ export function defaultAvatarId(identifier: string): number {
 }
 
 export function avatarSrc(identifier: string, avatarId = defaultAvatarId(identifier)): string {
-  return `/assets/avatars/whale-${String(avatarId).padStart(2, "0")}-v2.webp`;
+  return `/assets/avatars/whale-${String(avatarId).padStart(2, "0")}-v3.webp`;
 }
 
 export function hideFailedAvatar(image: { hidden: boolean }) {
