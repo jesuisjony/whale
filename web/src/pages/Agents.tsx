@@ -21,12 +21,11 @@ function AgentLimitsEditor({ agent, wallet, close, reload }: { agent: Agent; wal
   const save = async () => {
     setBusy(true);
     setError(null);
-    const path = `/api/agents/${agent.id}/limits`;
     try {
-      await api(path, { method: "PUT", body: { limits } }).catch(async (caught: unknown) => {
+      await api(`/api/agents/${agent.id}/limits`, { method: "PUT", body: { limits } }).catch(async (caught: unknown) => {
         if (!(caught instanceof ApiError) || caught.status !== 428) throw caught;
         const assertion = await stepUp({ kind: "agent.limits", agentId: agent.id, limits });
-        return api(path, { method: "PUT", body: { limits, assertion } });
+        return api(`/api/agents/${agent.id}/limits`, { method: "PUT", body: { limits, assertion } });
       });
       await reload();
       close();
