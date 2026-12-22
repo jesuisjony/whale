@@ -5,7 +5,7 @@ import test, { mock } from "node:test";
 import { authenticateApiKey } from "../src/gateway/agents.js";
 import { buildGateway, type GatewayDeps } from "../src/gateway/app.js";
 import { createWallet } from "../src/gateway/wallets.js";
-import { gatewayConfig, signedInAccount } from "./gateway-fixtures.js";
+import { gatewayConfig, ORIGIN, signedInAccount } from "./gateway-fixtures.js";
 import { migratedSchema, TEST_DATABASE_URL } from "./pg-schema.js";
 
 const LIMITS = { chains: ["base"], actions: ["swap"], maxTxUsd: 20, dailyUsd: 40 };
@@ -229,6 +229,47 @@ test("only the owner can read balances and only stored addresses reach the execu
     for (result of [{ kind: "balance", holdings: [], reason: "missing RPC" }, {}, null]) {
       assert.deepEqual((await read()).json(), { networks: [{ chain: "solana", holdings: null }] });
     }
+  } finally {
+    await drop();
+  }
+});
+
+test("only same-origin owner sessions can set account and wallet avatars", { skip: !TEST_DATABASE_URL }, async () => {
+  const { app, pool, drop } = await harness();
+  try {
+    const { headers } = await signedInAccount(pool);
+    const other = await signedInAccount(pool);
+    const wallet = (await app.inject({ method: "POST", url: "/api/wallets", headers, payload: { label: "main", level: "enclave" } })).json();
+    const list = async () => (await app.inject({ method: "GET", url: "/api/wallets", headers })).json().wallets;
+    const me = async (session = headers) => (await app.inject({ method: "GET", url: "/api/me", headers: session })).json();
+    assert.ok(Number.isInteger(wallet.avatarId) && wallet.avatarId >= 1 && wallet.avatarId <= 12);
+    assert.equal((await list())[0].avatarId, wallet.avatarId);
+
+    await pool.query("UPDATE accounts SET avatar_id = NULL");
+    await pool.query("UPDATE wallets SET avatar_id = NULL");
+    assert.equal((await me()).avatarId, undefined);
+    assert.equal((await list())[0].avatarId, undefined);
+
+    const { apiKey } = (await app.inject({ method: "POST", url: `/api/wallets/${wallet.id}/agents`, headers, payload: { name: "bot", limits: LIMITS } })).json();
+    assert.ok(apiKey);
+    const walletUrl = `/api/wallets/${wallet.id}/avatar`;
+    for (const url of ["/api/me/avatar", walletUrl]) {
+      const save = (avatarId: unknown, session = headers) => app.inject({ method: "POST", url, headers: session, payload: { avatarId } });
+      for (const invalid of [0, 13, 1.5, "1", null, true]) {
+        assert.equal((await save(invalid)).statusCode, 400);
+      }
+      assert.equal((await save(2, { ...headers, origin: "https://evil.example" })).statusCode, 403);
+      assert.equal((await save(2, { origin: ORIGIN, authorization: `Bearer ${apiKey}` })).statusCode, 401);
+    }
+    assert.equal((await app.inject({ method: "POST", url: walletUrl, headers: other.headers, payload: { avatarId: 2 } })).statusCode, 404);
+    assert.equal((await me()).avatarId, undefined);
+    assert.equal((await list())[0].avatarId, undefined);
+
+    assert.equal((await app.inject({ method: "POST", url: "/api/me/avatar", headers, payload: { avatarId: 1 } })).statusCode, 200);
+    assert.equal((await app.inject({ method: "POST", url: walletUrl, headers, payload: { avatarId: 12 } })).statusCode, 200);
+    assert.equal((await me()).avatarId, 1);
+    assert.equal((await me(other.headers)).avatarId, undefined);
+    assert.equal((await list())[0].avatarId, 12);
   } finally {
     await drop();
   }

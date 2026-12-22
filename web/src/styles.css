@@ -146,3 +146,11 @@ button.primary:not(:disabled):hover,.button.primary:hover {background:var(--text
 .profiles input {width:17px;height:17px;margin:0}
 @media(max-width:680px){.profiles {grid-template-columns:1fr}}
 @media(prefers-reduced-motion:no-preference){.profiles label {transition:background .24s,border-color .24s}}
+
+.avatar-trigger {display:flex;align-items:center;gap:10px;padding:2px;border:0;flex:none}
+dialog.avatar-picker {margin:auto;width:min(310px,94vw);background:var(--surface);color:var(--text);border:1px solid var(--border);border-radius:var(--radius);text-align:center}
+.avatar-picker::backdrop {background:#0006}
+.avatar-options {display:grid;grid-template-columns:repeat(4,1fr);justify-items:center;gap:10px 4px;margin:20px 0}
+.avatar-options button {padding:4px;border:2px solid transparent}
+.avatar-options button[aria-pressed=true] {border-color:var(--text)}
+.avatar-picker .error {margin-bottom:12px}

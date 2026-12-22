@@ -57,7 +57,7 @@ export function Wallets() {
         <div key={wallet.id} className="card stack">
           <Link to={`/wallets/${wallet.id}`} className="row link">
             <span className="wallet-name">
-              <Avatar identifier={wallet.id} />
+              <Avatar identifier={wallet.id} avatarId={wallet.avatarId} />
               <span className="agent-name">
                 <strong>{wallet.label}</strong> <span className="muted">· {wallet.level === "enclave" ? "Passkey" : "Self-hosted"}</span>
               </span>

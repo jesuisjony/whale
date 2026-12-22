@@ -15,6 +15,7 @@ const balanceResult = z.object({
   reason: z.never().optional(),
 });
 
+const avatarBody = z.object({ avatarId: z.int().min(1).max(12) }).strict();
 const idParam = z.object({ id: z.uuid() });
 const label = z.string().trim().min(1).max(64);
 const createWalletBody = z.object({ label, level: z.enum(LEVELS), actions: walletPolicySchema.shape.actions.refine((items) => new Set(items).size === items.length).optional() }).strict();
@@ -41,6 +42,30 @@ export function registerWalletRoutes(app: FastifyInstance, pool: pg.Pool, passke
   }
 
   app.get("/api/meta", async () => ({ passkeyWalletsConfigured, hostedChains: HOSTED_CHAINS, actions: ACTIONS, levels: LEVELS, availableLevels: AVAILABLE_LEVELS }));
+
+  app.post("/api/me/avatar", { config: perMinute(30) }, async (request, reply) => {
+    const session = await requireSession(pool, request, reply);
+    if (!session) return reply;
+    const body = avatarBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "invalid_request" });
+    await pool.query("UPDATE accounts SET avatar_id = $1 WHERE id = $2", [body.data.avatarId, session.accountId]);
+    return body.data;
+  });
+
+  app.post("/api/wallets/:id/avatar", { config: perMinute(30) }, async (request, reply) => {
+    const session = await requireSession(pool, request, reply);
+    if (!session) return reply;
+    const id = idOf(request);
+    if (!id) return notFound(reply);
+    const body = avatarBody.safeParse(request.body);
+    if (!body.success) return reply.code(400).send({ error: "invalid_request" });
+    const updated = await pool.query(
+      "UPDATE wallets SET avatar_id = $1 WHERE id = $2 AND account_id = $3 AND status <> 'archived'",
+      [body.data.avatarId, id, session.accountId],
+    );
+    if (!updated.rowCount) return notFound(reply);
+    return body.data;
+  });
 
   app.get("/api/wallets", async (request, reply) => {
     const session = await requireSession(pool, request, reply);

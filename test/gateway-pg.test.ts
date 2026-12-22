@@ -74,7 +74,11 @@ test("Google sign-in creates one account, opens a session, and logout closes it"
     assert.equal(me.headers["cache-control"], "no-store");
     assert.equal(me.headers["x-frame-options"], "DENY");
 
-    await signedIn(app, start);
+    const { avatarId } = me.json();
+    assert.ok(Number.isInteger(avatarId) && avatarId >= 1 && avatarId <= 12);
+    const nextSession = await signedIn(app, start);
+    const nextMe = await app.inject({ method: "GET", url: "/api/me", headers: { cookie: `__Host-whale_session=${nextSession}` } });
+    assert.equal(nextMe.json().avatarId, avatarId);
     const accounts = await pool.query("SELECT count(*)::int AS n FROM accounts");
     assert.equal(accounts.rows[0].n, 1);
     const events = await pool.query("SELECT action FROM audit_events ORDER BY id");
