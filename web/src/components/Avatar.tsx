@@ -24,10 +24,11 @@ export function AvatarPicker({ identifier, avatarId = defaultAvatarId(identifier
   async function select(id: number) {
     if (id !== avatarId) {
       setStatus("saving");
-      const path = target === "account" ? "/api/me/avatar" : `/api/wallets/${identifier}/avatar`;
+      const body = { avatarId: id };
       try {
-        const saved = await api<{ avatarId: number }>(path, { method: "POST", body: { avatarId: id } });
-        onSave(saved.avatarId);
+        if (target === "account") await api("/api/me/avatar", { method: "POST", body });
+        else await api(`/api/wallets/${identifier}/avatar`, { method: "POST", body });
+        onSave(id);
       } catch {
         setStatus("failed");
         return;
