@@ -97,7 +97,7 @@ fn unsigned(value: &Value, bits: u32) -> Option<U768> {
         return None;
     }
     let n = U768::from_str_radix_vartime(text, 10).ok()?;
-    (n != U768::ZERO && n.bits() <= bits).then_some(n)
+    (n != U768::ZERO && n.bit_width() <= bits).then_some(n)
 }
 
 fn unique<'a>(rows: &'a Value, chain: u64, key: &str, value: &str) -> Option<&'a Value> {
