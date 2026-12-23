@@ -1,16 +1,19 @@
-import type { FastifyBaseLogger, FastifyInstance } from "fastify";
+import type { FastifyBaseLogger, FastifyInstance, FastifyRequest, FastifyReply } from "fastify";
 import type pg from "pg";
 import { z } from "zod";
 import { audit, inTransaction } from "./accounts.js";
 import type { GatewayConfig } from "./config.js";
 import { perMinute, requireSession } from "./http.js";
-import { addPasskey, assertionPayload, backupAuthenticators, REFUSED_STATUS, registrationOptions, registrationPayload } from "./passkeys.js";
+import { addPasskey, assertionPayload, backupAuthenticators, REFUSED_STATUS, registrationOptions, registrationPayload, verifyStepUp } from "./passkeys.js";
 import { storedPolicySchema } from "./policy.js";
-import { allowPoliciesMatch, DELEGATE_USER_NAME, expectedPolicies, TurnkeyNotSubmitted, turnkeyTransports, verifyDelegation, type CreatedSubOrg, type CreateOutcome, type DelegationConfig, type NotSubmittedReason, type TurnkeyParent } from "./turnkey.js";
-import type { Registration } from "./webauthn.js";
+import { allowPoliciesMatch, DELEGATE_USER_NAME, expectedPolicies, TurnkeyNotSubmitted, turnkeyTransports, verifyDelegation, type CreatedSubOrg, type CreateOutcome, type DelegationConfig, type NotSubmittedReason, type TurnkeyParent, type RootAuthenticator } from "./turnkey.js";
+import { existingAuthenticator } from "./existing-authenticator.js";
+import { randomUUID } from "node:crypto";
 
 const walletParam = z.object({ id: z.uuid() });
 const createBody = z.object({ credential: registrationPayload, label: z.string().trim().min(1).max(64), assertion: assertionPayload.optional() }).strict();
+
+const reuseBody = z.object({ credentialId: assertionPayload.shape.id, assertion: assertionPayload, label: createBody.shape.label.optional() }).strict();
 
 class EnclaveClaimed extends Error {}
 
@@ -20,12 +23,12 @@ const CREATE_POLLS = 3;
 type EnclaveRow = {
   id: string;
   status: string;
-  level: string;
   turnkey_sub_org_id: string | null;
   turnkey_wallet_id: string | null;
   turnkey_owner_user_id: string | null;
   turnkey_delegate_user_id: string | null;
   root_credential_id: string | null;
+  reuse_claim_id: string | null;
   turnkey_activity_id: string | null;
   lease_expired: boolean;
   unrecorded_claim_expired: boolean;
@@ -35,7 +38,7 @@ type EnclaveRow = {
 
 async function enclaveWallet(pool: pg.Pool | pg.PoolClient, accountId: string, walletId: string): Promise<EnclaveRow | null> {
   const found = await pool.query<EnclaveRow>(
-    `SELECT w.id, w.status, w.level, w.turnkey_sub_org_id, w.turnkey_wallet_id, w.turnkey_owner_user_id, w.turnkey_delegate_user_id, w.root_credential_id, w.turnkey_activity_id, p.document,
+    `SELECT w.id, w.status, w.turnkey_sub_org_id, w.turnkey_wallet_id, w.turnkey_owner_user_id, w.turnkey_delegate_user_id, w.root_credential_id, w.reuse_claim_id, w.turnkey_activity_id, p.document,
        w.root_claimed_at < now() - interval '2 minutes' AS lease_expired,
        w.root_claimed_at < now() - interval '24 hours' AS unrecorded_claim_expired,
        (SELECT address FROM wallet_addresses a WHERE a.wallet_id = w.id AND a.family = 'solana') AS solana
@@ -45,11 +48,13 @@ async function enclaveWallet(pool: pg.Pool | pg.PoolClient, accountId: string, w
   return found.rows[0] ?? null;
 }
 
-async function recordSubOrg(pool: pg.Pool, accountId: string, walletId: string, credentialId: string, created: CreatedSubOrg): Promise<void> {
+type Claim = { id: string; credentialId: string; reuseId: string | null };
+
+async function recordSubOrg(pool: pg.Pool, accountId: string, { id: walletId, credentialId, reuseId }: Claim, created: CreatedSubOrg): Promise<void> {
   await inTransaction(pool, async (client) => {
     const recorded = await client.query(
-      "UPDATE wallets SET turnkey_sub_org_id = $3, turnkey_wallet_id = $4, turnkey_owner_user_id = $5 WHERE id = $1 AND root_credential_id = $2 AND turnkey_sub_org_id IS NULL",
-      [walletId, credentialId, created.subOrganizationId, created.walletId, created.ownerUserId],
+      "UPDATE wallets SET turnkey_sub_org_id = $3, turnkey_wallet_id = $4, turnkey_owner_user_id = $5, reuse_claim_id = NULL WHERE id = $1 AND root_credential_id = $2 AND turnkey_sub_org_id IS NULL AND reuse_claim_id IS NOT DISTINCT FROM $6",
+      [walletId, credentialId, created.subOrganizationId, created.walletId, created.ownerUserId, reuseId],
     );
     if (recorded.rowCount === 1) {
       await client.query("INSERT INTO wallet_addresses (wallet_id, family, address) VALUES ($1, 'evm', $2), ($1, 'solana', $3)", [walletId, created.evm, created.solana]);
@@ -57,14 +62,14 @@ async function recordSubOrg(pool: pg.Pool, accountId: string, walletId: string, 
       return;
     }
     const current = await client.query<{ turnkey_sub_org_id: string | null }>("SELECT turnkey_sub_org_id FROM wallets WHERE id = $1", [walletId]);
-    if (current.rows[0]?.turnkey_sub_org_id !== created.subOrganizationId) throw new Error(`sub-organization ${created.subOrganizationId} lost its claim on wallet ${walletId}`);
+    if (current.rows[0]?.turnkey_sub_org_id !== created.subOrganizationId) throw new Error("enclave claim lost");
   });
 }
 
-async function releaseClaim(pool: pg.Pool, accountId: string, walletId: string, credentialId: string, reason: string): Promise<void> {
+async function releaseClaim(pool: pg.Pool, accountId: string, { id: walletId, credentialId, reuseId }: Claim, reason: string): Promise<void> {
   await inTransaction(pool, async (client) => {
-    const released = await client.query("UPDATE wallets SET root_credential_id = NULL, root_claimed_at = NULL, turnkey_activity_id = NULL WHERE id = $1 AND root_credential_id = $2 AND turnkey_sub_org_id IS NULL", [walletId, credentialId]);
-    if (released.rowCount !== 1) return;
+    const released = await client.query("UPDATE wallets SET root_credential_id = NULL, root_claimed_at = NULL, turnkey_activity_id = NULL, reuse_claim_id = NULL WHERE id = $1 AND root_credential_id = $2 AND turnkey_sub_org_id IS NULL AND reuse_claim_id IS NOT DISTINCT FROM $3", [walletId, credentialId, reuseId]);
+    if (released.rowCount !== 1 || reuseId) return;
     await client.query("DELETE FROM passkeys WHERE credential_id = $1 AND account_id = $2", [credentialId, accountId]);
     await audit(client, { accountId, walletId, actor: "system", action: "passkey.removed", detail: { credentialId, reason } });
   });
@@ -77,13 +82,13 @@ function outcomeUnknown(log: FastifyBaseLogger, error: unknown): CreateOutcome {
 
 type Settled = "free" | "enclave_exists" | "enclave_in_progress" | "enclave_conflict";
 
-async function applyOutcome(pool: pg.Pool, accountId: string, walletId: string, credentialId: string, outcome: CreateOutcome): Promise<Settled> {
+async function applyOutcome(pool: pg.Pool, accountId: string, claim: Claim, outcome: CreateOutcome): Promise<Settled> {
   if (outcome.state === "pending") return "enclave_in_progress";
   if (outcome.state === "failed") {
-    await releaseClaim(pool, accountId, walletId, credentialId, outcome.status);
+    await releaseClaim(pool, accountId, claim, outcome.status);
     return "free";
   }
-  await recordSubOrg(pool, accountId, walletId, credentialId, outcome.created);
+  await recordSubOrg(pool, accountId, claim, outcome.created);
   return "enclave_exists";
 }
 
@@ -91,21 +96,20 @@ async function settleClaim(pool: pg.Pool, turnkey: TurnkeyParent | null, account
   if (wallet.turnkey_sub_org_id) return "enclave_exists";
   const credentialId = wallet.root_credential_id;
   if (!credentialId) return "free";
+  const claim = { id: wallet.id, credentialId, reuseId: wallet.reuse_claim_id };
   if (!turnkey) return "enclave_in_progress";
-  if (wallet.turnkey_activity_id) return applyOutcome(pool, accountId, wallet.id, credentialId, await turnkey.subOrganizationActivity(wallet.turnkey_activity_id, 1).catch((error: unknown) => outcomeUnknown(log, error)));
+  if (wallet.turnkey_activity_id) return applyOutcome(pool, accountId, claim, await turnkey.subOrganizationActivity(wallet.turnkey_activity_id, 1).catch((error: unknown) => outcomeUnknown(log, error)));
   if (!wallet.lease_expired) return "enclave_in_progress";
-  const lookup = await turnkey.findSubOrganizations(credentialId);
+  const lookup = await turnkey.findSubOrganizations(credentialId, claim.reuseId ?? undefined);
   if (lookup.state === "truncated" || lookup.found.length > 1) return "enclave_conflict";
-  if (lookup.found[0]) return applyOutcome(pool, accountId, wallet.id, credentialId, { state: "completed", created: lookup.found[0] });
+  if (lookup.found[0]) return applyOutcome(pool, accountId, claim, { state: "completed", created: lookup.found[0] });
   if (!wallet.unrecorded_claim_expired) return "enclave_in_progress";
-  await releaseClaim(pool, accountId, wallet.id, credentialId, "unrecorded_create_never_landed");
+  await releaseClaim(pool, accountId, claim, "unrecorded_create_never_landed");
   return "free";
 }
 
 export type EnclaveDeps = { config: GatewayConfig; pool: pg.Pool; turnkey: TurnkeyParent | null; delegation: DelegationConfig | null };
 
-// Three steps, each idempotent from the user's side: create the sub-organization with the new passkey as its only
-// root, let the browser add Whale's delegate under that passkey, then confirm by reading Turnkey.
 export function registerEnclaveRoutes(app: FastifyInstance, deps: EnclaveDeps): void {
   const { config, pool } = deps;
   const binding = (walletId: string) => `enclave:${walletId}`;
@@ -121,65 +125,91 @@ export function registerEnclaveRoutes(app: FastifyInstance, deps: EnclaveDeps): 
     return registrationOptions(pool, config, session, binding(wallet.id));
   });
 
-  app.post("/api/wallets/:id/enclave", { config: perMinute(5) }, async (request, reply) => {
+  const create = (reuse: boolean) => async (request: FastifyRequest, reply: FastifyReply) => {
     const session = await requireSession(pool, request, reply);
     if (!session) return reply;
     if (!deps.turnkey) return reply.code(503).send({ error: "enclave_unavailable" });
     const turnkey = deps.turnkey;
     const params = walletParam.safeParse(request.params);
-    const body = createBody.safeParse(request.body);
+    const body = (reuse ? reuseBody : createBody).safeParse(request.body);
     if (!params.success || !body.success) return reply.code(400).send({ error: "invalid_request" });
     const wallet = await enclaveWallet(pool, session.accountId, params.data.id);
     if (!wallet) return reply.code(404).send({ error: "not_found" });
     const settled = await settleClaim(pool, turnkey, session.accountId, wallet, request.log);
     if (settled !== "free") return reply.code(409).send({ error: settled });
-    const { credential } = body.data;
-    let root: (Registration & { challenge: string }) | undefined;
-    let result: Awaited<ReturnType<typeof addPasskey>>;
+    const data = body.data;
+    let authenticator: RootAuthenticator | undefined;
+    const reuseId = "credentialId" in data ? randomUUID() : null;
+    const claimRoot = async (client: pg.PoolClient, root: RootAuthenticator) => {
+      const claimed = await client.query("UPDATE wallets SET root_credential_id = $2, root_claimed_at = now(), reuse_claim_id = $3 WHERE id = $1 AND root_credential_id IS NULL AND turnkey_sub_org_id IS NULL", [wallet.id, root.credentialId, reuseId]);
+      if (claimed.rowCount !== 1) throw new EnclaveClaimed();
+      authenticator = root;
+    };
     try {
-      result = await addPasskey(pool, config, { accountId: session.accountId, payload: credential, label: body.data.label, assertion: body.data.assertion ?? null, binding: binding(wallet.id) }, async (client, registration) => {
-        const claimed = await client.query("UPDATE wallets SET root_credential_id = $2, root_claimed_at = now() WHERE id = $1 AND root_credential_id IS NULL AND turnkey_sub_org_id IS NULL", [wallet.id, registration.credentialId]);
-        if (claimed.rowCount !== 1) throw new EnclaveClaimed();
-        root = registration;
-      });
+      if ("credentialId" in data) {
+        const { credentialId, assertion } = data;
+        if (assertion.id !== credentialId) return reply.code(403).send({ error: "step_up_failed" });
+        const approved = await verifyStepUp(pool, config, session.accountId, { kind: "enclave.create", walletId: wallet.id, credentialId }, assertion);
+        if (approved !== true) return reply.code(403).send({ error: "step_up_failed", detail: approved });
+        await inTransaction(pool, async (client) => {
+          const keys = await client.query<{ public_key: Buffer; label: string }>(
+            "SELECT public_key, label FROM passkeys WHERE credential_id = $1 AND account_id = $2 AND revoked_at IS NULL FOR UPDATE",
+            [credentialId, session.accountId],
+          );
+          const key = keys.rows[0];
+          if (!key) return;
+          const provisional = await client.query("SELECT 1 FROM wallets WHERE root_credential_id = $1 AND turnkey_sub_org_id IS NULL AND reuse_claim_id IS NULL", [credentialId]);
+          if (provisional.rowCount) throw new EnclaveClaimed();
+          await claimRoot(client, existingAuthenticator(config, credentialId, key.public_key, data.label ?? key.label));
+        });
+        if (!authenticator) return reply.code(403).send({ error: "step_up_failed" });
+      } else {
+        const { credential, label } = data;
+        const result = await addPasskey(pool, config, { accountId: session.accountId, payload: credential, label, assertion: data.assertion ?? null, binding: binding(wallet.id) }, (client, registration) =>
+          claimRoot(client, {
+            name: label,
+            challenge: registration.challenge,
+            credentialId: registration.credentialId,
+            clientDataJson: credential.response.clientDataJSON,
+            attestationObject: credential.response.attestationObject,
+            transports: turnkeyTransports(credential.response.transports),
+          }),
+        );
+        if ("refused" in result) return reply.code(REFUSED_STATUS[result.refused]).send({ error: result.refused, detail: result.detail });
+        if (!authenticator) throw new Error("missing enclave root");
+      }
     } catch (error) {
       if (error instanceof EnclaveClaimed) return reply.code(409).send({ error: "enclave_in_progress" });
       throw error;
     }
-    if ("refused" in result) return reply.code(REFUSED_STATUS[result.refused]).send({ error: result.refused, detail: result.detail });
-    if (!root) throw new Error(`passkey ${result.credentialId} registered without claiming wallet ${wallet.id}`);
-    const credentialId = root.credentialId;
+    const credentialId = authenticator.credentialId;
+    const claim = { id: wallet.id, credentialId, reuseId };
     let submitted: Awaited<ReturnType<TurnkeyParent["submitSubOrganization"]>>;
     try {
       submitted = await turnkey.submitSubOrganization({
         name: `whale-${wallet.id}`,
-        authenticator: {
-          name: body.data.label,
-          challenge: root.challenge,
-          credentialId,
-          clientDataJson: credential.response.clientDataJSON,
-          attestationObject: credential.response.attestationObject,
-          transports: turnkeyTransports(credential.response.transports),
-        },
+        ...(claim.reuseId ? { walletName: claim.reuseId } : {}),
+        authenticator,
       });
     } catch (error) {
       if (!(error instanceof TurnkeyNotSubmitted)) {
         outcomeUnknown(request.log, error);
         return reply.code(409).send({ error: "enclave_in_progress" });
       }
-      await releaseClaim(pool, session.accountId, wallet.id, credentialId, error.reason);
+      await releaseClaim(pool, session.accountId, claim, error.reason);
       return reply.code(NOT_SUBMITTED_STATUS[error.reason]).send({ error: error.reason, detail: error.message });
     }
-    await pool.query("UPDATE wallets SET turnkey_activity_id = $3 WHERE id = $1 AND root_credential_id = $2 AND turnkey_sub_org_id IS NULL", [wallet.id, credentialId, submitted.activityId]);
+    await pool.query("UPDATE wallets SET turnkey_activity_id = $3 WHERE id = $1 AND root_credential_id = $2 AND turnkey_sub_org_id IS NULL AND reuse_claim_id IS NOT DISTINCT FROM $4", [wallet.id, credentialId, submitted.activityId, claim.reuseId]);
     const outcome = submitted.outcome.state === "pending" ? await turnkey.subOrganizationActivity(submitted.activityId, CREATE_POLLS).catch((error: unknown) => outcomeUnknown(request.log, error)) : submitted.outcome;
-    const settledCreate = await applyOutcome(pool, session.accountId, wallet.id, credentialId, outcome);
+    const settledCreate = await applyOutcome(pool, session.accountId, claim, outcome);
     if (outcome.state === "failed") return reply.code(502).send({ error: "turnkey_refused", detail: outcome.status });
     if (settledCreate !== "enclave_exists") return reply.code(409).send({ error: settledCreate });
     return reply.code(201).send({ walletId: wallet.id, next: "delegate" });
-  });
+  };
 
-  // What the browser submits to Turnkey under the user's passkey. Policies need the delegate's user id, so they appear
-  // once the delegate exists.
+  app.post("/api/wallets/:id/enclave", { config: perMinute(5) }, create(false));
+  app.post("/api/wallets/:id/enclave/existing", { config: perMinute(5) }, create(true));
+
   app.get("/api/wallets/:id/enclave/delegation", { config: perMinute(10) }, async (request, reply) => {
     const session = await requireSession(pool, request, reply);
     if (!session) return reply;

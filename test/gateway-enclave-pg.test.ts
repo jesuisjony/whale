@@ -23,14 +23,14 @@ type Fault = "unreachable" | "refused" | "timeout" | "lost" | "pending" | "fail"
 
 function fakeTurnkey() {
   const orgs = new Map<string, SubOrgState>();
-  const created: { challenge: string; credentialId: string; name: string; org: CreatedSubOrg }[] = [];
+  const created: { challenge: string; credentialId: string; name: string; walletName: string; org: CreatedSubOrg }[] = [];
   const activities = new Map<string, { outcome: CreateOutcome; land: () => void }>();
   const faults: { nextCreate: Fault | null; createDelayMs: number; findDelayMs: number; gate: Promise<void> | null; pollFails: boolean; lookupTruncated: boolean } = { nextCreate: null, createDelayMs: 0, findDelayMs: 0, gate: null, pollFails: false, lookupTruncated: false };
   const landed = (input: Parameters<TurnkeyParent["submitSubOrganization"]>[0]): CreatedSubOrg => {
     const ownerUserId = randomUUID();
     const n = created.length;
     const org = { subOrganizationId: randomUUID(), walletId: randomUUID(), ownerUserId, evm: `0x${String(n).padStart(40, "9")}`, solana: n === 0 ? SOLANA : `${SOLANA.slice(0, -4)}${String(n).padStart(4, "z")}` };
-    created.push({ challenge: input.authenticator.challenge, credentialId: input.authenticator.credentialId, name: input.name, org });
+    created.push({ challenge: input.authenticator.challenge, credentialId: input.authenticator.credentialId, name: input.name, walletName: input.walletName ?? "whale", org });
     orgs.set(org.subOrganizationId, { threshold: 1, rootUserIds: [ownerUserId], users: [{ userId: ownerUserId, userName: "owner", credentialIds: [input.authenticator.credentialId], apiPublicKeys: [] }], policies: [] });
     return org;
   };
@@ -64,10 +64,10 @@ function fakeTurnkey() {
       if (!activity) throw new Error(`no activity ${activityId}`);
       return activity.outcome;
     },
-    async findSubOrganizations(rootCredentialId) {
+    async findSubOrganizations(rootCredentialId, walletName = "whale") {
       await new Promise((resolve) => setTimeout(resolve, faults.findDelayMs));
       if (faults.lookupTruncated) return { state: "truncated" };
-      return { state: "listed", found: created.filter((entry) => entry.credentialId === rootCredentialId).map((entry) => entry.org) };
+      return { state: "listed", found: created.filter((entry) => entry.credentialId === rootCredentialId && entry.walletName === walletName).map((entry) => entry.org) };
     },
     async readSubOrganization(id) {
       const state = orgs.get(id);
@@ -231,6 +231,7 @@ async function enclaveGateway() {
     const credential = authenticator.register(options.challenge);
     authenticators.set(credential.id, authenticator);
     assert.equal((await app.inject({ method: "POST", url: "/api/passkeys", headers: user.headers, payload: { credential, label: "MacBook" } })).statusCode, 201);
+    return authenticator;
   };
   const trackedSubOrgs = async () => (await pool.query<{ id: string }>("SELECT turnkey_sub_org_id AS id FROM wallets WHERE turnkey_sub_org_id IS NOT NULL")).rows.map((row) => row.id).sort();
   return { app, pool, fake, user, newWallet, create, plainPasskey, trackedSubOrgs, close: async () => (await app.close(), await drop()) };
@@ -773,4 +774,90 @@ test("an active enclave narrowed in the app drifts, refuses resync until the das
   } finally {
     await close();
   }
+});
+
+async function existingPasskeySetup(gateway: Awaited<ReturnType<typeof enclaveGateway>>) {
+  const { app, user, pool } = gateway;
+  const key = await gateway.plainPasskey();
+  const credentialId = key.credentialId.toString("base64url");
+  const walletId = await gateway.newWallet();
+  const action = { kind: "enclave.create", walletId, credentialId };
+  const approve = async (binding = action, flags = 5) => {
+    const options = await app.inject({ method: "POST", url: "/api/passkeys/step-up", headers: user.headers, payload: { action: binding } });
+    assert.equal(options.statusCode, 200);
+    return key.assert(options.json().challenge, { flags });
+  };
+  const submit = (assertion?: unknown, id = credentialId) => app.inject({ method: "POST", url: `/api/wallets/${walletId}/enclave/existing`, headers: user.headers, payload: { credentialId: id, assertion } });
+  const claim = async () => (await pool.query("SELECT root_credential_id FROM wallets WHERE id = $1", [walletId])).rows[0]?.root_credential_id;
+  return { action, approve, submit, claim, credentialId, walletId };
+}
+
+test("existing root requires user verification and an unexpired approval for this wallet and action", { skip: !TEST_DATABASE_URL }, async (t) => {
+  const gateway = await enclaveGateway();
+  t.after(gateway.close);
+  const { action, approve, submit, claim } = await existingPasskeySetup(gateway);
+  assert.equal((await submit()).statusCode, 400);
+  assert.equal((await submit(await approve({ ...action, walletId: randomUUID() }))).statusCode, 403);
+  assert.equal((await submit(await approve({ ...action, kind: "passkey.add" }))).statusCode, 403);
+  assert.equal((await submit(await approve(action, 1))).statusCode, 403);
+  const expired = await approve();
+  await gateway.pool.query("UPDATE webauthn_challenges SET expires_at = now() - interval '1 minute'");
+  assert.equal((await submit(expired)).statusCode, 403);
+  assert.equal(await claim(), null);
+  assert.equal(gateway.fake.created.length, 0);
+});
+
+test("an existing root must be the live account credential that signed the approval", { skip: !TEST_DATABASE_URL }, async (t) => {
+  const gateway = await enclaveGateway();
+  t.after(gateway.close);
+  const { action, approve, submit, claim, credentialId } = await existingPasskeySetup(gateway);
+  const otherId = softAuthenticator(RP).credentialId.toString("base64url");
+  assert.equal((await submit(await approve({ ...action, credentialId: otherId }), otherId)).statusCode, 403);
+  const foreign = await approve();
+  const revoked = await approve();
+  const other = await signedInAccount(gateway.pool);
+  await gateway.pool.query("UPDATE passkeys SET account_id = $1 WHERE credential_id = $2", [other.accountId, credentialId]);
+  assert.equal((await submit(foreign)).statusCode, 403);
+  await gateway.pool.query("UPDATE passkeys SET account_id = $1 WHERE credential_id = $2", [gateway.user.accountId, credentialId]);
+  await gateway.pool.query("UPDATE passkeys SET revoked_at = now() WHERE credential_id = $1", [credentialId]);
+  assert.equal((await submit(revoked)).statusCode, 403);
+  assert.equal(await claim(), null);
+  assert.equal(gateway.fake.created.length, 0);
+});
+
+test("Turnkey failures release the claim and preserve the existing passkey for a fresh approval", { skip: !TEST_DATABASE_URL }, async (t) => {
+  const gateway = await enclaveGateway();
+  t.after(gateway.close);
+  const { approve, submit, claim, credentialId, walletId } = await existingPasskeySetup(gateway);
+  const first = await approve();
+  gateway.fake.faults.nextCreate = "refused";
+  assert.equal((await submit(first)).statusCode, 502);
+  assert.equal(await claim(), null);
+  assert.equal((await submit(first)).statusCode, 403);
+  gateway.fake.faults.nextCreate = "fail";
+  assert.equal((await submit(await approve())).statusCode, 502);
+  assert.equal(await claim(), null);
+  const success = await submit(await approve());
+  assert.equal(success.statusCode, 201);
+  assert.deepEqual(success.json(), { walletId, next: "delegate" });
+  assert.equal(await claim(), credentialId);
+  assert.equal(gateway.fake.created[0]?.credentialId, credentialId);
+  assert.equal((await submit(await approve())).json().error, "enclave_exists");
+  assert.equal(gateway.fake.created.length, 1);
+});
+
+test("a lost Turnkey response recovers only the matching claim when two wallets share a passkey", { skip: !TEST_DATABASE_URL }, async (t) => {
+  const gateway = await enclaveGateway();
+  t.after(gateway.close);
+  const { action, approve, submit, walletId, credentialId } = await existingPasskeySetup(gateway);
+  const otherId = await gateway.newWallet();
+  const assertion = await approve({ ...action, walletId: otherId });
+  const other = await gateway.app.inject({ method: "POST", url: `/api/wallets/${otherId}/enclave/existing`, headers: gateway.user.headers, payload: { credentialId, assertion } });
+  assert.equal(other.statusCode, 201);
+  gateway.fake.faults.nextCreate = "lost";
+  assert.equal((await submit(await approve())).json().error, "enclave_in_progress");
+  await gateway.pool.query("UPDATE wallets SET root_claimed_at = now() - interval '3 minutes' WHERE id = $1", [walletId]);
+  const poll = await gateway.app.inject({ method: "POST", url: `/api/wallets/${walletId}/enclave/options`, headers: gateway.user.headers, payload: {} });
+  assert.equal(poll.json().error, "enclave_exists");
+  assert.deepEqual(await gateway.trackedSubOrgs(), gateway.fake.created.map(({ org }) => org.subOrganizationId).sort());
 });

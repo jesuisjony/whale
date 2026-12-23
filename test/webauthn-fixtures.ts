@@ -1,30 +1,6 @@
 import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } from "node:crypto";
 
-type Cbor = number | Buffer | string | Cbor[] | Map<number | string, Cbor> | boolean | null;
-
-function head(major: number, value: number): Buffer {
-  if (value < 24) return Buffer.from([(major << 5) | value]);
-  if (value < 256) return Buffer.from([(major << 5) | 24, value]);
-  if (value < 65_536) return Buffer.concat([Buffer.from([(major << 5) | 25]), Buffer.from([value >> 8, value & 0xff])]);
-  const out = Buffer.alloc(5);
-  out[0] = (major << 5) | 26;
-  out.writeUInt32BE(value, 1);
-  return out;
-}
-
-export function encodeCbor(value: Cbor): Buffer {
-  if (value === false) return Buffer.from([0xf4]);
-  if (value === true) return Buffer.from([0xf5]);
-  if (value === null) return Buffer.from([0xf6]);
-  if (typeof value === "number") return value >= 0 ? head(0, value) : head(1, -1 - value);
-  if (Buffer.isBuffer(value)) return Buffer.concat([head(2, value.byteLength), value]);
-  if (typeof value === "string") {
-    const bytes = Buffer.from(value, "utf8");
-    return Buffer.concat([head(3, bytes.byteLength), bytes]);
-  }
-  if (Array.isArray(value)) return Buffer.concat([head(4, value.length), ...value.map(encodeCbor)]);
-  return Buffer.concat([head(5, value.size), ...[...value.entries()].flatMap(([key, item]) => [encodeCbor(key), encodeCbor(item)])]);
-}
+import { encodeCbor, type CborValue as Cbor } from "../src/gateway/cbor.js";
 
 export type SoftAuthenticator = {
   credentialId: Buffer;
