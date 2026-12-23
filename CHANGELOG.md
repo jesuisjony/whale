@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.17.0](https://github.com/jesuisjony/whale/compare/v0.16.0...v0.17.0) (2026-12-23)
+
+
+### Features
+
+* **dashboard:** edit agent limits with passkey approval for wider access ([#470](https://github.com/jesuisjony/whale/issues/470)) ([6028a17](https://github.com/jesuisjony/whale/commit/6028a17541acb65a93938d909141e8863b94cb25))
+
 ## [0.16.0](https://github.com/jesuisjony/whale/compare/v0.15.0...v0.16.0) (2026-12-23)
 
 

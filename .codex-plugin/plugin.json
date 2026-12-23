@@ -1,6 +1,6 @@
 {
   "name": "whale",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Whale, a multichain wallet for AI agents. Quote, swap, bridge, balance, and transfer. Dry-run is the default.",
   "author": {
     "name": "Rocket"
