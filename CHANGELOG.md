@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.16.0](https://github.com/jesuisjony/whale/compare/v0.15.0...v0.16.0) (2026-12-23)
+
+
+### Features
+
+* **dashboard:** show wallet access for every hosted network ([#469](https://github.com/jesuisjony/whale/issues/469)) ([fd8ae1e](https://github.com/jesuisjony/whale/commit/fd8ae1e5552de95bc8f5e467de941b2499bdf516))
+* **enclave:** let pending setup use an existing account passkey ([#468](https://github.com/jesuisjony/whale/issues/468)) ([5d7128b](https://github.com/jesuisjony/whale/commit/5d7128b916fffe34cb07ed6e7e96accc1de01511))
+
+
+### Bug Fixes
+
+* **commands:** let commandDeps quote without provider keys ([#475](https://github.com/jesuisjony/whale/issues/475)) ([5125c74](https://github.com/jesuisjony/whale/commit/5125c74ea7b73572b1e4dc8bcb69d82125ff26fd))
+* **oauth:** end the agent's OAuth session in revokeToken ([#476](https://github.com/jesuisjony/whale/issues/476)) ([57ec8e2](https://github.com/jesuisjony/whale/commit/57ec8e2a639852d67608ffc47a7158c6b6d878e8))
+* **signer:** take the crypto-bigint and bitcoin bumps with bit_width ([#471](https://github.com/jesuisjony/whale/issues/471)) ([d9bfaf2](https://github.com/jesuisjony/whale/commit/d9bfaf2efe22ca19930e5dcddfec079e5a0f2e20))
+
 ## [0.15.0](https://github.com/jesuisjony/whale/compare/v0.14.0...v0.15.0) (2026-12-22)
 
 
