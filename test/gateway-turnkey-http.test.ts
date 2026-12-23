@@ -106,6 +106,7 @@ test("the lookup asks Turnkey by credential id and keeps only sub-organizations 
   });
   try {
     assert.deepEqual(await api.parent.findSubOrganizations("cred-1"), { state: "listed", found: [{ subOrganizationId: "sub-1", walletId: "w-sub-1", ownerUserId: "owner-sub-1", evm: "0xabc", solana: "So1" }] });
+    assert.deepEqual(await api.parent.findSubOrganizations("cred-1", "another-attempt"), { state: "listed", found: [] });
     const lookup = api.hits.find((hit) => hit.path === "/public/v1/query/list_suborgs");
     assert.deepEqual([lookup?.body.filterType, lookup?.body.filterValue], ["CREDENTIAL_ID", "cred-1"]);
   } finally {

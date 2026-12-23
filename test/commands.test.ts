@@ -133,9 +133,15 @@ test("balance filtering does not merge distinct Solana addresses that differ onl
   if (result.kind === "balance") assert.deepEqual(result.holdings.map((holding) => holding.address), [canonical]);
 });
 
-test("a quote with no provider key stays unwired and a missing rpc url names that variable", async () => {
+test("a keyless quote uses Kyber and a missing rpc url names that variable", async (t) => {
   const quoteCommand = parseCommand(["quote", "--sell-chain", "base", "--sell-address", sell.address, "--sell-symbol", "USDC", "--sell-decimals", "6", "--buy-chain", "base", "--buy-address", buy.address, "--buy-symbol", "WETH", "--buy-decimals", "18", "--sell-amount", "1000000", "--slippage-bps", "50"]);
-  assert.equal(commandDeps({}, quoteCommand).quote, undefined);
+  t.mock.method(globalThis, "fetch", async (input: unknown) => {
+    if (new URL(String(input)).hostname !== "aggregator-api.kyberswap.com") return new Response("{}", { status: 404 });
+    return Response.json({ data: { routeSummary: { amountOut: "5000", routerAddress: `0x${"a".repeat(40)}` } } });
+  });
+  const quoted = await run(quoteCommand, commandDeps({}, quoteCommand));
+  assert.ok(quoted.kind === "quote" && quoted.status === "quoted");
+  assert.equal(quoted.quote.provider, "kyberswap");
   const read = await readAddressBalance({}, "base", sell.address);
   assert.deepEqual(read.holdings, []);
   assert.match(read.reason ?? "", /RPC_URL_8453/);

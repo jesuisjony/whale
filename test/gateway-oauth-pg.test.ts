@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { inTransaction } from "../src/gateway/accounts.js";
+import { issueApiKey } from "../src/gateway/agents.js";
 import { buildGateway } from "../src/gateway/app.js";
 import { pkceChallenge, randomToken } from "../src/gateway/google.js";
 import { createWallet } from "../src/gateway/wallets.js";
@@ -163,6 +165,27 @@ test("a loopback redirect matches on any port, and nothing else about it may dif
     assert.equal(`${back.origin}${back.pathname}`, REDIRECT);
     const tokens = await form("/oauth/token", { grant_type: "authorization_code", code: back.searchParams.get("code") as string, redirect_uri: REDIRECT, client_id: CIMD, code_verifier: verifier });
     assert.equal(tokens.statusCode, 200);
+  } finally {
+    await drop();
+  }
+});
+
+test("revoking an access token ends OAuth access and refresh but leaves the agent's API key usable", { skip: !TEST_DATABASE_URL }, async () => {
+  const { app, pool, form, connect, mcp, drop } = await harness();
+  try {
+    const clientId = await register(form, app);
+    const { code, verifier } = await connect(clientId);
+    const pair = (await form("/oauth/token", { grant_type: "authorization_code", code, redirect_uri: REDIRECT, client_id: clientId, code_verifier: verifier })).json();
+    const agent = await pool.query("SELECT id FROM agents WHERE oauth_client_id = $1", [clientId]);
+    const apiKey = await inTransaction(pool, (client) => issueApiKey(client, agent.rows[0].id));
+    for (const token of ["malformed", `wat_0000000000000000_${randomToken(32)}`, apiKey]) {
+      assert.equal((await form("/oauth/revoke", { token })).statusCode, 200);
+    }
+    assert.equal((await mcp(pair.access_token)).statusCode, 200);
+    assert.equal((await form("/oauth/revoke", { token: pair.access_token })).statusCode, 200);
+    assert.equal((await mcp(pair.access_token)).statusCode, 401);
+    assert.equal((await mcp(apiKey)).statusCode, 200);
+    assert.equal((await form("/oauth/token", { grant_type: "refresh_token", refresh_token: pair.refresh_token, client_id: clientId })).json().error, "invalid_grant");
   } finally {
     await drop();
   }

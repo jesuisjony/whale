@@ -77,6 +77,17 @@ type DryRunSwap = { kind: string; status?: string; reason?: string; quote?: { pr
 const BASE_ASSET = { chain: { kind: "evm", chainId: 8453 }, chainKey: "base", symbol: "?", decimals: null } as const;
 const MCP_SWAP = { idempotencyKey: "i107-mcp", sell: { ...BASE_ASSET, address: NATIVE }, buy: { ...BASE_ASSET, address: DOLLAR }, sellAmount: "1000000000000000000", slippageBps: 50 };
 
+test("a keyless dry-run swap uses Jupiter without enabling execution", async (t) => {
+  const command = cliSwap("solana", SOL_SELL, "solana", SOL_BUY);
+  const deps = commandDeps({}, command);
+  assert.equal(deps.execute, undefined);
+  t.mock.method(globalThis, "fetch", async (input: unknown) =>
+    answer(new URL(String(input)).hostname, { jupiter: { outAmount: "5000", priceImpactPct: "0.001" } }));
+  const result = await run(command, deps);
+  assert.ok(result.kind === "swap" && "status" in result && result.status === "would_swap");
+  assert.equal(result.quote.provider, "jupiter");
+});
+
 test("a CLI dry-run swap on Base returns would_swap with the largest signable route", async () => {
   const result = (await withStubs(SIGNABLE_AND_LARGER_UNSIGNABLE, () => runCli(cliSwap("base", NATIVE, "base", DOLLAR)))) as DryRunSwap;
   assert.equal(result.status, "would_swap", JSON.stringify(result));

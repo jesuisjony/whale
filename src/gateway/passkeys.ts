@@ -20,7 +20,7 @@ export const assertionPayload = z
 export type RegistrationPayload = z.infer<typeof registrationPayload>;
 export type AssertionPayload = z.infer<typeof assertionPayload>;
 
-export function relyingParty(config: GatewayConfig): RelyingParty {
+export function relyingParty(config: Pick<GatewayConfig, "publicUrl">): RelyingParty {
   return { rpId: config.publicUrl.hostname, origin: config.publicUrl.origin };
 }
 

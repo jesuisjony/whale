@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync } from "node:crypto";
 import test from "node:test";
-import { decodeCbor } from "../src/gateway/cbor.js";
+import { existingAuthenticator } from "../src/gateway/existing-authenticator.js";
+import { decodeCbor, encodeCbor } from "../src/gateway/cbor.js";
 import { bindingOf } from "../src/gateway/passkeys.js";
 import { verifyAssertion, verifyRegistration } from "../src/gateway/webauthn.js";
-import { encodeCbor, softAuthenticator } from "./webauthn-fixtures.js";
+import { softAuthenticator } from "./webauthn-fixtures.js";
 
 const RP = { rpId: "whale.example", origin: "https://whale.example" };
 const CHALLENGE = "c".repeat(43);
@@ -83,4 +84,19 @@ test("an action binding refuses values that JSON cannot carry exactly", () => {
   }
   assert.throws(() => bindingOf({ list: [1, , 2] }), /cannot bind/);
   assert.equal(typeof bindingOf({ a: null, b: [true, "s", 1.5], c: Object.assign(Object.create(null), { d: 0 }) }), "string");
+});
+
+test("a fresh none attestation preserves the existing credential and public key", () => {
+  const original = verifyRegistration(registrationInput(softAuthenticator(RP).register(CHALLENGE)), RP);
+  const build = () => existingAuthenticator({ publicUrl: new URL(RP.origin) }, original.credentialId, original.publicKey, "Device");
+  const root = build();
+  assert.notEqual(root.challenge, build().challenge);
+  const registration = verifyRegistration({
+    credentialId: root.credentialId,
+    challenge: root.challenge,
+    clientDataJSON: Buffer.from(root.clientDataJson, "base64url"),
+    attestationObject: Buffer.from(root.attestationObject, "base64url"),
+  }, RP);
+  assert.deepEqual(registration.publicKey, original.publicKey);
+  assert.equal(registration.credentialId, original.credentialId);
 });

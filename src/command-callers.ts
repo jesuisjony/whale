@@ -216,7 +216,7 @@ export function commandDeps(env: NodeJS.ProcessEnv, command: WalletCommand, fetc
     const config = loadConfig(env);
     return { bridge: { policy: bridgePolicy(env, config), quotes: (route) => fetchBridgeQuotes(config, route, fetchImpl) } };
   }
-  if (command.kind === "quote" && quoteProviderConfigured(env)) return { quote: (item) => quoteWithHop(env, item) };
+  if (command.kind === "quote") return { quote: (item) => quoteWithHop(env, item) };
   if (command.kind === "bitcoin_wallet") return { readBitcoinWallet: () => readBitcoinWallet(env) };
   if (command.kind === "portfolio") return { readPortfolio: () => readWalletPortfolio(env) };
   if (command.kind === "balance") return { readBalance: (chainKey, address) => readAddressBalance(env, chainKey, address) };
@@ -228,7 +228,6 @@ export function commandDeps(env: NodeJS.ProcessEnv, command: WalletCommand, fetc
   if (command.kind === "swap" && command.mode !== "live") {
     const config = loadConfig(env);
     const swapLimits = { enabledChainKeys: config.enabledChainKeys, maxSlippageBps: config.maxSlippageBps, executionReserveBps: config.minExecutionSlippageBps ?? 0 };
-    if (!quoteProviderConfigured(env)) return { swapLimits };
     const paperSell = async (asset: Asset) => {
       const decimals = isNativeAsset(asset)
         ? (asset.chain.kind === "solana" ? 9 : 18)

@@ -137,7 +137,7 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
                       <span className={`badge sign-in sign-in-${agent.signInMethod}`}>{formatSignInMethod(agent)}</span>
                     </td>
                     <td className="muted">
-                      {agent.limits.chains.join(", ")} · {agent.limits.actions.join(", ")} · ${agent.limits.maxTxUsd}/tx · ${agent.limits.dailyUsd}/day
+                      {agent.limits.chains.map((chain) => wallet.policy.chains.includes(chain) ? chain : chain + " (not enabled by wallet)").join(", ")} · {agent.limits.actions.join(", ")} · ${agent.limits.maxTxUsd}/tx · ${agent.limits.dailyUsd}/day
                     </td>
                     <td className="muted">{agent.revoked ? "revoked" : agent.lastUsedAt ? `used ${new Date(agent.lastUsedAt).toLocaleString()}` : "never used"}</td>
                     <td>
