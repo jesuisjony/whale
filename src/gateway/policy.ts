@@ -73,7 +73,7 @@ const storedTokens = z
 export const storedPolicySchema: z.ZodType<WalletPolicy, unknown> = z.object({ ...policyFields, chains: storedChains, tokenAllowlist: storedTokens }).strict();
 export const storedLimitsSchema: z.ZodType<AgentLimits, unknown> = z.object({ chains: storedChains, actions, maxTxUsd: usd, dailyUsd: usd }).strict();
 
-export function limitsWithin(limits: AgentLimits, policy: WalletPolicy): string | null {
+export function limitsWithin(limits: AgentLimits, policy: AgentLimits): string | null {
   if (!limits.chains.every((chain) => policy.chains.includes(chain))) return "a chain is outside the wallet policy";
   if (!limits.actions.every((action) => policy.actions.includes(action))) return "an action is outside the wallet policy";
   if (limits.maxTxUsd > policy.maxTxUsd) return "maxTxUsd is above the wallet policy";
@@ -115,7 +115,7 @@ export function changeDirection(before: WalletPolicy, after: WalletPolicy): "sam
 
 export type LimitUpdate = { maxTxUsd?: number; dailyUsd?: number };
 export type LowerLimitsResult = { ok: true; limits: AgentLimits; changed: boolean } | { ok: false; error: string };
-export const WIDEN_IN_DASHBOARD = "Raise or clear limits in the Whale dashboard, where widening needs a passkey and a 24-hour wait";
+export const WIDEN_IN_DASHBOARD = "Raise limits in the Whale dashboard with the owner’s passkey. Only widening the wallet policy requires a 24-hour wait";
 
 export function lowerLimits(currentLimits: AgentLimits, policy: WalletPolicy, update: LimitUpdate): LowerLimitsResult {
   if (update.maxTxUsd === undefined && update.dailyUsd === undefined) return { ok: false, error: "provide at least one of maxTxUsd or dailyUsd" };

@@ -138,7 +138,7 @@ export function PolicyEditor({ wallet, wallets, chains, onSaved }: { wallet: Wal
         </label>}
         <p className="muted">Applies to eligible swaps, bridges and transfers. Caps of ${draft.maxTxUsd} per transaction and ${draft.dailyUsd} per day still apply. External recipients still require passkey approval for each live send. This does not enable live sends.</p>
       </div>
-      <details id="permission-editor" className="stack">
+      <details open id="permission-editor" className="stack">
         <summary>Review or edit networks and limits</summary>
         <p className="muted">Changes apply only after you save. Version {wallet.policyVersion} is in effect.</p>
       <fieldset>
