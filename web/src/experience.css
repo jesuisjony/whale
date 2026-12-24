@@ -1,0 +1,76 @@
+body {font-size:16px}
+h1,h2 {font-weight:560}
+h2 {font-size:clamp(22px,3vw,28px)}
+h2 .icon {color:#33235d;background:#ebe6ff;border-radius:50%;padding:8px;box-sizing:content-box;vertical-align:middle}
+label,legend,.endpoint,.mono,.agents td {font-size:15px}
+legend {font-weight:550;color:var(--text)}
+.badge,.kicker,th {font-size:13px}
+.card > summary,.request-summary {font-size:clamp(20px,3vw,25px);font-weight:560;letter-spacing:-.03em}
+summary {min-height:44px}
+.login {max-width:480px;margin:4vh auto;border-color:var(--border)}
+.whale-art {display:block;width:100%;height:clamp(140px,24vh,230px);object-fit:contain}
+@media(prefers-color-scheme:dark) {.whale-art {filter:invert(1)}}
+.login p,.setup p {font-size:17px}
+.login .block,.setup .primary,#create .primary {font-size:18px;padding:15px 20px}
+.progress {font:500 15px/1.4 var(--font);gap:8px}
+.progress > span {flex:1;border-top:4px solid var(--border);padding-top:10px}
+.progress [aria-current] {box-shadow:none;border-color:var(--text)}
+.progress .done {border-color:var(--ok)}
+.next-step {background:light-dark(#f3efff,#211d30);border-color:transparent}
+.card:has(> .assets) {background:light-dark(#eeeaff,#231f32);border-color:transparent}
+.assets :is(td,th) {font-size:15px}
+.assets td:last-child {font-weight:600;font-size:18px}
+.app-mark {background:white;border-radius:9px;padding:3px;vertical-align:middle;object-fit:contain}
+.connectors,.network-options,.action-options {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr));gap:10px}
+.connectors a,.network-options label.row,.action-options label.row {
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  min-height:104px;padding:14px 4px;border:1px solid transparent;border-radius:18px;
+  background:var(--soft);font-size:16px;font-weight:520;text-decoration:none;color:var(--text)
+}
+.connectors a:hover,.network-options label.row:hover,.action-options label.row:hover {border-color:var(--text)}
+.connectors small {font-size:14px;color:var(--muted)}
+.connectors .app-mark {width:46px;height:46px}
+.network-options label.row,.action-options label.row {position:relative}
+.network-options .network-label {flex-direction:column;gap:10px}
+.network-options img {width:32px;height:32px}
+.network-options input,.action-options input {position:absolute;top:10px;right:10px;width:18px;height:18px;margin:0}
+.network-options label.row:has(:checked),.action-options label.row:has(:checked) {background:light-dark(#d8f7e8,#12362c);border-color:var(--ok)}
+.action-options label.row:has(:checked):first-child {background:light-dark(#ebe6ff,#302944);border-color:var(--text)}
+.action-options label.row:has(:checked):last-child {background:light-dark(#ddf1ff,#173349);border-color:var(--text)}
+.action-options svg {width:30px;height:30px}
+.networks li {padding:14px;gap:10px;border-radius:16px;flex-wrap:wrap}
+.networks small {font-size:14px}
+.agents .agent-name {font-size:18px}
+.agents tr {vertical-align:top}
+@media(max-width:760px) {
+  .connectors,.action-options {grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .network-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .connectors a,.action-options label.row {font-size:15px;text-align:center;gap:6px}
+  .progress {font-size:14px}
+  .agents tr {padding:20px 0}
+  .login {border:0;padding:8px;margin-top:0}
+  .assets :is(td,th) {font-size:14px}
+  .action-options input {top:6px;right:6px}
+  .action-options svg {margin-top:12px}
+}
+@media(max-width:375px) {
+  .connectors,.action-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+.scope-cards section {background:var(--soft);border-radius:18px;padding:18px;min-width:0}
+.scope-cards section:first-child h2 .icon {background:#d8f7e8;color:#12533b}
+.scope-cards ul {padding-inline-start:20px;margin-bottom:0}
+.scope-cards li + li {margin-top:8px}
+.wallet-tools {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.wallet-tools a {display:flex;justify-content:center;align-items:center;gap:8px;text-decoration:none;border-radius:16px;background:var(--soft);padding:16px 4px;font-weight:550}
+.wallet-tools a:hover {box-shadow:inset 0 0 0 1px var(--text)}
+.wallet-tools .icon {color:#33235d;background:#ebe6ff;border-radius:50%;padding:8px;box-sizing:content-box}
+.wallet-tools a:first-child .icon {background:#d8f7e8;color:#12533b}
+.wallet-tools a:last-child .icon {background:#ffe6d8;color:#713a1b}
+#connections,#limits,#freeze {scroll-margin-top:24px}
+@media(max-width:480px) {
+  .wallet-tools a {flex-direction:column;padding:12px 4px}
+}
+
+@media (min-width: 1080px) {
+  .connectors { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}

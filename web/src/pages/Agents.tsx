@@ -1,3 +1,4 @@
+import { AgentMark, Connectors } from "../components/Connectors.js";
 import { Icon } from "../components/Icon.js";
 import { Fragment, useEffect, useState } from "react";
 import { formatSignInMethod } from "../agent-signin.js";
@@ -87,9 +88,11 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
 
   return (
     <div className="card stack">
-      <h2><Icon name="plug" /> Connected agents</h2>
+      <h2 id="connections"><Icon name="plug" /> Connected agents</h2>
       <details id="agents" className="stack">
         <summary>Connect an agent</summary>
+        <p className="muted">Choose your app for setup instructions in a new tab.</p>
+        <Connectors />
         <p>Open your agent’s connector settings. Add Whale using this server link, sign in and review the limits before allowing access.</p>
         <div className="row">
           <input className="endpoint" aria-label="Whale server link" readOnly value={endpoint} onFocus={(event) => event.target.select()} />
@@ -131,7 +134,7 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
                 <Fragment key={agent.id}>
                   <tr>
                     <td>
-                      <strong className="agent-name">{agent.name}</strong>
+                      <strong className="agent-name"><AgentMark name={agent.name} /> {agent.name}</strong>
                     </td>
                     <td>
                       <span className={`badge sign-in sign-in-${agent.signInMethod}`}>{formatSignInMethod(agent)}</span>

@@ -1155,3 +1155,33 @@
   .network-list li { font-size: 14px; padding: 12px 8px; gap: 8px; }
   .network-list :is(img, .bitcoin) { width: 24px; height: 24px; }
 }
+
+.install .hosts-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 108px), 1fr));
+  gap: 8px;
+  padding: 0;
+}
+
+.install .host-btn {
+  flex-direction: column;
+  justify-content: center;
+  padding: 12px 4px;
+  height: auto;
+  min-height: 106px;
+  font-size: 16px;
+  font-weight: 500;
+  border-radius: 18px;
+  text-align: center;
+  white-space: normal;
+  color: var(--ink);
+}
+
+.install .host-btn img { width: 40px; height: 40px; object-fit: contain; }
+.install .host-btn[aria-current] { box-shadow: inset 0 0 0 1px var(--link); }
+.install .guide h4 { font-size: 24px; font-weight: 550; }
+.install .guide p { font-size: 17px; }
+
+@media (min-width: 1080px) {
+  .install .hosts-picker { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}

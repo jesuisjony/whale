@@ -76,7 +76,7 @@
       <p class="lede">Sign in to <a href="https://app.mywhalewallet.com/wallets">Whale</a>, name your wallet and select the actions you want to preview. New to Whale? Choose <strong>Create wallet</strong> and follow the passkey prompts. Turnkey holds the signing key and you control access with your passkey. Choose <strong>Use your own signer</strong> only if you run <code>whale-signer</code> on your own machine.</p>
       <h2 class="step"><span>1.2</span>Connect your agent</h2>
       <p class="lede">Open a guided setup on the homepage or follow the instructions below.</p>
-      <p class="lede"><a href="/#setup-mcp">ChatGPT</a> · <a href="/#setup-claude-web">Claude</a> · <a href="/#setup-codex">Codex</a> · <a href="/#setup-claude">Claude Code</a> · <a href="/#setup-grok">Grok Bot</a> · <a href="/#setup-gemini">Gemini</a> · <a href="/#setup-hermes">Hermes</a> · <a href="/#setup-dot">Dot</a></p>
+      <nav class="guide-links" aria-label="Agent setup guides"><a href="/#setup-mcp"><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">ChatGPT</a><a href="/#setup-claude-web"><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude</a><a href="/#setup-codex"><img src="/assets/logos/codex.png" alt="" width="24" height="24">Codex</a><a href="/#setup-claude"><img src="/assets/logos/claude.png" alt="" width="24" height="24">Claude Code</a><a href="/#setup-grok"><img class="mono-logo" src="/assets/logos/h-grokbot.svg" alt="" width="24" height="24">Grok Bot</a><a href="/#setup-gemini"><img src="/assets/logos/h-gemini-color.svg" alt="" width="24" height="24">Gemini</a><a href="/#setup-hermes"><img class="mono-logo" src="/assets/logos/h-hermesagent.svg" alt="" width="24" height="24">Hermes</a><a href="/#setup-dot"><img src="/assets/logos/h-dots.svg" alt="" width="24" height="24">Dot</a><a href="/#setup-cursor"><img src="/assets/logos/cursor.png" class="mono-logo" alt="" width="24" height="24">Cursor</a><a href="/#setup-muse"><img src="/assets/logos/muse.png" alt="" width="24" height="24">Muse</a><a href="/#setup-duet"><img src="/assets/logos/duet.png" alt="" width="24" height="24">Duet</a></nav>
       <div class="agent-guides">
         <article id="setup-mcp">
           <h4><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">ChatGPT</h4>
@@ -101,7 +101,7 @@
           </div>
         </article>
         <article id="setup-codex">
-          <h4><img class="mono-logo" src="/assets/logos/h-openai.png" alt="" width="24" height="24">Codex</h4>
+          <h4><img src="/assets/logos/codex.png" alt="" width="24" height="24">Codex</h4>
           <p>Run both commands in your terminal. Complete sign-in in your browser.</p>
           <div class="paste-card">
             <div class="paste-bar">
@@ -113,7 +113,7 @@ codex mcp login whale</pre></div>
           </div>
         </article>
         <article id="setup-claude">
-          <h4><img src="/assets/logos/h-claude-color.png" alt="" width="24" height="24">Claude Code</h4>
+          <h4><img src="/assets/logos/claude.png" alt="" width="24" height="24">Claude Code</h4>
           <p>Run this command in your terminal. In Claude Code, open <code>/mcp</code>, choose Whale and authenticate.</p>
           <div class="paste-card">
             <div class="paste-bar">
@@ -177,6 +177,25 @@ codex mcp login whale</pre></div>
             </div>
             <div class="paste-body"><pre id="copy-dot">https://app.mywhalewallet.com/mcp</pre></div>
           </div>
+        </article>
+        <article id="setup-cursor">
+          <h4><img src="/assets/logos/cursor.png" class="mono-logo" alt="" width="24" height="24">Cursor</h4>
+          <p>Add Whale to <code>mcpServers</code> in <code>~/.cursor/mcp.json</code>. Keep your other servers. Sign in when Cursor prompts you.</p>
+          <div class="paste-card">
+            <div class="paste-bar">
+              <span class="paste-label">Cursor configuration</span>
+              <button class="copy-btn" type="button" data-copy-from="copy-cursor" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Cursor configuration</span></button>
+            </div>
+            <div class="paste-body"><pre id="copy-cursor">{ "mcpServers": { "whale": { "url": "https://app.mywhalewallet.com/mcp" } } }</pre></div>
+          </div>
+        </article>
+        <article id="setup-muse">
+          <h4><img src="/assets/logos/muse.png" alt="" width="24" height="24">Muse</h4>
+          <p>Install the <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md#muse-meta">Whale repository as a local Muse plugin</a>. Muse starts the MCP server from the plugin directory.</p>
+        </article>
+        <article id="setup-duet">
+          <h4><img src="/assets/logos/duet.png" alt="" width="24" height="24">Duet</h4>
+          <p>Whale has no dedicated Duet setup guide yet. If you use Claude, follow the <a href="#setup-claude-web">Claude connector instructions</a>.</p>
         </article>
       </div>
       <h3 id="local-hermes">Local Hermes plugin</h3>

@@ -38,7 +38,7 @@ export function NextStep({ wallets, pending, detail, agents }: Props) {
   const connected = (detail ? agents : connections)?.some((agent) => !agent.revoked);
   const step = nextStep(wallet, review, connected);
 
-  if (detail && !wallet && !review) return null;
+  if (!review && (!wallet || (detail && wallet.status === "pending"))) return null;
 
   function follow() {
     if (step.target === "approvals") return navigate("/approvals");

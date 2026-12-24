@@ -8,7 +8,7 @@ const html = readFileSync(new URL("index.html", site), "utf8");
 const docs = readFileSync(new URL("docs/index.html", site), "utf8");
 
 test("each hosted setup link has a matching guide and copy target", () => {
-  for (const host of ["grok", "claude", "codex", "mcp", "claude-web", "gemini", "hermes", "dot"]) {
+  for (const host of ["grok", "claude", "codex", "mcp", "claude-web", "gemini", "hermes", "dot", "cursor"]) {
     assert.ok(docs.includes(`href="/#setup-${host}"`));
     const guide = html.split(`id="setup-${host}"`)[1].split("</article>")[0];
     assert.equal(guide, docs.split(`id="setup-${host}"`)[1].split("</article>")[0]);

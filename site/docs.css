@@ -308,3 +308,30 @@
     gap: 24px;
   }
 }
+
+.guide-links {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 8px;
+  margin: 24px 0;
+}
+
+.guide-links a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--hairline);
+  border-radius: 16px;
+  padding: 14px;
+  font-size: 16px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.guide-links a:hover { background: var(--wash); }
+.claims dd, .agent-guides p { font-size: 16px; }
+.agent-guides h4 { font-size: 23px; font-weight: 550; }
+
+@media (min-width: 1080px) {
+  .guide-links { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}

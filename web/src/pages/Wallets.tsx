@@ -49,7 +49,7 @@ export function Wallets() {
     <div className="stack">
       <h1>Wallets</h1>
       {wallets && <NextStep wallets={wallets} pending={pending} />}
-      <Approvals preview onPending={setPending} />
+      {wallets?.length ? <Approvals preview onPending={setPending} /> : null}
       {error ? <p className="error">{error}</p> : null}
       {wallets === null && !error ? <p className="muted">Loading…</p> : null}
       {wallets?.length === 0 ? <p className="muted">Start with a passkey. You can connect your agent after setup.</p> : null}
