@@ -2,6 +2,18 @@
 
 Start on the agent’s computer with [local setup](../README.md#run-locally). The five plugins below share the same MCP server and skills. For remote clients, see the [hosted gateway](#hosted-gateway).
 
+## Connect from a local checkout
+
+| Client | Command | Where registration is saved |
+| --- | --- | --- |
+| Codex | `node scripts/setup-local.mjs --client codex` | Codex CLI user settings |
+| Claude Code | `node scripts/setup-local.mjs --client claude` | Claude Code CLI user settings |
+| Cursor | `node scripts/setup-local.mjs --client cursor` | `~/.cursor/mcp.json` |
+
+Restart the app after registering. If a Whale entry already points elsewhere, review it in the app before removing or changing it. A project setting can override a user setting. After moving the checkout or updating Node, check the saved paths. Cursor settings must be a regular JSON file. Use manual setup for comments, symbolic links or other formats.
+
+## Manual configuration
+
 Run `node scripts/setup-local.mjs` in the checkout to check MCP and print the local stdio entry. If a client cannot find Node, use the absolute executable path in that entry. Run setup again after moving the folder or changing Node installations. Keep your existing server entries.
 
 The check leaves your client configuration alone. A normal client inherits its own environment. Leave `WHALE_GATEWAY_URL` and `WHALE_API_KEY` unset for local use. The default loopback address without executor credentials reports local settings directly. A custom executor URL or executor credentials select HTTP status instead. Verify the source before acting on a result. Limits with a null value are unset.

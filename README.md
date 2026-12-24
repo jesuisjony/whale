@@ -15,28 +15,16 @@ Whale is a multichain wallet for AI agents. Strategies such as lee, fomo, and ic
 
 Whale runs on the computer that hosts your agent. For the first check you need Git, Node.js 22.12 or later and pnpm or Corepack. You can start without a Whale account, separate executor, database, private key or deposit.
 
+Choose your client and run one command from the checkout.
+
 ```sh
 git clone https://github.com/jesuisjony/whale.git && cd whale
-node scripts/setup-local.mjs
+node scripts/setup-local.mjs --client codex
 ```
 
-The launcher installs pinned dependencies and builds the server. Setup starts a temporary local server, lists its tools and calls `wallet_status` with no signer or hosted credentials. It prints a JSON configuration to standard output without editing your agent settings.
+Use `--client claude` for Claude Code or `--client cursor` for Cursor. Codex and Claude Code need their CLI on your path. Cursor uses `~/.cursor/mcp.json`. The installer checks the local MCP server before adding Whale to your user settings. Running it again leaves a matching entry alone. It stops if a different Whale entry exists.
 
-From the Whale folder, choose one command in a POSIX shell.
-
-**Codex**
-
-```sh
-codex mcp add whale -- node "$PWD/scripts/mcp-server.mjs"
-```
-
-**Claude Code**
-
-```sh
-claude mcp add --scope user whale -- node "$PWD/scripts/mcp-server.mjs"
-```
-
-For Cursor, merge the generated entry into `~/.cursor/mcp.json`. See [other local clients](docs/agent-integrations.md). Keep the checkout in place. If you already have a server named Whale, review its configuration before making changes.
+For [other clients or manual setup](docs/agent-integrations.md), run `node scripts/setup-local.mjs` without flags. It checks the connection and prints JSON without changing client settings. Keep the checkout in place.
 
 Restart the client and ask it to call `wallet_status`. On a fresh install expect `source: "local"`, `broadcastConfigured: false` and `signerConnected: false`. This checks the connection. It does not verify live execution. Your client environment controls the actual session. Provider credentials and RPC access depend on the tools you use.
 

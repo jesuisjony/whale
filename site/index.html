@@ -144,14 +144,23 @@
     <h2 id="install-title" class="display">Run Whale locally.</h2>
     <div class="local-start">
         <p>Start on the computer that runs your agent. You need Git, Node.js 22.12+ and pnpm or Corepack. No Whale account, wallet key or deposit is needed for this check.</p>
+        <fieldset class="client-choice" hidden>
+          <legend>Choose your agent</legend>
+          <label><input type="radio" name="client" value="codex" checked><img src="/assets/logos/codex.png" alt="" width="36" height="36">Codex</label>
+          <label><input type="radio" name="client" value="claude"><img src="/assets/logos/claude.png" alt="" width="36" height="36">Claude Code</label>
+          <label><input type="radio" name="client" value="cursor"><img class="mono-logo" src="/assets/logos/cursor.png" alt="" width="36" height="36">Cursor</label>
+          <label><input type="radio" name="client" value="manual"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#terminal-window"/></svg>Manual</label>
+        </fieldset>
+        <p id="client-note" aria-live="polite" hidden></p>
         <div class="paste-card">
-          <div class="paste-bar"><span class="paste-label">1. Run in your terminal</span><button class="copy-btn" type="button" data-copy-from="local-install" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> 1. Run in your terminal</span></button></div>
+          <div class="paste-bar"><span class="paste-label">Run in your terminal</span><button class="copy-btn" type="button" data-copy-from="local-install" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Run in your terminal</span></button></div>
           <div class="paste-body"><pre id="local-install">git clone https://github.com/jesuisjony/whale.git &amp;&amp;
 cd whale &amp;&amp;
 node scripts/setup-local.mjs</pre></div>
         </div>
-        <h3>2. Connect your agent</h3>
-        <p>Choose one command below from the Whale folder, or merge the generated JSON into your app’s MCP settings. Keep the folder in place.</p>
+        <div id="manual-client" class="local-manual">
+        <h3>Connect manually</h3>
+        <p>Merge the generated JSON into your app’s MCP settings. If there’s no existing Whale entry, you can instead use one command below from the Whale folder.</p>
         <div class="local-clients">
           <div class="paste-card">
           <div class="paste-bar"><span class="paste-label"><img src="/assets/logos/codex.png" alt="" width="32" height="32"> Codex</span><button class="copy-btn" type="button" data-copy-from="local-codex" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> <img src="/assets/logos/codex.png" alt="" width="32" height="32"> Codex</span></button></div>
@@ -163,7 +172,9 @@ node scripts/setup-local.mjs</pre></div>
         </div>
         </div>
         <p>These commands use a Mac or Linux shell. For Cursor, use the JSON in <code>~/.cursor/mcp.json</code>. See <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">local plugin instructions</a> for Grok, Muse and Hermes.</p>
-        <h3>3. Check the connection</h3>
+        </div>
+        <p>Keep the Whale folder in place. Already cloned it? Run the Node command from that folder. <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">More local clients</a></p>
+        <h3>Check the connection</h3>
         <p>Restart your agent. Its environment can differ from the setup check. Confirm it reports local mode with broadcasting off before continuing.</p>
         <div class="paste-card">
           <div class="paste-bar"><span class="paste-label">Ask your agent</span><button class="copy-btn" type="button" data-copy-from="local-prompt" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Ask your agent</span></button></div>
