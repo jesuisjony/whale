@@ -38,7 +38,7 @@ const assetSchema = {
 };
 
 export const TOOLS = [
-  { name: "wallet_status", description: "Read executor status. It shows the mode, the enabled chains, the caps, and post-quantum readiness. It moves no money.", inputSchema: { type: "object", properties: {} } },
+  { name: "wallet_status", description: "Read local configuration or configured executor status. Local mode reports network settings and caps without contacting a wallet or moving money.", inputSchema: { type: "object", properties: {} } },
   { name: "quote", description: "Quote a swap. With no provider this skips and does not hit the network.", inputSchema: { type: "object", properties: { sell: assetSchema, buy: assetSchema, sellAmount: { type: "string" }, taker: { type: ["string", "null"] }, slippageBps: { type: "number" } }, required: ["sell", "buy", "sellAmount", "slippageBps"] } },
   { name: "swap", description: "Swap on one chain. The default dry_run quotes the best signable route and returns would_swap, or skipped with the reason, and signs nothing. mode live needs whale-signer: For automatic funding in live mode, set sell to auto and omit sellAmount. Whale compares funded native and configured quote assets for notionalUsd while keeping native reserves. For an explicit asset Whale sells exactly sellAmount in base units or refuses, checks notionalUsd against the sell price within slippageBps, checks its caps, builds and simulates the transaction, and asks whale-signer, whose refusal is final. With WHALE_BROADCAST off the signed job is reported and not sent. mode paper quotes the same way as dry_run and returns paper_fill with a simulated fill: the sold amount, the quoted output and that output less slippageBps, the route, and the quote source. Paper checks notionalUsd when supplied, checks no caps, keeps no record, and signs and sends nothing, even with WHALE_BROADCAST on.", inputSchema: { type: "object", properties: { idempotencyKey: { type: "string" }, sell: { oneOf: [assetSchema, { const: "auto" }] }, buy: assetSchema, sellAmount: { type: "string" }, slippageBps: { type: "number" }, mode: { type: "string", enum: ["dry_run", "live", "paper"] }, notionalUsd: { type: "number" } }, required: ["idempotencyKey", "sell", "buy", "slippageBps"], oneOf: [{ required: ["sellAmount"], properties: { sell: assetSchema } }, { required: ["mode", "notionalUsd"], properties: { sell: { const: "auto" }, mode: { const: "live" } }, not: { required: ["sellAmount"] } }] } },
   { name: "bridge", description: "Bridge USDC or USDT between EVM chains to an owner address on an enabled chain. amount is in the asset's smallest unit. The default dry_run fetches routes from LI.FI, Across, and Relay, ranks them by fee, and signs nothing. mode live needs whale-signer and an idempotencyKey: Whale refuses it until MAX_USD_PER_TRADE, DAILY_USD_CAP, MAX_BRIDGE_USD, DAILY_BRIDGE_USD_CAP and MAX_BRIDGE_FEE_BPS are set, then takes the cheapest LI.FI or Across route inside them (Relay is quote-only), screens both tokens, reserves the spend, simulates, applies its signing policy, and asks whale-signer, whose refusal is final. With WHALE_BROADCAST off the signed transactions are reported and not sent.", inputSchema: z.toJSONSchema(bridgeToolSchema, { io: "input" }) },
@@ -100,7 +100,20 @@ function commandFrom(name: string, args: Record<string, unknown>, liveSigner: bo
 }
 
 export async function callTool(deps: McpDeps, name: string, args: Record<string, unknown>): Promise<unknown> {
-  if (name === "wallet_status") return callHttp(deps, "/status");
+  if (name === "wallet_status") {
+    if (deps.executorUrl !== "http://127.0.0.1:8788" || deps.executorAuthToken) return callHttp(deps, "/status");
+    const config = loadConfig(deps.env ?? process.env);
+    return {
+      source: "local",
+      broadcastConfigured: config.live,
+      signerConnected: Boolean(deps.localSend),
+      killSwitch: config.killSwitch,
+      enabledChains: [...config.enabledChainKeys],
+      maxUsdPerTrade: config.maxUsdPerTrade,
+      dailyUsdCap: config.dailyUsdCap,
+      chainCaps: config.chainCaps,
+    };
+  }
   if (name === "caps") return runCaps(deps.env ?? process.env, capsToolRequest(args));
   if (name === "find_token") return findToken(loadEnvConfig(deps.env ?? process.env), parseFindToken(args), deps.fetchImpl);
   if (name === "verify_tx") {

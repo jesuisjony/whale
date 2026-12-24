@@ -11,29 +11,40 @@ Whale is a multichain wallet for AI agents. Strategies such as lee, fomo, and ic
 
 **Dry run is the default.** For example, a swap returns the route Whale would take or explains why it skipped the trade. It signs and broadcasts nothing.
 
-## How Whale works
-
-The public gateway serves the [dashboard](https://app.mywhalewallet.com) and the [hosted MCP endpoint](https://app.mywhalewallet.com/mcp). Postgres stores accounts, wallets, and policies. The gateway calls a private executor that checks trades, simulates transactions, and requests signatures.
-
-Locally, you can run commands from the CLI or connect an agent to the Model Context Protocol (MCP) server over standard input and output. For live local sends, Whale asks `whale-signer` to check its own policy and sign. Broadcasting is a separate step.
-
 ## Run locally
 
-Use Node.js 22.12 or later and the pnpm version pinned in `package.json`. From the repository root, install dependencies, build Whale, and try a read-only command.
+Whale runs on the computer that hosts your agent. For the first check you need Git, Node.js 22.12 or later and pnpm or Corepack. You can start without a Whale account, separate executor, database, private key or deposit.
 
 ```sh
-pnpm install --frozen-lockfile
-pnpm run build
-pnpm run start:cli portfolio
+git clone https://github.com/jesuisjony/whale.git && cd whale
+node scripts/setup-local.mjs
 ```
 
-Without a configured wallet, `portfolio` returns `skipped` and explains what to configure.
+The launcher installs pinned dependencies and builds the server. Setup starts a temporary local server, lists its tools and calls `wallet_status` with no signer or hosted credentials. It prints a JSON configuration to standard output without editing your agent settings.
 
-To start the local MCP server, use this command in your agent's configuration.
+From the Whale folder, choose one command in a POSIX shell.
+
+**Codex**
 
 ```sh
-pnpm run start:mcp
+codex mcp add whale -- node "$PWD/scripts/mcp-server.mjs"
 ```
+
+**Claude Code**
+
+```sh
+claude mcp add --scope user whale -- node "$PWD/scripts/mcp-server.mjs"
+```
+
+For Cursor, merge the generated entry into `~/.cursor/mcp.json`. See [other local clients](docs/agent-integrations.md). Keep the checkout in place. If you already have a server named Whale, review its configuration before making changes.
+
+Restart the client and ask it to call `wallet_status`. On a fresh install expect `source: "local"`, `broadcastConfigured: false` and `signerConnected: false`. This checks the connection. It does not verify live execution. Your client environment controls the actual session. Provider credentials and RPC access depend on the tools you use.
+
+For a CLI check, run `pnpm run start:cli portfolio` after setup. Without a wallet it returns `skipped` with configuration guidance.
+
+## Optional hosted beta
+
+The public gateway serves the [dashboard](https://app.mywhalewallet.com) and the [hosted MCP endpoint](https://app.mywhalewallet.com/mcp). Postgres stores accounts, wallets, and policies. The gateway calls a private executor that checks trades, simulates transactions, and requests signatures.
 
 ## Verify changes
 

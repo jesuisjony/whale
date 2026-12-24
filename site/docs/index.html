@@ -70,7 +70,37 @@
 
     <section id="install" class="chapter" aria-labelledby="install-title">
       <p class="chapter-label">chapter 01</p>
-      <h1 id="install-title">Install</h1>
+      <h1 id="install-title">Run Whale locally</h1>
+      <div class="local-start">
+        <p>Start on the computer that runs your agent. You need Git, Node.js 22.12+ and pnpm or Corepack. No Whale account, wallet key or deposit is needed for this check.</p>
+        <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label">1. Run in your terminal</span><button class="copy-btn" type="button" data-copy-from="local-install" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> 1. Run in your terminal</span></button></div>
+          <div class="paste-body"><pre id="local-install">git clone https://github.com/jesuisjony/whale.git &amp;&amp;
+cd whale &amp;&amp;
+node scripts/setup-local.mjs</pre></div>
+        </div>
+        <h3>2. Connect your agent</h3>
+        <p>Choose one command below from the Whale folder, or merge the generated JSON into your app’s MCP settings. Keep the folder in place.</p>
+        <div class="local-clients">
+          <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label"><img src="/assets/logos/codex.png" alt="" width="32" height="32"> Codex</span><button class="copy-btn" type="button" data-copy-from="local-codex" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> <img src="/assets/logos/codex.png" alt="" width="32" height="32"> Codex</span></button></div>
+          <div class="paste-body"><pre id="local-codex">codex mcp add whale -- node "$PWD/scripts/mcp-server.mjs"</pre></div>
+        </div>
+          <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label"><img src="/assets/logos/claude.png" alt="" width="32" height="32"> Claude Code</span><button class="copy-btn" type="button" data-copy-from="local-claude" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> <img src="/assets/logos/claude.png" alt="" width="32" height="32"> Claude Code</span></button></div>
+          <div class="paste-body"><pre id="local-claude">claude mcp add --scope user whale -- node "$PWD/scripts/mcp-server.mjs"</pre></div>
+        </div>
+        </div>
+        <p>These commands use a Mac or Linux shell. For Cursor, use the JSON in <code>~/.cursor/mcp.json</code>. See <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">local plugin instructions</a> for Grok, Muse and Hermes.</p>
+        <h3>3. Check the connection</h3>
+        <p>Restart your agent. Its environment can differ from the setup check. Confirm it reports local mode with broadcasting off before continuing.</p>
+        <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label">Ask your agent</span><button class="copy-btn" type="button" data-copy-from="local-prompt" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Ask your agent</span></button></div>
+          <div class="paste-body"><pre id="local-prompt">Use Whale to check wallet status. Show the source, enabled networks, spending limits and broadcast setting. Do not change settings, sign or send anything.</pre></div>
+        </div>
+        <p>Whale runs on your machine. Your agent provider can still see tool results. Balance and price requests use external providers.</p>
+      </div>
+      <h2 id="cloud">Hosted beta</h2>
       <p class="lede">Whale connects your agent to a wallet through the Model Context Protocol (MCP). You can check balances and get quotes. Hosted swaps, transfers and bridges are previews during beta. No deposit is needed to test the connection.</p>
       <h2 class="step"><span>1.1</span>Create a wallet</h2>
       <p class="lede">Sign in to <a href="https://app.mywhalewallet.com/wallets">Whale</a>, name your wallet and select the actions you want to preview. New to Whale? Choose <strong>Create wallet</strong> and follow the passkey prompts. Turnkey holds the signing key and you control access with your passkey. Choose <strong>Use your own signer</strong> only if you run <code>whale-signer</code> on your own machine.</p>
