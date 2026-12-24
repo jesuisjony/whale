@@ -15,7 +15,6 @@ const app = await buildGateway({ config, pool, webDir: WEB_DIST_DIR });
 if (applied.length > 0) app.log.info({ applied }, "migrations applied");
 await app.listen({ host: "0.0.0.0", port: config.port });
 
-// Widenings wait 24 hours. Each replica sweeps once a minute; a row lock keeps two replicas from applying one change twice.
 const sweep = setInterval(() => {
   applyDueChanges(pool).catch((error: unknown) => app.log.warn({ err: error }, "policy sweep failed"));
 }, 60_000);

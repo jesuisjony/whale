@@ -122,12 +122,12 @@ test("set_limits refuses raises, clears, wallet-cap breaches, and dailyUsd < max
   const { pool, walletId, agentId, call, auditEvents, drop } = await harness();
   try {
     const cases: [Record<string, unknown>, RegExp][] = [
-      [{ maxTxUsd: 25 }, /cannot be raised.*dashboard.*passkey.*24-hour/i],
-      [{ dailyUsd: 50 }, /cannot be raised.*dashboard.*passkey.*24-hour/i],
-      [{ maxTxUsd: 60 }, /above the wallet's cap.*dashboard.*passkey.*24-hour/i],
-      [{ dailyUsd: 120 }, /above the wallet's cap.*dashboard.*passkey.*24-hour/i],
-      [{ maxTxUsd: null }, /clearing a limit is not allowed.*dashboard.*passkey.*24-hour/i],
-      [{ dailyUsd: null }, /clearing a limit is not allowed.*dashboard.*passkey.*24-hour/i],
+      [{ maxTxUsd: 25 }, /cannot be raised.*dashboard.*passkey.*immediately/i],
+      [{ dailyUsd: 50 }, /cannot be raised.*dashboard.*passkey.*immediately/i],
+      [{ maxTxUsd: 60 }, /above the wallet's cap.*dashboard.*passkey.*immediately/i],
+      [{ dailyUsd: 120 }, /above the wallet's cap.*dashboard.*passkey.*immediately/i],
+      [{ maxTxUsd: null }, /clearing a limit is not allowed.*dashboard.*passkey.*immediately/i],
+      [{ dailyUsd: null }, /clearing a limit is not allowed.*dashboard.*passkey.*immediately/i],
       [{ dailyUsd: 15 }, /dailyUsd must be at least maxTxUsd/],
       [{ maxTxUsd: 15, dailyUsd: 10 }, /dailyUsd must be at least maxTxUsd/],
       [{}, /provide at least one of maxTxUsd or dailyUsd/],
@@ -147,7 +147,7 @@ test("set_limits refuses raises, clears, wallet-cap breaches, and dailyUsd < max
 
     const aboveNarrowed = await call("set_limits", { maxTxUsd: 15 });
     assert.equal(aboveNarrowed.isError, true);
-    assert.match(aboveNarrowed.text, /above the wallet's cap.*dashboard.*passkey.*24-hour/i);
+    assert.match(aboveNarrowed.text, /above the wallet's cap.*dashboard.*passkey.*immediately/i);
 
     const status = await call("wallet_status", {});
     assert.deepEqual(status.body?.limits, { chains: ["base"], actions: ["swap", "transfer"], maxTxUsd: 12, dailyUsd: 25 });

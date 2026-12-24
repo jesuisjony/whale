@@ -11,7 +11,7 @@ const idParam = z.object({ id: z.uuid() });
 const changeBody = z.object({ baseVersion: z.number().int().min(1), document: walletPolicySchema, assertion: assertionPayload.optional() }).strict();
 const limitsBody = z.object({ limits: agentLimitsSchema, assertion: assertionPayload.optional() }).strict();
 const unfreezeBody = z.object({ assertion: assertionPayload }).strict();
-const REFUSED_STATUS: Record<string, number> = { not_found: 404, stale: 409, conflict: 409, wallet_frozen: 409, step_up_required: 428, step_up_failed: 403 };
+const REFUSED_STATUS: Record<string, number> = { not_found: 404, stale: 409, wallet_frozen: 409, step_up_required: 428, step_up_failed: 403 };
 
 function idOf(request: FastifyRequest): string | null {
   const parsed = idParam.safeParse(request.params);
@@ -44,7 +44,7 @@ export function registerPolicyRoutes(app: FastifyInstance, deps: { config: Gatew
     if (!walletId || !body.success) return reply.code(400).send({ error: "invalid_request" });
     const result = await changePolicy(pool, config, { accountId: session.accountId, walletId, baseVersion: body.data.baseVersion, document: body.data.document, assertion: body.data.assertion ?? null }, deps.now?.());
     if ("refused" in result) return refuseChange(reply, result);
-    return reply.code(result.status === "scheduled" ? 202 : 200).send(result);
+    return result;
   });
 
   app.put("/api/agents/:id/limits", { config: perMinute(10) }, async (request, reply) => {

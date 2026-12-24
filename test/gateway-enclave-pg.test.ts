@@ -741,7 +741,10 @@ test("an active enclave narrowed in the app drifts, refuses resync until the das
       },
       addOwnerPasskeys: async () => undefined,
     };
-    await authorizeDelegate(deps, walletId);
+    const setupSteps: string[] = [];
+    await authorizeDelegate(deps, walletId, (status) => setupSteps.push(status));
+    assert.match(setupSteps[0] ?? "", /Step 1 of 2.*passkey.*create the limited signing key/);
+    assert.match(setupSteps[1] ?? "", /Step 2 of 2.*passkey.*attach the signing policies/);
     const delegationUrl = `/api/wallets/${walletId}/enclave/delegation`;
     const active = (await app.inject({ method: "GET", url: delegationUrl, headers: user.headers })).json();
     assert.deepEqual([active.inSync, active.delegatePolicyIds.length], [true, active.policies.length]);
@@ -757,6 +760,7 @@ test("an active enclave narrowed in the app drifts, refuses resync until the das
     const steps: string[] = [];
     await resyncDelegation(deps, walletId, (status) => steps.push(status));
     assert.equal(steps.length, 3);
+    assert.doesNotMatch(steps.join(" "), /Step [12] of 2/);
     const synced = (await app.inject({ method: "GET", url: delegationUrl, headers: user.headers })).json();
     assert.deepEqual([synced.inSync, synced.stalePolicyIds], [true, []]);
     assert.equal(org(synced).policies.filter((entry) => entry.effect === "EFFECT_ALLOW").length, synced.policies.length);
