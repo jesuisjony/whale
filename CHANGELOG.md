@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.20.0](https://github.com/jesuisjony/whale/compare/v0.19.0...v0.20.0) (2026-12-24)
+
+
+### Features
+
+* register Whale locally with Codex, Claude Code and Cursor after MCP checks ([#487](https://github.com/jesuisjony/whale/issues/487)) ([b1ee34d](https://github.com/jesuisjony/whale/commit/b1ee34df34e631670c731b3b2d80c538a305f7ff))
+
 ## [0.19.0](https://github.com/jesuisjony/whale/compare/v0.18.0...v0.19.0) (2026-12-24)
 
 
