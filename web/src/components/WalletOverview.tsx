@@ -2,19 +2,8 @@ import { useEffect, useState } from "react";
 import { api, type Wallet } from "../api.js";
 import { assetRows, type NetworkBalance } from "../assets.js";
 import { Icon } from "./Icon.js";
+import { Network } from "./Network.js";
 import "./overview.css";
-
-const logos: Record<string, string> = {
-  ethereum: "ethereum.png", solana: "solana.png", bnb: "binance.png",
-  robinhood: "robinhood-chain.webp",
-};
-
-function Network({ chain, label = chain }: { chain: string; label?: string }) {
-  return <span className="network-label">
-    <img src={`/assets/c-${logos[chain] ?? chain + ".webp"}`} width="22" height="22" alt="" />
-    {label}
-  </span>;
-}
 
 function Address({ family, address }: Wallet["addresses"][number]) {
   const [feedback, setFeedback] = useState<"Copy" | "Copied" | "Failed">("Copy");
@@ -73,10 +62,6 @@ function Assets({ walletId }: { walletId: string }) {
 
 export function WalletOverview({ wallet }: { wallet: Wallet }) {
   return <>
-    {wallet.addresses.length > 0 && <section className="card stack" id="addresses" tabIndex={-1}>
-      <h2>Deposit addresses</h2>
-      {wallet.addresses.map(entry => <Address key={entry.address} {...entry} />)}
-    </section>}
     <section className="card stack">
       <h2>Assets</h2>
       {wallet.addresses.length ? <>
@@ -84,5 +69,9 @@ export function WalletOverview({ wallet }: { wallet: Wallet }) {
         <Assets key={wallet.id} walletId={wallet.id} />
       </> : <p>Finish setup to see balances. Funding is optional during the hosted beta.</p>}
     </section>
+    {wallet.addresses.length > 0 && <section className="card stack" id="addresses" tabIndex={-1}>
+      <h2>Deposit addresses</h2>
+      {wallet.addresses.map(entry => <Address key={entry.address} {...entry} />)}
+    </section>}
   </>;
 }

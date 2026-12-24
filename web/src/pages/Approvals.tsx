@@ -1,3 +1,4 @@
+import { AgentMark } from "../components/Connectors.js";
 import { Icon } from "../components/Icon.js";
 import { useEffect, useState } from "react";
 import { api, describe } from "../api.js";
@@ -66,7 +67,7 @@ export function Approvals({ preview = false, onPending }: { preview?: boolean; o
         {approvals?.length === 0 ? <p className="muted">Nothing is waiting for you.</p> : null}
         {approvals?.slice(0, 3).map((approval) => (
           <div key={approval.id} className="agent-name">
-            <strong>{approval.agentName}</strong> · {summary(approval)}
+            <strong><AgentMark name={approval.agentName} /> {approval.agentName}</strong> · {summary(approval)}
           </div>
         ))}
       </section>
@@ -81,8 +82,8 @@ export function Approvals({ preview = false, onPending }: { preview?: boolean; o
       {approvals?.length === 0 ? <p className="muted">Nothing is waiting for you.</p> : null}
       {approvals?.map((approval) => (
         <div key={approval.id} className="card stack">
-          <strong>{approval.agentName}</strong>
-          <span className="mono">{summary(approval)}</span>
+          <strong><AgentMark name={approval.agentName} /> {approval.agentName}</strong>
+          <h2 className="request-summary">{summary(approval)}</h2>
           <span className="muted">
             {approval.reason}
             {approval.estimateUsd !== null ? ` · about ${approval.estimateUsd.toFixed(2)} USD` : ""} · expires {new Date(approval.expiresAt).toLocaleTimeString()}

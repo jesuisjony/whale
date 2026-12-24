@@ -1,3 +1,4 @@
+import { Network } from "../components/Network.js";
 import type { Limits, Policy } from "../api.js";
 
 // An agent's limits can only pick from what the wallet policy already allows, so the form offers nothing wider.
@@ -7,10 +8,10 @@ export function LimitsFields({ policy, value, onChange }: { policy: Policy; valu
     <div className="stack">
       <fieldset>
         <legend>Chains</legend>
-        <div className="row">
+        <div className="network-options">
           {policy.chains.map((chain) => (
             <label key={chain} className="row">
-              <input type="checkbox" checked={value.chains.includes(chain)} onChange={() => onChange({ ...value, chains: toggle(value.chains, chain) })} /> {chain}
+              <input type="checkbox" checked={value.chains.includes(chain)} onChange={() => onChange({ ...value, chains: toggle(value.chains, chain) })} /> <Network chain={chain} />
             </label>
           ))}
         </div>

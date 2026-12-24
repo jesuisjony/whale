@@ -189,9 +189,9 @@ export function AgentConsent(props: { defaultName: string; returnTo: string; ret
 
 function ScopeList({ name, scope }: { name: string; scope: Scope }) {
   return (
-    <div className="grid">
+    <div className="grid scope-cards">
       <section aria-label={`What ${name} can do`}>
-        <h2>{name} can</h2>
+        <h2><Icon name="check" /> {name} can</h2>
         <ul>
           {scope.can.map((line) => (
             <li key={line}>{line}</li>
@@ -199,7 +199,7 @@ function ScopeList({ name, scope }: { name: string; scope: Scope }) {
         </ul>
       </section>
       <section aria-label={`What ${name} cannot do`}>
-        <h2>{name} cannot</h2>
+        <h2><Icon name="lock" /> {name} cannot</h2>
         <ul>
           {scope.cannot.map((line) => (
             <li key={line}>{line}</li>

@@ -24,6 +24,7 @@ function passkeyError(error: unknown): string {
 export function Login({ error, returnTo }: { error: string | null; returnTo: string }) {
   return (
     <div className="card stack login">
+      <img className="whale-art" alt="" src="/assets/whale.png" />
       <h1>Sign in to Whale</h1>
       <p className="muted">Use your device’s fingerprint, face scan or PIN.</p>
       <SignInOptions returnTo={returnTo} error={error} />

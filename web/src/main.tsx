@@ -15,6 +15,7 @@ import { Wallets } from "./pages/Wallets.js";
 import { Link, navigate, useLocation } from "./router.js";
 import { SetupAvailable } from "./setup.js";
 import "./styles.css";
+import "./experience.css";
 
 type Meta = { hostedChains: string[]; passkeyWalletsConfigured?: boolean };
 

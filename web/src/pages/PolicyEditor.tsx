@@ -1,3 +1,4 @@
+import { Network } from "../components/Network.js";
 import { useEffect, useState } from "react";
 import { api, ApiError, describe, type Policy, type Wallet } from "../api.js";
 import { profile, validThreshold } from "../profiles.js";
@@ -140,10 +141,10 @@ export function PolicyEditor({ wallet, wallets, chains, onSaved }: { wallet: Wal
         <p className="muted">Changes apply only after you save. Version {wallet.policyVersion} is in effect.</p>
       <fieldset>
         <legend>Networks</legend>
-        <div className="row">
+        <div className="network-options">
           {chains.map((chain) => (
             <label key={chain} className="row">
-              <input type="checkbox" checked={draft.chains.includes(chain)} onChange={() => setDraft({ ...draft, chains: toggle(draft.chains, chain) })} /> {chain}
+              <input type="checkbox" checked={draft.chains.includes(chain)} onChange={() => setDraft({ ...draft, chains: toggle(draft.chains, chain) })} /> <Network chain={chain} />
             </label>
           ))}
         </div>

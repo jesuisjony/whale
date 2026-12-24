@@ -1,3 +1,4 @@
+import { AgentMark } from "../components/Connectors.js";
 import { useState, type FormEvent } from "react";
 import { api, ApiError, describe } from "../api.js";
 import { AgentConsent, type Consent } from "../components/AgentConsent.js";
@@ -48,7 +49,7 @@ export function Device({ initialCode }: { initialCode: string }) {
     const { request } = step;
     return (
       <div className="card stack">
-        <h1>Sign in {request.client} on {request.deviceName}</h1>
+        <h1><AgentMark name={request.client} /> Sign in {request.client} on {request.deviceName}</h1>
         <p className="mono">
           {request.client} on {request.deviceName} · {request.requesterIp} · started {new Date(request.createdAt).toLocaleTimeString()}
         </p>
