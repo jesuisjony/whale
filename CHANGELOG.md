@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.21.0](https://github.com/jesuisjony/whale/compare/v0.20.0...v0.21.0) (2026-12-24)
+
+
+### Features
+
+* add Muse and Gemini registration and guide Hermes, Bot, Dot and Duet users ([#489](https://github.com/jesuisjony/whale/issues/489)) ([ddc1f40](https://github.com/jesuisjony/whale/commit/ddc1f408d51daeeea520db98d9f0b837c2552e5d))
+
 ## [0.20.0](https://github.com/jesuisjony/whale/compare/v0.19.0...v0.20.0) (2026-12-24)
 
 
