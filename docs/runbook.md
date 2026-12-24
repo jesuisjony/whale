@@ -47,7 +47,7 @@ The gateway serves `web/dist`:
 The pages are:
 - **Sign-in:** a passkey first, then Google. Google creates the account. A passkey works only after it is added in Settings.
 - **Wallets:** create an enclave wallet.
-- **Wallet:** enclave setup, deposit addresses, the policy editor with step-up and the pending widening, agents with one-time keys, freeze and unfreeze.
+- **Wallet:** enclave setup, deposit addresses, the policy editor with passkey approval for widening, agents with one-time keys, freeze and unfreeze.
 - **`/connect`:** the OAuth consent page. It names the client first and offers Google only after that.
 
 ## Start the gateway
@@ -134,10 +134,10 @@ Without these variables the enclave routes answer `enclave_unavailable`.
 
 `PUT /api/wallets/:id/policy` takes `{ baseVersion, document, assertion? }`. A stale `baseVersion` answers 409.
 
-- **Narrowing** applies at once and supersedes any widening still waiting.
-- **Widening** without an assertion answers 428. The client asks `POST /api/passkeys/step-up` for `{ kind: "policy.widen", walletId, baseVersion, document }`, signs it, and sends the assertion. The change then waits 24 hours, and `DELETE /api/wallets/:id/policy/pending` cancels it.
+- **Narrowing** applies immediately without a passkey.
+- **Widening** without an assertion answers 428. The client asks `POST /api/passkeys/step-up` for `{ kind: "policy.widen", walletId, baseVersion, document }`, signs it, and sends the assertion. An invalid assertion returns 403. A valid owner assertion applies the exact document immediately.
 
-Each gateway sweeps due changes once a minute. A change applies only on the version it was approved against. Otherwise it is marked superseded.
+Both changes advance the policy version and supersede any pending widening. For changes scheduled before immediate approval rolled out, use `GET /api/wallets/:id/policy/pending` to inspect the change or `DELETE` on the same path to cancel it. Each gateway sweeps remaining due changes once a minute. A change applies only on the version it was approved against. Otherwise it is marked superseded.
 
 Two routes freeze, with no passkey needed:
 - `POST /api/wallets/:id/freeze` stops every agent of that wallet at once.

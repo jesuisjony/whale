@@ -98,7 +98,7 @@ A wallet policy is data, parsed with Zod:
 - maximum slippage;
 - the approval threshold.
 
-Narrowing applies at once. Widening needs a passkey assertion, waits 24 hours, and notifies the user, who can cancel. A change that touches the Turnkey policy is signed in the browser under the user's passkey, because Whale cannot edit it.
+Narrowing applies at once. Widening applies immediately after the owner approves the exact document and base version with a passkey. A change that touches the Turnkey policy is signed in the browser under the user's passkey, because Whale cannot edit it.
 
 The existing order is kept for every hosted send: screening, the spend reservation, simulation, the app signing policy, then the signer. Spend reservations are keyed by wallet and day. Kill switches exist at deployment, account, wallet, and agent scope, and any one of them stops a send.
 

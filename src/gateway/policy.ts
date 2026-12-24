@@ -98,7 +98,6 @@ function adds<T>(before: readonly T[], after: readonly T[], key: (item: T) => st
 
 const tokenKey = (entry: { chain: string; address: string }) => `${entry.chain}:${addressKey(entry.chain, entry.address)}`;
 
-// Any single loosening makes the whole change a widening. Widening needs a passkey and a delay, narrowing applies at once.
 export function changeDirection(before: WalletPolicy, after: WalletPolicy): "same" | "narrow" | "widen" {
   const widens =
     adds(before.chains, after.chains, (chain) => chain) ||
@@ -115,7 +114,7 @@ export function changeDirection(before: WalletPolicy, after: WalletPolicy): "sam
 
 export type LimitUpdate = { maxTxUsd?: number; dailyUsd?: number };
 export type LowerLimitsResult = { ok: true; limits: AgentLimits; changed: boolean } | { ok: false; error: string };
-export const WIDEN_IN_DASHBOARD = "Raise limits in the Whale dashboard with the owner’s passkey. Only widening the wallet policy requires a 24-hour wait";
+export const WIDEN_IN_DASHBOARD = "Raise limits in the Whale dashboard with the owner’s passkey. Approved changes apply immediately.";
 
 export function lowerLimits(currentLimits: AgentLimits, policy: WalletPolicy, update: LimitUpdate): LowerLimitsResult {
   if (update.maxTxUsd === undefined && update.dailyUsd === undefined) return { ok: false, error: "provide at least one of maxTxUsd or dailyUsd" };

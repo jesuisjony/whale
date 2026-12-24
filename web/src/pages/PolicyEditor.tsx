@@ -7,6 +7,7 @@ import { stepUp } from "../stepup.js";
 import { resyncDelegation } from "../enclave-delegation.js";
 import { addDelegate, addOwnerPasskeys, addPolicies, deletePolicies, type Delegation } from "../turnkey.js";
 
+type SaveResult = { status: "applied" | "unchanged"; version: number };
 type Pending = { id: string; document: Policy; requestedAt: string; effectiveAt: string } | null;
 
 function summary(policy: Policy): string {
@@ -66,16 +67,12 @@ export function PolicyEditor({ wallet, wallets, chains, onSaved }: { wallet: Wal
     setMessage(null);
     const body = { baseVersion: wallet.policyVersion, document: draft };
     try {
-      const result = await api<{ status: string; effectiveAt?: string }>(`/api/wallets/${wallet.id}/policy`, { method: "PUT", body }).catch(async (caught: unknown) => {
+      const result = await api<SaveResult>(`/api/wallets/${wallet.id}/policy`, { method: "PUT", body }).catch(async (caught: unknown) => {
         if (!(caught instanceof ApiError) || caught.status !== 428) throw caught;
         const assertion = await stepUp({ kind: "policy.widen", walletId: wallet.id, baseVersion: wallet.policyVersion, document: draft });
-        return api<{ status: string; effectiveAt?: string }>(`/api/wallets/${wallet.id}/policy`, { method: "PUT", body: { ...body, assertion } });
+        return api<SaveResult>(`/api/wallets/${wallet.id}/policy`, { method: "PUT", body: { ...body, assertion } });
       });
-      if (result.status === "scheduled") {
-        setDraft(wallet.policy);
-        setMessage(`This loosens the wallet, so it applies at ${new Date(result.effectiveAt ?? "").toLocaleString()}. You can cancel it until then.`);
-      } else if (result.status === "applied") setMessage("Saved. Tighter limits apply now.");
-      else setMessage("Nothing changed.");
+      setMessage(result.status === "applied" ? "Saved. Your new permissions apply now." : "Nothing changed.");
       onSaved();
       await loadPending();
     } catch (caught) {
@@ -105,7 +102,7 @@ export function PolicyEditor({ wallet, wallets, chains, onSaved }: { wallet: Wal
       ) : null}
       {pending ? (
         <div className="notice stack">
-          <span>A loosening waits until {new Date(pending.effectiveAt).toLocaleString()}. The form below shows the policy in force now.</span>
+          <span>An earlier change is scheduled for {new Date(pending.effectiveAt).toLocaleString()}. The form below shows the policy in force now.</span>
           <span className="muted">Now: {summary(wallet.policy)}</span>
           <span>Then: {summary(pending.document)}</span>
           <div className="row">
@@ -199,7 +196,7 @@ export function PolicyEditor({ wallet, wallets, chains, onSaved }: { wallet: Wal
         <button className="primary" disabled={busy || !draft.actions.length || !validThreshold(draft.approvalAboveUsd, draft.maxTxUsd)} onClick={() => void save()}>
           {busy ? "Saving…" : "Save permissions"}
         </button>
-        <span className="muted">Tightening applies now. Loosening needs your passkey and waits 24 hours.</span>
+        <span className="muted">Tighter permissions apply immediately. Looser permissions apply immediately after you approve them with your passkey.</span>
       </div>
       {message ? <p role="status">{message}</p> : null}
       {error ? <p className="error">{error}</p> : null}

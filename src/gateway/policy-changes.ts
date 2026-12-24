@@ -4,20 +4,13 @@ import type { GatewayConfig } from "./config.js";
 import { verifyStepUp, type AssertionPayload } from "./passkeys.js";
 import { changeDirection, limitsWithin, storedLimitsSchema, storedPolicySchema, type AgentLimits, type WalletPolicy } from "./policy.js";
 
-export const WIDEN_DELAY_MS = 24 * 60 * 60 * 1000;
-
 export type PolicyChangeResult =
   | { status: "unchanged"; version: number }
   | { status: "applied"; version: number }
-  | { status: "scheduled"; changeId: string; effectiveAt: string }
-  | { refused: "not_found" | "stale" | "conflict" | "wallet_frozen" | "step_up_required" | "step_up_failed"; detail?: string };
+  | { refused: "not_found" | "stale" | "wallet_frozen" | "step_up_required" | "step_up_failed"; detail?: string };
 
 function fixedTime(now: number | undefined): Date | null {
   return now === undefined ? null : new Date(now);
-}
-
-function isOnePendingViolation(error: unknown): boolean {
-  return error instanceof Error && "code" in error && error.code === "23505" && "constraint" in error && error.constraint === "policy_changes_one_pending";
 }
 
 export function widenAction(walletId: string, baseVersion: number, document: WalletPolicy) {
@@ -28,8 +21,6 @@ export function unfreezeAction(walletId: string) {
   return { kind: "wallet.unfreeze", walletId };
 }
 
-// Narrowing protects the user, so it applies at once and cancels any widening still waiting. Widening needs a passkey
-// approval of this exact document and then waits, so a stolen session cannot loosen the wallet and spend in one go.
 export async function changePolicy(
   pool: pg.Pool,
   config: GatewayConfig,
@@ -46,39 +37,27 @@ export async function changePolicy(
   const direction = changeDirection(storedPolicySchema.parse(row.document), input.document);
   if (direction === "same") return { status: "unchanged", version: row.version };
   const scope = { accountId: input.accountId, walletId: input.walletId, actor: "user" as const };
-  if (direction === "narrow") {
-    return inTransaction(pool, async (client) => {
-      const updated = await client.query<{ version: number }>(
-        "UPDATE policies SET version = version + 1, document = $3, updated_at = COALESCE($4::timestamptz, now()) WHERE wallet_id = $1 AND version = $2 RETURNING version",
-        [input.walletId, input.baseVersion, JSON.stringify(input.document), fixedTime(now)],
-      );
-      const version = updated.rows[0]?.version;
-      if (version === undefined) return { refused: "stale" as const };
-      await client.query("UPDATE policy_changes SET status = 'superseded', decided_at = COALESCE($2::timestamptz, now()) WHERE wallet_id = $1 AND status = 'pending'", [input.walletId, fixedTime(now)]);
-      await audit(client, { ...scope, action: "policy.narrowed", detail: { version } });
-      return { status: "applied" as const, version };
-    });
+  if (direction === "widen") {
+    if (row.status === "frozen") return { refused: "wallet_frozen" };
+    if (!input.assertion) return { refused: "step_up_required" };
+    const approved = await verifyStepUp(pool, config, input.accountId, widenAction(input.walletId, input.baseVersion, input.document), input.assertion, now);
+    if (approved !== true) return { refused: "step_up_failed", detail: approved };
   }
-  if (row.status === "frozen") return { refused: "wallet_frozen" };
-  if (!input.assertion) return { refused: "step_up_required" };
-  const approved = await verifyStepUp(pool, config, input.accountId, widenAction(input.walletId, input.baseVersion, input.document), input.assertion, now);
-  if (approved !== true) return { refused: "step_up_failed", detail: approved };
   return inTransaction(pool, async (client): Promise<PolicyChangeResult> => {
-    const wallet = await client.query<{ status: string }>("SELECT status FROM wallets WHERE id = $1 FOR SHARE", [input.walletId]);
-    if (wallet.rows[0]?.status === "frozen") return { refused: "wallet_frozen" };
-    await client.query("UPDATE policy_changes SET status = 'superseded', decided_at = COALESCE($2::timestamptz, now()) WHERE wallet_id = $1 AND status = 'pending'", [input.walletId, fixedTime(now)]);
-    const change = await client.query<{ id: string; effective_at: Date }>(
-      `INSERT INTO policy_changes (wallet_id, base_version, document, direction, effective_at, requested_at)
-       VALUES ($1, $2, $3, 'widen', COALESCE($4::timestamptz, now()) + $5 * interval '1 millisecond', COALESCE($4::timestamptz, now())) RETURNING id, effective_at`,
-      [input.walletId, input.baseVersion, JSON.stringify(input.document), fixedTime(now), WIDEN_DELAY_MS],
+    if (direction === "widen") {
+      const wallet = await client.query<{ status: string }>("SELECT status FROM wallets WHERE id = $1 FOR SHARE", [input.walletId]);
+      if (wallet.rows[0]?.status === "frozen") return { refused: "wallet_frozen" };
+      if (wallet.rows[0]?.status === "archived") return { refused: "not_found" };
+    }
+    const updated = await client.query<{ version: number }>(
+      "UPDATE policies SET version = version + 1, document = $3, updated_at = COALESCE($4::timestamptz, now()) WHERE wallet_id = $1 AND version = $2 RETURNING version",
+      [input.walletId, input.baseVersion, JSON.stringify(input.document), fixedTime(now)],
     );
-    const changeId = change.rows[0]?.id as string;
-    const effectiveAt = (change.rows[0]?.effective_at as Date).toISOString();
-    await audit(client, { ...scope, action: "policy.widen_requested", detail: { changeId, effectiveAt } });
-    return { status: "scheduled" as const, changeId, effectiveAt };
-  }).catch((error: unknown) => {
-    if (isOnePendingViolation(error)) return { refused: "conflict" as const };
-    throw error;
+    const version = updated.rows[0]?.version;
+    if (version === undefined) return { refused: "stale" };
+    await client.query("UPDATE policy_changes SET status = 'superseded', decided_at = COALESCE($2::timestamptz, now()) WHERE wallet_id = $1 AND status = 'pending'", [input.walletId, fixedTime(now)]);
+    await audit(client, { ...scope, action: direction === "widen" ? "policy.widened" : "policy.narrowed", detail: { version } });
+    return { status: "applied", version };
   });
 }
 

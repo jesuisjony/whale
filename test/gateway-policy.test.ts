@@ -109,6 +109,8 @@ test("lowerLimits only lowers or keeps caps, and refuses raises, wallet-cap brea
   assert.equal(empty.ok, false);
   if (!empty.ok) assert.match(empty.error, /at least one of maxTxUsd or dailyUsd/);
 
+  assert.match(WIDEN_IN_DASHBOARD, /dashboard.*owner’s passkey.*apply immediately/i);
+  assert.doesNotMatch(WIDEN_IN_DASHBOARD, /wait|delay|24.hour/i);
   const raiseMaxTx = lowerLimits(current, wallet, { maxTxUsd: 25 });
   assert.equal(raiseMaxTx.ok, false);
   if (!raiseMaxTx.ok) assert.equal(raiseMaxTx.error, `maxTxUsd cannot be raised here. ${WIDEN_IN_DASHBOARD}`);
