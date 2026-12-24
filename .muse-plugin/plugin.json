@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "name": "whale",
   "displayName": "Whale",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "Whale, a multichain wallet for AI agents. Quote, swap, bridge, balance, and transfer. Dry-run is the default.",
   "compat": {
     "source": "native",
