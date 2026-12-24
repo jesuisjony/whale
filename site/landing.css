@@ -1185,3 +1185,7 @@
 @media (min-width: 1080px) {
   .install .hosts-picker { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 }
+
+@media (max-width: 719px) {
+  .hero .actions a[href="#cloud"] { grid-column: 1 / -1; grid-row: 2; }
+}

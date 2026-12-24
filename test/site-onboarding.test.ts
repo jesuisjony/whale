@@ -107,3 +107,17 @@ test("all three example buttons update the passkey badges without switching comp
   assert.deepEqual(statuses(), [ask, ask, ask]);
   assert.doesNotMatch(html, /focus-question|data-focus/);
 });
+
+test("local setup comes first and matches both client launchers", () => {
+  for (const page of [html, docs]) {
+    const start = page.indexOf('id="local-install"');
+    assert.ok(start > 0 && start < page.indexOf('id="cloud"'));
+    assert.ok(page.includes("node scripts/setup-local.mjs"));
+    assert.ok(page.includes('codex mcp add whale -- node "$PWD/scripts/mcp-server.mjs"'));
+    assert.ok(page.includes('claude mcp add --scope user whale -- node "$PWD/scripts/mcp-server.mjs"'));
+    for (const id of ["local-install", "local-codex", "local-claude", "local-prompt"]) {
+      assert.equal(page.split('id="' + id + '"').length, 2);
+      assert.ok(page.includes('data-copy-from="' + id + '"'));
+    }
+  }
+});

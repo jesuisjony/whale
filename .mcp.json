@@ -7,8 +7,7 @@
         "scripts/mcp-server.mjs"
       ],
       "env": {
-        "EXECUTOR_URL": "http://127.0.0.1:8788",
-        "EXECUTOR_AUTH_TOKEN": "<executor token>"
+        "EXECUTOR_URL": "http://127.0.0.1:8788"
       }
     }
   }

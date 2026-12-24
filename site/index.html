@@ -48,11 +48,12 @@
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-grid">
     <div class="hero-copy">
-      <p class="badge"><span class="dot" aria-hidden="true"></span>Open source · Hosted beta</p>
+      <p class="badge"><span class="dot" aria-hidden="true"></span>Open source · Runs locally</p>
       <h1 id="hero-title" class="display">A wallet for<br> your AI agent.</h1>
-      <p class="lede">You control the funds. Your agent can check balances, get quotes and preview swaps, transfers and bridges. During beta, hosted transactions are previews only. No money moves.</p>
+      <p class="lede">Run Whale on your agent’s computer. Check balances, compare quotes and preview trades. Start locally without an account.</p>
       <div class="actions">
-        <a class="pill pill-solid" href="#install">Get started in 3 steps<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a>
+        <a class="pill pill-solid" href="#install">Run locally<svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#arrow-right"/></svg></a>
+        <a class="pill pill-line" href="#cloud">Try hosted beta</a>
         <a class="pill pill-line github-icon" href="https://github.com/jesuisjony/whale" aria-label="Whale on GitHub"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#github-logo"/></svg></a>
       </div>
     </div>
@@ -140,7 +141,38 @@
 <section id="install" class="section install" aria-labelledby="install-title">
   <div class="wrap">
     <p class="eyebrow">03 — Get started</p>
-    <h2 id="install-title" class="display">Try Whale in three steps.</h2>
+    <h2 id="install-title" class="display">Run Whale locally.</h2>
+    <div class="local-start">
+        <p>Start on the computer that runs your agent. You need Git, Node.js 22.12+ and pnpm or Corepack. No Whale account, wallet key or deposit is needed for this check.</p>
+        <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label">1. Run in your terminal</span><button class="copy-btn" type="button" data-copy-from="local-install" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> 1. Run in your terminal</span></button></div>
+          <div class="paste-body"><pre id="local-install">git clone https://github.com/jesuisjony/whale.git &amp;&amp;
+cd whale &amp;&amp;
+node scripts/setup-local.mjs</pre></div>
+        </div>
+        <h3>2. Connect your agent</h3>
+        <p>Choose one command below from the Whale folder, or merge the generated JSON into your app’s MCP settings. Keep the folder in place.</p>
+        <div class="local-clients">
+          <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label"><img src="/assets/logos/codex.png" alt="" width="32" height="32"> Codex</span><button class="copy-btn" type="button" data-copy-from="local-codex" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> <img src="/assets/logos/codex.png" alt="" width="32" height="32"> Codex</span></button></div>
+          <div class="paste-body"><pre id="local-codex">codex mcp add whale -- node "$PWD/scripts/mcp-server.mjs"</pre></div>
+        </div>
+          <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label"><img src="/assets/logos/claude.png" alt="" width="32" height="32"> Claude Code</span><button class="copy-btn" type="button" data-copy-from="local-claude" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> <img src="/assets/logos/claude.png" alt="" width="32" height="32"> Claude Code</span></button></div>
+          <div class="paste-body"><pre id="local-claude">claude mcp add --scope user whale -- node "$PWD/scripts/mcp-server.mjs"</pre></div>
+        </div>
+        </div>
+        <p>These commands use a Mac or Linux shell. For Cursor, use the JSON in <code>~/.cursor/mcp.json</code>. See <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">local plugin instructions</a> for Grok, Muse and Hermes.</p>
+        <h3>3. Check the connection</h3>
+        <p>Restart your agent. Its environment can differ from the setup check. Confirm it reports local mode with broadcasting off before continuing.</p>
+        <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label">Ask your agent</span><button class="copy-btn" type="button" data-copy-from="local-prompt" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Ask your agent</span></button></div>
+          <div class="paste-body"><pre id="local-prompt">Use Whale to check wallet status. Show the source, enabled networks, spending limits and broadcast setting. Do not change settings, sign or send anything.</pre></div>
+        </div>
+        <p>Whale runs on your machine. Your agent provider can still see tool results. Balance and price requests use external providers.</p>
+      </div>
+    <h2 class="display" id="cloud">Hosted beta</h2>
+    <p class="lede">For agents that connect over the web. Sign in to manage access and preview transactions.</p>
     <div class="guide step">
       <h3><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#plus-circle"/></svg> 1. Create a wallet</h3>
       <p><a href="https://app.mywhalewallet.com/wallets">Sign in to Whale</a>, name your wallet, choose the actions to preview and select <strong>Create wallet</strong>. Choose <strong>Create passkey</strong> on your device and review the permissions.</p>

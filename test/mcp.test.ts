@@ -253,3 +253,28 @@ test("tool discovery survives a rejected request and a fresh connection", async 
   assert.deepEqual(await list(first), before);
   assert.deepEqual(await list(await connect()), before);
 });
+
+test("local status needs no executor and exposes only configuration summaries", async () => {
+  const handle = createHandler({
+    executorUrl: "http://127.0.0.1:8788",
+    executorAuthToken: null,
+    env: { MAX_USD_PER_TRADE: "12", DAILY_USD_CAP: "90", DISABLED_CHAINS: "base", JUPITER_API_KEY: "fixture" },
+    fetchImpl: async () => { throw new Error("unexpected network request"); },
+  });
+  const reply = await handle({ id: 1, method: "tools/call", params: { name: "wallet_status" } }) as { result: { content: { text: string }[] } };
+  const text = reply.result.content[0].text;
+  const status = JSON.parse(text);
+  assert.equal(status.source, "local");
+  assert.equal(status.broadcastConfigured, false);
+  assert.equal(status.signerConnected, false);
+  assert.equal(status.maxUsdPerTrade, 12);
+  assert.equal(status.dailyUsdCap, 90);
+  assert.ok(status.enabledChains.length && !status.enabledChains.includes("base"));
+  assert.doesNotMatch(text, /fixture/);
+});
+
+test("credentialed loopback status still consults the executor", async () => {
+  const handle = createHandler({ ...deps(), executorUrl: "http://127.0.0.1:8788" });
+  const reply = await handle({ id: 1, method: "tools/call", params: { name: "wallet_status" } }) as { result: { content: { text: string }[] } };
+  assert.equal(JSON.parse(reply.result.content[0].text).url, "http://127.0.0.1:8788/status");
+});
