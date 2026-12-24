@@ -72,15 +72,51 @@
       <p class="chapter-label">chapter 01</p>
       <h1 id="install-title">Run Whale locally</h1>
       <div class="local-start">
-        <p>Start on the computer that runs your agent. You need Git, Node.js 22.12+ and pnpm or Corepack. No Whale account, wallet key or deposit is needed for this check.</p>
         <fieldset class="client-choice" hidden>
           <legend>Choose your agent</legend>
           <label><input type="radio" name="client" value="codex" checked><img src="/assets/logos/codex.png" alt="" width="36" height="36">Codex</label>
           <label><input type="radio" name="client" value="claude"><img src="/assets/logos/claude.png" alt="" width="36" height="36">Claude Code</label>
           <label><input type="radio" name="client" value="cursor"><img class="mono-logo" src="/assets/logos/cursor.png" alt="" width="36" height="36">Cursor</label>
+          <label><input type="radio" name="client" value="muse"><img src="/assets/logos/muse.png" alt="" width="36" height="36">Muse</label>
+          <label><input type="radio" name="client" value="gemini"><img src="/assets/logos/h-gemini-color.svg" alt="" width="36" height="36">Gemini CLI</label>
+          <label><input type="radio" name="client" value="hermes"><img class="mono-logo" src="/assets/logos/h-hermesagent.svg" alt="" width="36" height="36">Hermes</label>
+          <label><input type="radio" name="client" value="grok"><img class="mono-logo" src="/assets/logos/h-grokbot.svg" alt="" width="36" height="36">Grok Bot</label>
+          <label><input type="radio" name="client" value="dots"><img src="/assets/logos/h-dots.svg" alt="" width="36" height="36">Dots</label>
+          <label><input type="radio" name="client" value="duet"><img src="/assets/logos/duet.png" alt="" width="36" height="36">Claude Duet</label>
           <label><input type="radio" name="client" value="manual"><svg class="icon" aria-hidden="true"><use href="/assets/icons.svg#terminal-window"/></svg>Manual</label>
         </fieldset>
         <p id="client-note" aria-live="polite" hidden></p>
+        <div class="client-alternative" id="agent-hermes" hidden>
+          <h3>Hermes local plugin</h3>
+          <p>Use the Hermes CLI on the machine running your agent. Review the plugin scan before enabling it. After restarting Hermes, open <code>/tools</code> and look for Whale.</p>
+          <div class="paste-card">
+            <div class="paste-bar"><span class="paste-label">Hermes terminal</span><button class="copy-btn" type="button" data-copy-from="local-hermes-command" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Hermes commands</span></button></div>
+            <div class="paste-body"><pre id="local-hermes-command">hermes plugins install jesuisjony/whale --no-enable</pre></div>
+          </div>
+          <div class="paste-card">
+            <div class="paste-bar"><span class="paste-label">After review</span><button class="copy-btn" type="button" data-copy-from="local-hermes-enable" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Enable Hermes plugin</span></button></div>
+            <div class="paste-body"><pre id="local-hermes-enable">hermes plugins enable whale &amp;&amp; hermes</pre></div>
+          </div>
+          <p><a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md#hermes-nous-research">Plugin requirements</a> · <a href="#setup-hermes">Hosted alternative</a></p>
+        </div>
+        <div class="client-alternative" id="agent-grok" hidden>
+          <h3>Grok Bot’s cloud computer</h3>
+          <p>Grok Bot runs commands on its own cloud computer. Every Bot on your account can access a stdio server added there. Keep wallet keys and signing credentials off that machine.</p>
+          <p>For a local connection there, run the setup check in the Bot’s terminal. Use the generated JSON to configure a stdio command on that same computer.</p>
+          <p><a href="https://docs.grok.com/grok-bot/mcp">Grok Bot MCP support</a> · <a href="#setup-grok">Use the hosted connector</a></p>
+        </div>
+        <div class="client-alternative" id="agent-dots" hidden>
+          <h3>Connect through ChatGPT</h3>
+          <p>Dot uses your ChatGPT plugins. Add Whale in ChatGPT, then open your Dot profile and choose Customize → Plugins. Review access before connecting. If Whale is missing, use it in ChatGPT.</p>
+          <p><a href="#setup-dot">Show hosted setup</a> · <a href="https://help.openai.com/en/articles/20001530-getting-started-with-your-dot">Dot help</a></p>
+        </div>
+        <div class="client-alternative" id="agent-duet" hidden>
+          <h3>Check your Claude account</h3>
+          <p>Duet shares plugins with Claude. We haven’t verified direct Whale access in Duet. Set up Whale in Claude and check whether Duet offers it. If it doesn’t, use Claude or choose Claude Code for local setup.</p>
+          <p><a href="#setup-claude-web">Show Claude setup</a> · <a href="https://claude.com/product/claude-duet">About Claude Duet</a></p>
+        </div>
+        <div id="client-terminal">
+        <p>Start on the computer that runs your agent. You need Git, Node.js 22.12+ and pnpm or Corepack. No Whale account, wallet key or deposit is needed for this check.</p>
         <div class="paste-card">
           <div class="paste-bar"><span class="paste-label">Run in your terminal</span><button class="copy-btn" type="button" data-copy-from="local-install" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Run in your terminal</span></button></div>
           <div class="paste-body"><pre id="local-install">git clone https://github.com/jesuisjony/whale.git &amp;&amp;
@@ -103,13 +139,14 @@ node scripts/setup-local.mjs</pre></div>
         <p>These commands use a Mac or Linux shell. For Cursor, use the JSON in <code>~/.cursor/mcp.json</code>. See <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">local plugin instructions</a> for Grok, Muse and Hermes.</p>
         </div>
         <p>Keep the Whale folder in place. Already cloned it? Run the Node command from that folder. <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">More local clients</a></p>
+        </div>
         <h3>Check the connection</h3>
-        <p>Restart your agent. Its environment can differ from the setup check. Confirm it reports local mode with broadcasting off before continuing.</p>
+        <p>Ask your agent to check access. If you installed Whale locally, restart the agent first and confirm it reports local mode with broadcasting off.</p>
         <div class="paste-card">
           <div class="paste-bar"><span class="paste-label">Ask your agent</span><button class="copy-btn" type="button" data-copy-from="local-prompt" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Ask your agent</span></button></div>
           <div class="paste-body"><pre id="local-prompt">Use Whale to check wallet status. Show the source, enabled networks, spending limits and broadcast setting. Do not change settings, sign or send anything.</pre></div>
         </div>
-        <p>Whale runs on your machine. Your agent provider can still see tool results. Balance and price requests use external providers.</p>
+        <p>Your agent provider can see tool results, even when Whale runs locally. Balance and price requests use external providers.</p>
       </div>
       <h2 id="cloud">Hosted beta</h2>
       <p class="lede">Whale connects your agent to a wallet through the Model Context Protocol (MCP). You can check balances and get quotes. Hosted swaps, transfers and bridges are previews during beta. No deposit is needed to test the connection.</p>
@@ -236,7 +273,7 @@ codex mcp login whale</pre></div>
         </article>
         <article id="setup-duet">
           <h4><img src="/assets/logos/duet.png" alt="" width="24" height="24">Duet</h4>
-          <p>Whale has no dedicated Duet setup guide yet. If you use Claude, follow the <a href="#setup-claude-web">Claude connector instructions</a>.</p>
+          <p>Duet shares Claude plugins. Follow the <a href="#setup-claude-web">Claude connector instructions</a> and check for Whale in Duet. Direct Duet access has not been verified.</p>
         </article>
       </div>
       <h3 id="local-hermes">Local Hermes plugin</h3>

@@ -4,13 +4,13 @@ import { fileURLToPath } from "node:url";
 import { connect } from "./connect-local.mjs";
 
 const args = process.argv.slice(2);
-const usage = "node scripts/setup-local.mjs [--client codex|claude|cursor]";
+const usage = "node scripts/setup-local.mjs [--client codex|claude|cursor|muse|gemini]";
 if (args.length === 1 && args[0] === "--help") {
   console.log(usage);
   console.log("Without --client, print JSON only. With --client, register Whale in your user settings after the local check.");
   process.exit(0);
 }
-if (args.length && (args.length !== 2 || args[0] !== "--client" || !["codex", "claude", "cursor"].includes(args[1]))) {
+if (args.length && (args.length !== 2 || args[0] !== "--client" || !["codex", "claude", "cursor", "muse", "gemini"].includes(args[1]))) {
   console.error(usage);
   process.exit(2);
 }
@@ -49,7 +49,7 @@ try {
     const added = connect(client, server);
     console.error(added ? `Whale registered in ${client} user settings.` : `Whale is already configured in ${client}. No changes made.`);
   } else {
-    console.error("Merge the whale entry into your MCP settings or rerun with --client codex, claude or cursor.");
+    console.error("Merge the whale entry into your MCP settings or rerun with --client codex, claude, cursor, muse or gemini.");
     console.log(JSON.stringify({ mcpServers: { whale: server } }, null, 2));
   }
   console.error("Restart your agent and ask it to call wallet_status. Its environment may differ. Confirm local mode and broadcasting off.");

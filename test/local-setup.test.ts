@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -51,4 +51,21 @@ test("invalid client arguments stop before starting Whale", (t) => {
   assert.equal(reply.status, 2);
   assert.match(reply.stderr, /--client codex\|claude\|cursor/);
   assert.doesNotMatch(reply.stderr, /Starting Whale/);
+});
+
+test("Gemini and Muse registration respect existing user entries", (t) => {
+  const home = mkdtempSync(join(tmpdir(), "whale clients "));
+  t.after(() => rmSync(home, { recursive: true, force: true }));
+  const run = (client: string, command: string) => spawnSync(process.execPath, ["--input-type=module", "-e", `
+    import { connect } from ${JSON.stringify(moduleUrl)};
+    console.log(connect(${JSON.stringify(client)}, { command: ${JSON.stringify(command)}, args: ["local"] }));
+  `], { env: { HOME: home, GEMINI_CLI_HOME: home, PATH: home }, encoding: "utf8" });
+  const entry = { name: "whale", command: "node", args: ["local"], enabled: true };
+  mkdirSync(join(home, ".gemini"));
+  writeFileSync(join(home, ".gemini", "settings.json"), JSON.stringify({ mcpServers: { whale: entry } }));
+  writeFileSync(join(home, "muse"), `#!/bin/sh\n[ "$*" = "mcp list --user --json" ] || exit 1\necho '${JSON.stringify({ servers: [entry] })}'\n`, { mode: 0o700 });
+  for (const name of ["muse", "gemini"]) {
+    assert.equal(run(name, "node").stdout.trim(), "false");
+    assert.match(run(name, "other").stderr, /will not replace/);
+  }
 });

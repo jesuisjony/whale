@@ -22,7 +22,7 @@ git clone https://github.com/jesuisjony/whale.git && cd whale
 node scripts/setup-local.mjs --client codex
 ```
 
-Use `--client claude` for Claude Code or `--client cursor` for Cursor. Codex and Claude Code need their CLI on your path. Cursor uses `~/.cursor/mcp.json`. The installer checks the local MCP server before adding Whale to your user settings. Running it again leaves a matching entry alone. It stops if a different Whale entry exists.
+Choose `codex`, `claude`, `cursor`, `muse` or `gemini` after `--client`. Except for Cursor, install your agent’s CLI first. For Hermes, Grok Bot, Dot and Claude Duet, see [agent setup paths](docs/agent-integrations.md#other-agents). Cursor uses `~/.cursor/mcp.json`. The installer checks the local MCP server before adding Whale to your user settings. Running it again leaves a matching entry alone. It stops if a different Whale entry exists.
 
 For [other clients or manual setup](docs/agent-integrations.md), run `node scripts/setup-local.mjs` without flags. It checks the connection and prints JSON without changing client settings. Keep the checkout in place.
 
