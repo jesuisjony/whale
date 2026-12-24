@@ -1094,3 +1094,28 @@ pre,
 .local-start pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .local-clients { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 16px; }
 #cloud { scroll-margin-top: 116px; }
+
+.client-choice { border: 0; margin: 0; padding: 0; }
+.client-choice:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.client-choice legend { font-size: 24px; font-weight: 550; letter-spacing: -.03em; margin-bottom: 18px; }
+.client-choice label {
+  display: flex;
+  position: relative;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 116px;
+  font-weight: 500;
+  border-radius: 18px;
+  border: 1px solid var(--hairline);
+  cursor: pointer;
+}
+.client-choice input { position: absolute; right: 12px; top: 12px; accent-color: var(--ink); }
+.client-choice label:has(:checked) { background: var(--wash); border-color: var(--ink); }
+.client-choice label:focus-within { outline: 3px solid var(--link); outline-offset: 2px; }
+.client-choice .icon { width: 36px; height: 36px; }
+.local-manual:not([hidden]) { display: grid; gap: 16px; }
+@media (max-width: 660px) {
+  .client-choice:not([hidden]) { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}
