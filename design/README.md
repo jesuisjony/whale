@@ -1,10 +1,11 @@
-# Whale landing page and docs design
+# Whale website and dashboard design
 
-The design source is `whale.pen`. Open it in Pencil (pen.dev). The PNGs in `exports/` are review copies of the same frames, exported before #144, so their copy is older than `whale.pen` and this file. The built site is in `../site`. See `../site/README.md`.
+Open `whale.pen` in Pencil and select **Whale**. Start at **User journeys** above the landing page. The screens follow [the site](../site/) and [the dashboard](../web/src/) at `ab1280f`. The PNG exports predate this review.
 
 | File | What it shows |
 | --- | --- |
-| `whale.pen` | Landing page at 1440 and 390 wide, docs page at 1440, components, notes |
+| `whale.pen` | Current screens, editable journey map, original components and earlier concepts |
+| `screens/` | Lossless WebP fills for the current frames. Keep this directory beside the Pencil file. |
 | `exports/landing-desktop.png` | The 9 landing sections stacked, desktop |
 | `exports/landing-mobile.png` | The 9 landing sections stacked, mobile |
 | `exports/docs-desktop.png` | Docs: chapter 1 Install, chapter 2 Comparison |
@@ -15,12 +16,29 @@ The design source is `whale.pen`. Open it in Pencil (pen.dev). The PNGs in `expo
 
 ## Canvas layout
 
-- Landing, desktop: x = 0. Sections run 01 Nav, 02 Hero, 03 Compare, 04 Networks, 05 Install, 06 Hosts, 07 Safety, 08 Contribute, 09 Footer.
-- Landing, mobile: x = 1640, same order.
-- Docs: x = 2700. Install comes first, then Comparison.
-- Auth: x = 4300 (browser), 5700 (terminal), 6800 (mobile).
-- Components sit above the origin: buttons, network chip, status badge, code card, `InstallBlock`, and the `WhaleBreachSketch` hero drawing.
-- Notes to the right of the mobile stack hold the motion, accessibility and open-item contracts.
+The **Whale** page pairs 1440 px desktop views with 390 px mobile views. Follow each column down. The landing and docs sections join edge to edge. The mobile comparison table scrolls horizontally, so additional frames show the middle and right side.
+
+| Desktop x | Frames |
+| ---: | --- |
+| 0 | Landing navigation, hero, profiles, networks, install, host picker and test, comparison, contribute, footer. Examples show large swaps and external sends. |
+| 2400 | Docs navigation, Install, Comparison, Networks, Tools, Safety model and footer. Contributing links out. |
+| 4800 | Host setup for ChatGPT, Claude, Codex, Claude Code, Grok Bot, Gemini, Hermes and Dot. |
+| 7200 | Sign-in, waiting for a passkey, rejected passkey and Google sign-in errors. |
+| 9600 | First wallet, unavailable setup, new and existing passkeys, both limited access prompts, setup in progress, conflict and self-hosted signer pairing. |
+| 12000 | Wallet list, account menu, avatars, wallet details, balances, frozen wallets, missing wallets, networks and delegation updates. |
+| 14400 | Wallet permissions, immediate tightening, loosening after passkey approval, cancellation of earlier scheduled changes, approval modes, threshold validation and recipients. |
+| 16800 | Connected agents, connector instructions, API key creation and rotation, tighter and wider limits, saved limits and revocation. |
+| 19200 | OAuth sign-in, wallet selection, setup, deferred setup, permission review, customization and expired requests. |
+| 21600 | Device code entry, expiry, review, denial and connection. |
+| 24000 | Settings, backup passkey creation and approval, cancellation and webhooks. |
+| 26400 | Approvals, activity, copy feedback and dismissed passkey requests. |
+| 28800 | Dark theme examples from the site and dashboard. |
+| 31200 | Loading, retry, passkey and unfreeze states, agent chain selection, OAuth limits and device permissions. |
+| 33600 | Mixed network permissions, passkey setup, failed copy, wallet next steps and Slack webhook format. |
+
+The approval details and signer command have extra line breaks to separate adjacent labels and actions. The screen frames use browser captures with synthetic account data, masked addresses and placeholder credentials. Some states show the affected card at its original viewport width. Browser and operating system passkey dialogs are outside the app. The frames have fixed themes. To refresh a screen, render the matching route or card at the same width, replace its WebP and adjust the frame height in Pencil.
+
+**Components and earlier concepts** preserves the editable components, light and dark variables, whale drawing, original site layouts, notes and authentication studies. The older CLI and authentication concepts include ideas that have not shipped.
 
 ## Visual rules
 
@@ -29,12 +47,12 @@ The design source is `whale.pen`. Open it in Pencil (pen.dev). The PNGs in `expo
 - Card corners are 24 to 28px. Buttons and badges are pills.
 - Pastel accents (lavender, violet, mint, peach, sky, butter) appear only on icons, dots and highlights.
 - Every color is a variable with a light and a dark value. The site turns each into a `light-dark()` token, follows the system theme, and has a theme toggle in the nav.
-- The hero is a static line-art pencil sketch of a southern right whale (ballena franca austral) breaching onto its back, drawn from a reference photo. Black lines on white with hatching for tone, no filled areas. The site serves the `WhaleBreachSketch` frame as `site/assets/whale.svg` and, like the pen, does not invert it in dark.
-- Two dark details differ from the pen on purpose. Links and the active docs number use lavender, not the pen's violet, because violet on `#0A0A0A` is 2.9:1 and lavender is 8.5:1. The one-color host logos (Codex, Grok, Hermes) are inverted, because the pen's black logos vanish on `#0A0A0A`.
+- The hero is a static line-art pencil sketch of a southern right whale (ballena franca austral) breaching onto its back, drawn from a reference photo. Black lines on white with hatching for tone, no filled areas. The site serves the `WhaleBreachSketch` frame as `site/assets/whale.svg`. The current dark landing page inverts the drawing.
+- Two dark details differ from the earlier concepts. Links and the active docs number use lavender, not the pen's violet, because violet on `#0A0A0A` is 2.9:1 and lavender is 8.5:1. The one-color host logos (Codex, Grok, Hermes) are inverted, because the pen's black logos vanish on `#0A0A0A`.
 
 ## Install
 
-One block that a user pastes into any agent host that can run shell commands. The agent clones and builds the repo, starts the executor, registers the MCP server and skills, and then calls `wallet_status`. The local MCP is dry-run by default. The block is the `InstallBlock` component. The mobile instance overrides the text with narrower line breaks, so change both when the steps change.
+The [landing page](../site/index.html#install) walks through account creation, connecting an agent and testing the connection. The [docs](../site/docs/index.html#install) show all eight host guides together. The earlier `InstallBlock` component belongs to the archived local setup design.
 
 ## Comparison
 
@@ -101,7 +119,7 @@ Owners sign in with a passkey (Google as the first-time fallback) and approve se
 
 - `whale` CLI: `init`, `status`, `doctor --gateway`, `mcp install <host>`. `package.json` has no `bin`, so `login`, `logout`, and `whoami` run as `node dist/src/cli.js <cmd>`.
 - The QR code and the requester's city on the device-code screens. The page shows the address the request came from.
-- A "connected" page.
+- A standalone OAuth success page. OAuth redirects to the client. Device approval shows “Agent connected” in the dashboard.
 - The stdio forwarder can't use OAuth or device tokens yet, only an API key.
 
 ## Logo sources
