@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.18.0](https://github.com/jesuisjony/whale/compare/v0.17.0...v0.18.0) (2026-12-24)
+
+
+### Features
+
+* **policy:** apply passkey-approved changes immediately and clarify setup ([#480](https://github.com/jesuisjony/whale/issues/480)) ([eb7c055](https://github.com/jesuisjony/whale/commit/eb7c05511a7a4a8af1207631a65f712e956d662e))
+
 ## [0.17.0](https://github.com/jesuisjony/whale/compare/v0.16.0...v0.17.0) (2026-12-23)
 
 
