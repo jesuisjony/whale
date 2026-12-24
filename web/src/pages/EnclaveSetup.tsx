@@ -136,12 +136,16 @@ export function EnclaveSetup({ wallet, onDone, connection }: {
   return (
     <div className={connection ? "stack" : "card setup stack"} aria-busy={busy || polling}>
       {!connection && <div className="progress">
-        <span className="done">✓ Account</span><span aria-current={step === "passkey" ? "step" : undefined}>{step === "delegate" ? "✓" : "2"} Passkey</span>
+        <span className="done">✓ Account</span>
+        <span className={step === "delegate" ? "done" : undefined} aria-current={step === "passkey" ? "step" : undefined}>{step === "delegate" ? "✓" : "2"} Passkey</span>
         <span aria-current={step === "delegate" ? "step" : undefined}>3 Permissions</span>
       </div>}
       <h2 aria-live="polite">{step === "passkey" ? "Secure your wallet" : "Review Whale’s limited access"}</h2>
       <div key={step} className="step stack">
-        {step === "delegate" && <p className="muted">Your passkey is ready. Approve a limited signing key for approved swap routes. Transfers out are blocked. Whale enforces daily limits.</p>}
+        {step === "delegate" && <>
+          <p className="muted">Whale can sign swaps on approved routes only. Transfers out are blocked. Whale enforces daily limits.</p>
+          <p>You’ll see two passkey prompts. The first creates a limited signing key. The second attaches its policies.</p>
+        </>}
         <SetupNotice />
         {ready && (step === "passkey" ? <>
           {!passkeys ? error ? <button onClick={() => window.location.reload()}>Try again</button> : <p role="status">Checking your passkeys…</p> : <>
