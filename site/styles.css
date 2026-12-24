@@ -1096,7 +1096,7 @@ pre,
 #cloud { scroll-margin-top: 116px; }
 
 .client-choice { border: 0; margin: 0; padding: 0; }
-.client-choice:not([hidden]) { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 10px; }
+.client-choice:not([hidden]) { display: grid; grid-template-columns: repeat(5, minmax(0,1fr)); gap: 10px; }
 .client-choice legend { font-size: 24px; font-weight: 550; letter-spacing: -.03em; margin-bottom: 18px; }
 .client-choice label {
   display: flex;
@@ -1116,6 +1116,8 @@ pre,
 .client-choice label:focus-within { outline: 3px solid var(--link); outline-offset: 2px; }
 .client-choice .icon { width: 36px; height: 36px; }
 .local-manual:not([hidden]) { display: grid; gap: 16px; }
-@media (max-width: 660px) {
+#client-terminal:not([hidden]), .client-alternative:not([hidden]) { display: grid; gap: 16px; min-width: 0; }
+#client-terminal > *, .client-alternative > * { min-width: 0; }
+@media (max-width: 760px) {
   .client-choice:not([hidden]) { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }

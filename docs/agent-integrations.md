@@ -8,9 +8,18 @@ Start on the agent’s computer with [local setup](../README.md#run-locally). Th
 | --- | --- | --- |
 | Codex | `node scripts/setup-local.mjs --client codex` | Codex CLI user settings |
 | Claude Code | `node scripts/setup-local.mjs --client claude` | Claude Code CLI user settings |
+| Muse | `node scripts/setup-local.mjs --client muse` | Muse CLI user settings |
+| Gemini CLI | `node scripts/setup-local.mjs --client gemini` | Gemini CLI user settings |
 | Cursor | `node scripts/setup-local.mjs --client cursor` | `~/.cursor/mcp.json` |
 
 Restart the app after registering. If a Whale entry already points elsewhere, review it in the app before removing or changing it. A project setting can override a user setting. After moving the checkout or updating Node, check the saved paths. Cursor settings must be a regular JSON file. Use manual setup for comments, symbolic links or other formats.
+
+## Other agents
+
+- [Hermes](#hermes-nous-research) installs Whale as a local plugin. Review the scan before enabling it.
+- [Grok Bot](https://docs.grok.com/grok-bot/mcp) runs stdio commands on its cloud computer. A local entry is available to every Bot on the account. Run the manual check on that computer and use the generated command and arguments there. Keep keys off the shared computer. For a hosted connection, use [the Grok Bot guide](https://mywhalewallet.com/#setup-grok).
+- [Dot](https://help.openai.com/en/articles/20001530-getting-started-with-your-dot) uses ChatGPT plugins. Follow [hosted setup](https://mywhalewallet.com/#setup-dot) and check which plugins are available in Dot.
+- [Claude Duet](https://claude.com/product/claude-duet) shares plugins with Claude. Check for Whale after configuring the Claude connector. Direct use in Duet has not been verified. For a local process use Claude Code.
 
 ## Manual configuration
 

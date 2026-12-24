@@ -121,3 +121,13 @@ test("local setup comes first and matches both client launchers", () => {
     }
   }
 });
+
+test("the agent picker separates terminal setup, plugin and account guides", () => {
+  for (const page of [html, docs]) {
+    const options = [...page.matchAll(/name="client" value="([^"]+)"/g)].map(match => match[1]);
+    assert.deepEqual(options, ["codex", "claude", "cursor", "muse", "gemini", "hermes", "grok", "dots", "duet", "manual"]);
+    for (const key of ["hermes", "grok", "dots", "duet"]) assert.ok(page.includes(`id="agent-${key}"`));
+    assert.ok(page.includes('id="local-hermes-command">hermes plugins install jesuisjony/whale --no-enable</pre>'));
+    assert.ok(page.includes('id="local-hermes-enable">hermes plugins enable whale'));
+  }
+});

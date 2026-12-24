@@ -64,7 +64,12 @@ function cursor(file, original, config, server) {
   }
 }
 
-function codexEntry() {
+function serverEntry(client) {
+  if (client === "muse") {
+    const { servers } = parse(run("muse", ["mcp", "list", "--user", "--json"]), "Muse server list");
+    if (!Array.isArray(servers)) throw new Error("Unexpected Muse server list. Use manual setup.");
+    return servers.find(row => row.name === "whale");
+  }
   const servers = parse(run("codex", ["mcp", "list", "--json"]), "Codex server list");
   if (!Array.isArray(servers)) throw new Error("Unexpected Codex server list. Use manual setup.");
   const item = servers.find(row => row.name === "whale");
@@ -72,19 +77,25 @@ function codexEntry() {
 }
 
 export function connect(client, server) {
-  if (client === "codex") {
-    if (existing(codexEntry(), server)) return false;
-    run("codex", ["mcp", "add", "whale", "--", server.command, ...server.args]);
-    if (!existing(codexEntry(), server)) throw new Error("Codex did not report the new server.");
+  if (client === "codex" || client === "muse") {
+    if (existing(serverEntry(client), server)) return false;
+    const scope = client === "muse" ? ["--user"] : [];
+    run(client, ["mcp", "add", "whale", ...scope, "--", server.command, ...server.args]);
+    if (!existing(serverEntry(client), server)) throw new Error(`${client} did not report the new server.`);
   } else {
-    const home = process.env.CLAUDE_CONFIG_DIR || homedir();
-    const file = client === "cursor" ? join(homedir(), ".cursor", "mcp.json") : join(home, ".claude.json");
+    const files = {
+      cursor: join(homedir(), ".cursor", "mcp.json"),
+      claude: join(process.env.CLAUDE_CONFIG_DIR || homedir(), ".claude.json"),
+      gemini: join(process.env.GEMINI_CLI_HOME || homedir(), ".gemini", "settings.json"),
+    };
+    if (!Object.hasOwn(files, client)) throw new Error("Unsupported client");
+    const file = files[client];
     const original = read(file);
     const config = settings(file, original);
     if (existing(config.mcpServers?.whale, server)) return false;
     if (client === "cursor") cursor(file, original, config, server);
     else if (client === "claude") run("claude", ["mcp", "add", "--scope", "user", "whale", "--", server.command, ...server.args]);
-    else throw new Error("Unsupported client");
+    else run("gemini", ["mcp", "add", "--scope", "user", "whale", server.command, ...server.args]);
     if (!existing(settings(file, read(file)).mcpServers?.whale, server)) throw new Error("Could not verify the saved server entry.");
   }
   return true;

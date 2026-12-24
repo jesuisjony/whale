@@ -96,12 +96,17 @@ if (clients) {
   const base = install.textContent;
   const manual = document.getElementById("manual-client");
   const note = document.getElementById("client-note");
-  const names = { codex: "Codex", claude: "Claude Code", cursor: "Cursor" };
+  const names = { codex: "Codex", claude: "Claude Code", cursor: "Cursor", muse: "Muse", gemini: "Gemini" };
+  const terminal = document.getElementById("client-terminal");
+  const alternatives = document.querySelectorAll(".client-alternative");
   function chooseClient() {
     const key = clients.querySelector("input:checked").value;
     const name = names[key];
     install.textContent = name ? base + " --client " + key : base;
-    manual.hidden = Boolean(name);
+    manual.hidden = key !== "manual";
+    terminal.hidden = !name && key !== "manual" && key !== "grok";
+    for (const panel of alternatives) panel.hidden = panel.id !== "agent-" + key;
+    note.hidden = terminal.hidden || key === "grok";
     note.textContent = name
       ? "Setup checks Whale locally, then adds it to your " + name + " user settings." + (key === "cursor" ? "" : " Install the " + name + " CLI first.")
       : "Setup prints a configuration you can review and add yourself.";
@@ -110,5 +115,5 @@ if (clients) {
   clients.addEventListener("change", chooseClient);
   chooseClient();
   clients.hidden = false;
-  note.hidden = false;
+
 }
