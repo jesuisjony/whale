@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.19.0](https://github.com/jesuisjony/whale/compare/v0.18.0...v0.19.0) (2026-12-24)
+
+
+### Features
+
+* **web:** simplify wallet setup and daily controls with visual app and network guides ([#484](https://github.com/jesuisjony/whale/issues/484)) ([e4d87a8](https://github.com/jesuisjony/whale/commit/e4d87a82913b927cb4a3b0ced71684e2288693cf))
+
 ## [0.18.0](https://github.com/jesuisjony/whale/compare/v0.17.0...v0.18.0) (2026-12-24)
 
 
