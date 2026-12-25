@@ -210,6 +210,11 @@ node scripts/setup-local.mjs</pre></div>
         <p>These commands use a Mac or Linux shell. For Cursor, use the JSON in <code>~/.cursor/mcp.json</code>. See <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">local plugin instructions</a> for Grok, Muse and Hermes.</p>
         </div>
         <p>Keep the Whale folder in place. Already cloned it? Run the Node command from that folder. <a href="https://github.com/jesuisjony/whale/blob/main/docs/agent-integrations.md">More local clients</a></p>
+        <div class="paste-card">
+          <div class="paste-bar"><span class="paste-label">Try without funds</span><button class="copy-btn" type="button" data-copy-from="local-demo" hidden><span data-copy-text>Copy</span><span class="visually-hidden"> Demo command</span></button></div>
+          <div class="paste-body"><pre id="local-demo">node scripts/setup-local.mjs --demo</pre></div>
+        </div>
+        <p>Preview a transfer and see which requests exceed sample limits. No wallet required. Your saved limits stay unchanged.</p>
         </div>
         <h3>Check the connection</h3>
         <p>Ask your agent to check access. If you installed Whale locally, restart the agent first and confirm it reports local mode with broadcasting off.</p>

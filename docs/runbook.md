@@ -10,17 +10,26 @@ If `LISTING_TRADER_LIVE` is set to any value, boot throws `LISTING_TRADER_LIVE i
 
 The scripts are `start:executor`, `start:cli`, and `start:mcp`. The MCP tools are `wallet_status`, `quote`, `swap`, `bridge`, `balance`, `perp`, `perp_positions`, `transfer`, `bitcoin_wallet`, `portfolio`, `find_token`, `send_bitcoin`, `caps`, `ready`, and `verify_tx`.
 
-## Create a keystore
+## Local wallet setup
 
-The command prints the keystore path and the two public addresses. It does not print the keys.
+Run `node scripts/setup-local.mjs --demo` from the checkout. It previews a fictional transfer and checks bridge limits in a temporary folder. This checks Whale in isolation. Restart your agent and ask it to call `wallet_status` to check its own connection. Expect local mode and broadcasting off. An open queue can be idle. Connected means an authenticated poll arrived within the past minute. It does not imply approval.
+
+### Owner only
+
+For a self-hosted wallet use a separate Unix account and a trusted checkout inaccessible to the agent for writes. Follow the [signer guide](../signer/README.md) to prepare a private unlock file and set `WHALE_SIGNER_PASSPHRASE_FILE` to its absolute path. Keep the unlock file separate from the wallet and its backup. Never paste secrets into chat. Run once for a new wallet.
 
 ```bash
-export KEYSTORE_PASSPHRASE='a passphrase of at least 12 characters'
-export KEYSTORE_PATH=wallet.keystore.json
-pnpm run create-wallet
+cargo build --release --locked --manifest-path signer/Cargo.toml
+node scripts/local-wallet.mjs init "$HOME/whale-wallet"
 ```
 
-The file mode is `0600`. `*.keystore.json` is gitignored. Live mode refuses `KEYSTORE_PATH` and `KEYSTORE_PASSPHRASE`. The production signer is Turnkey. See [Load Turnkey](#load-turnkey).
+Store an independent copy of `wallet.keystore.json` on private backup storage. Use owner-only permissions. Replace the example backup path below with its absolute path.
+
+```bash
+node scripts/local-wallet.mjs check-backup "$HOME/whale-wallet" /backup/wallet.keystore.json
+```
+
+This compares encrypted files and runs the signer's upgrade command on a temporary copy to check unlocking. Share only `public.json` for address discovery. Follow the signer guide for separate service credentials and limits. The demo does not configure signer policy or enable broadcasting. The development command `pnpm run create-wallet` uses a different format. For hosted signing see [Load Turnkey](#load-turnkey).
 
 ## Build
 

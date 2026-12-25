@@ -39,7 +39,7 @@ async function readBody(request: IncomingMessage): Promise<unknown> {
   return JSON.parse(Buffer.concat(chunks).toString("utf8"));
 }
 
-export async function startSignerQueue(options: { token: string; port: number; answerTimeoutMs: number; now?: () => number }): Promise<SignerQueue> {
+export async function startSignerQueue(options: { token: string; port: number; answerTimeoutMs: number; now?: () => number; onPoll?: () => void }): Promise<SignerQueue> {
   const now = options.now ?? Date.now;
   const jobs = new Map<string, Entry>();
   const authorized = (request: IncomingMessage) => {
@@ -60,6 +60,7 @@ export async function startSignerQueue(options: { token: string; port: number; a
       if (!authorized(request)) return send(response, 401, { error: "unauthorized" });
       const url = new URL(request.url ?? "/", "http://127.0.0.1");
       if (request.method === "GET" && url.pathname === "/signer/v1/jobs") {
+        options.onPoll?.();
         const wait = Math.min(MAX_WAIT_S, Math.max(0, Number(url.searchParams.get("wait") ?? "0") || 0));
         const deadline = Date.now() + wait * 1000;
         for (;;) {
