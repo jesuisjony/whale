@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.0](https://github.com/jesuisjony/whale/compare/v0.21.0...v0.22.0) (2026-12-25)
+
+
+### Features
+
+* rehearse local transfers and check wallet backups offline ([#491](https://github.com/jesuisjony/whale/issues/491)) ([8c707ce](https://github.com/jesuisjony/whale/commit/8c707ce16174f682870d80443d817bb8eb40f5cd))
+
 ## [0.21.0](https://github.com/jesuisjony/whale/compare/v0.20.0...v0.21.0) (2026-12-24)
 
 
