@@ -23,6 +23,7 @@ export type McpDeps = {
   localSend?: (command: LocalSend) => Promise<LocalSendOutcome>;
   env?: NodeJS.ProcessEnv;
   verifyTxReaders?: VerifyTxReaders;
+  lastSignerPoll?: () => number | null;
 };
 
 const assetSchema = {
@@ -103,10 +104,14 @@ export async function callTool(deps: McpDeps, name: string, args: Record<string,
   if (name === "wallet_status") {
     if (deps.executorUrl !== "http://127.0.0.1:8788" || deps.executorAuthToken) return callHttp(deps, "/status");
     const config = loadConfig(deps.env ?? process.env);
+    const poll = deps.lastSignerPoll?.() ?? null;
+    const age = poll === null ? null : Date.now() - poll;
     return {
       source: "local",
       broadcastConfigured: config.live,
-      signerConnected: Boolean(deps.localSend),
+      signerQueueOpen: Boolean(deps.localSend),
+      signerConnected: Boolean(deps.localSend) && age !== null && age >= 0 && age < 60_000,
+      lastSignerPollAt: poll === null ? null : new Date(poll).toISOString(),
       killSwitch: config.killSwitch,
       enabledChains: [...config.enabledChainKeys],
       maxUsdPerTrade: config.maxUsdPerTrade,
@@ -230,6 +235,7 @@ export async function main(): Promise<void> {
     });
     if (session) {
       deps.localSend = session.send;
+      deps.lastSignerPoll = session.lastPoll;
       process.stdin.once("end", () => void session.close());
       process.stderr.write(serveHint(session.queueUrl));
     }

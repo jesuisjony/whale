@@ -26,6 +26,8 @@ Choose `codex`, `claude`, `cursor`, `muse` or `gemini` after `--client`. Except 
 
 For [other clients or manual setup](docs/agent-integrations.md), run `node scripts/setup-local.mjs` without flags. It checks the connection and prints JSON without changing client settings. Keep the checkout in place.
 
+Run `node scripts/setup-local.mjs --demo` from the checkout to preview a transfer and test temporary limits without a wallet. For owner setup and backup checks, follow the [local runbook](docs/runbook.md#local-wallet-setup).
+
 Restart the client and ask it to call `wallet_status`. On a fresh install expect `source: "local"`, `broadcastConfigured: false` and `signerConnected: false`. This checks the connection. It does not verify live execution. Your client environment controls the actual session. Provider credentials and RPC access depend on the tools you use.
 
 For a CLI check, run `pnpm run start:cli portfolio` after setup. Without a wallet it returns `skipped` with configuration guidance.

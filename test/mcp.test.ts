@@ -278,3 +278,26 @@ test("credentialed loopback status still consults the executor", async () => {
   const reply = await handle({ id: 1, method: "tools/call", params: { name: "wallet_status" } }) as { result: { content: { text: string }[] } };
   assert.equal(JSON.parse(reply.result.content[0].text).url, "http://127.0.0.1:8788/status");
 });
+
+test("local status needs a recent authenticated signer poll", async (t) => {
+  let poll: number | null = null;
+  const token = "x".repeat(32);
+  const queue = await startSignerQueue({ token, port: 0, answerTimeoutMs: 1000, onPoll: () => { poll = Date.now(); } });
+  t.after(() => queue.close());
+  const handle = createHandler({
+    executorUrl: "http://127.0.0.1:8788", executorAuthToken: null, env: {},
+    localSend: async () => { throw new Error("unexpected send"); }, lastSignerPoll: () => poll,
+  });
+  const status = async () => {
+    const reply = await handle({ id: 1, method: "tools/call", params: { name: "wallet_status" } }) as { result: { content: { text: string }[] } };
+    return JSON.parse(reply.result.content[0].text);
+  };
+  const jobs = queue.url + "/signer/v1/jobs";
+  assert.equal((await status()).signerQueueOpen, true);
+  assert.equal((await fetch(jobs)).status, 401);
+  assert.equal((await status()).signerConnected, false);
+  assert.equal((await fetch(jobs, { headers: { authorization: "Bearer " + token } })).status, 204);
+  assert.equal((await status()).signerConnected, true);
+  poll = Date.now() - 61000;
+  assert.equal((await status()).signerConnected, false);
+});
