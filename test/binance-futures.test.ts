@@ -1,3 +1,5 @@
+import { hostedBinance } from "../src/executor-server/hosted-binance.js";
+import { hostedBinanceArgs } from "../src/hosted-binance.js";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
 import { createServer } from "node:http";
@@ -872,4 +874,43 @@ test("missing protective status cannot confirm protection", async (t) => {
   assert.equal(posts.length, 1);
   assert.ok(posts[0]?.query.clientAlgoId);
   assert.equal(result.value.clientAlgoId, posts[0].query.clientAlgoId);
+});
+
+test("hosted Binance previews and paper fills use only public reads even with broadcast enabled", async (t) => {
+  const mock = await startMockBinance();
+  t.after(mock.close);
+  const env = { ...mockVenueEnv(mock.url), BINANCE_FUTURES_WALLET_ID: "owner" };
+  const order = { action: "order", symbol: "SOLUSDT", side: "SELL", type: "MARKET", notionalUsd: 250, slippageBps: 50, reduceOnly: false, newClientOrderId: "lee-open" };
+  for (const bad of [{ mode: "live" }, { walletId: "other" }, { quantity: "1" }, { side: undefined }]) {
+    assert.equal(hostedBinanceArgs.safeParse({ ...order, ...bad }).success, false);
+  }
+  const preview = await hostedBinance(hostedBinanceArgs.parse(order), "owner", env) as Record<string, unknown>;
+  assert.equal(preview.status, "would_send");
+  assert.equal(preview.broadcast, false);
+  const paper = await hostedBinance(hostedBinanceArgs.parse({ ...order, mode: "paper" }), "other", env) as Record<string, unknown>;
+  assert.equal(paper.status, "paper_fill");
+  assert.equal(paper.broadcast, false);
+  const fill = paper.fill as Record<string, unknown>;
+  assert.equal(fill.quantity, "2.4");
+  assert.equal(fill.fillPrice, "99.99");
+  assert.equal(fill.newClientOrderId, order.newClientOrderId);
+  assert.ok(mock.calls.every((call) => call.method === "GET" && !call.apiKey && !call.query.signature));
+});
+
+test("hosted Binance uses executor credentials only for the bound account", async (t) => {
+  const mock = await startMockBinance();
+  t.after(mock.close);
+  const env = { ...mockVenueEnv(mock.url), BINANCE_FUTURES_WALLET_ID: "owner" };
+  const input = hostedBinanceArgs.parse({ action: "position_mode" });
+  const other = await hostedBinance(input, "other", env) as Record<string, unknown>;
+  assert.equal(other.status, "skipped");
+  assert.equal(other.broadcast, false);
+  const missing = await hostedBinance(input, "owner", { BINANCE_FUTURES_WALLET_ID: "owner" }) as Record<string, unknown>;
+  assert.equal(missing.status, "skipped");
+  assert.equal(missing.reason, BINANCE_PERP_CREDS_REASON);
+  assert.equal(mock.calls.length, 0);
+  const result = await hostedBinance(input, "owner", env) as Record<string, unknown>;
+  assert.equal(result.status, "ok");
+  assert.equal(result.oneWay, true);
+  assert.equal(mock.calls.length, 1);
 });

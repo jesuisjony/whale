@@ -15,7 +15,7 @@ export function Wallets() {
   const [wallets, setWallets] = useState<Wallet[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [label, setLabel] = useState("Main wallet");
-  const [actions, setActions] = useState(walletActions);
+  const [actions, setActions] = useState<typeof walletActions>(walletActions.filter((action) => action !== "binance_perp"));
   const [busy, setBusy] = useState(false);
 
   const latest = useRef(0);

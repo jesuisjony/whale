@@ -64,6 +64,8 @@ test("the executor's hosted route accepts only its own token and never reaches a
     const swap = { ...IDS, agentId, issuedAt, command: { kind: "swap", chainKey: "base", sellToken: USDC, buyToken: WETH, sellAmount: "1000000", slippageBps: 50, taker: null, idempotencyKey: "swap-0001" } };
     const post = (token: string, payload: unknown) => app.inject({ method: "POST", url: "/hosted/commands", headers: { authorization: `Bearer ${token}` }, payload: payload as Record<string, unknown> });
     assert.equal((await post("executor-token-123456", swap)).statusCode, 401);
+    const liveOrder = { action: "order", mode: "live", symbol: "SOLUSDT", side: "SELL", type: "MARKET", quantity: "1" };
+    assert.equal((await post(HOSTED_TOKEN, { ...IDS, agentId, command: { kind: "binance_perp", input: liveOrder } })).statusCode, 400);
     const planned = await post(HOSTED_TOKEN, swap);
     assert.equal(planned.statusCode, 200);
     assert.equal(planned.json().status, "would_swap");

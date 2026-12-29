@@ -1,3 +1,5 @@
+import { hostedRead } from "./hosted-reads.js";
+import { hostedBinance } from "./hosted-binance.js";
 import type { FastifyInstance } from "fastify";
 import type { CommandDeps, WalletCommand, WalletResult } from "../commands.js";
 import { DRY_RUN_SWAP_REASON, run } from "../commands.js";
@@ -70,10 +72,12 @@ export function registerHostedRoutes(
   app.post("/hosted/commands", { config: { rateLimit: false } }, async (request, reply) => {
     if (!anyTokenMatches(bearerOf(request), [options.token])) return reply.code(401).send({ error: "unauthorized" });
     const parsed = hostedRequestSchema.safeParse(request.body);
-    if (!parsed.success) return reply.code(400).send({ error: "invalid or unsupported hosted command. Only swap supports paper simulation. Live writes are unsupported" });
+    if (!parsed.success) return reply.code(400).send({ error: "invalid or unsupported hosted command. Live writes are unsupported" });
     const limit = await perAccount(request);
     if (!limit.isAllowed && limit.isExceeded) return reply.code(429).header("retry-after", limit.ttlInSeconds).send({ error: "rate limit" });
     const { command, issuedAt, ...scope } = parsed.data;
+    if (command.kind === "binance_perp") return hostedBinance(command.input, scope.walletId);
+    if (command.kind === "verify_tx" || command.kind === "portfolio" || command.kind === "perp_positions") return hostedRead(command);
     if (command.kind === "costs") return { kind: "costs", networks: await cachedNetworkCosts(command.chainKeys, costReaders), skipped: skippedNetworks(command.chainKeys) };
     if (command.kind !== "swap" && command.kind !== "transfer" && command.kind !== "bridge") return answer(command);
     if (issuedAt === undefined) return reply.code(400).send({ error: "a hosted send needs issuedAt" });

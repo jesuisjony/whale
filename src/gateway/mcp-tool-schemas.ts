@@ -1,3 +1,5 @@
+import { hostedBinanceArgs } from "../hosted-binance.js";
+import { verifyTxRequestSchema } from "../verify-tx/types.js";
 import { z } from "zod";
 import { paperAsset, paperFields } from "../hosted-commands.js";
 
@@ -6,7 +8,7 @@ export const paperSwapArgs = z.union([
   z.object({ ...paperFields, chain: paperAsset.shape.chainKey, sellToken: paperAsset.shape.address, buyToken: paperAsset.shape.address }).strict(),
 ]);
 
-export const hostedModes = { swap: ["dry_run", "paper"], transfer: ["dry_run"], bridge: ["dry_run"] } as const;
+export const hostedModes = { swap: ["dry_run", "paper"], transfer: ["dry_run"], bridge: ["dry_run"], binance_perp: ["dry_run", "paper"] } as const;
 const previewMode = { const: "dry_run" };
 
 const amount = { type: "string", description: "Positive integer in the token's smallest unit (wei, lamports, 6-decimal USDC units)." };
@@ -30,4 +32,8 @@ export const HOSTED_TOOLS = [
   { name: "pending_requests", description: "List this agent's approval requests that are still open: waiting for the owner, or approved and not yet sent. A request expires an hour after it is made. Moves no money.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
   { name: "cancel_request", description: "Cancel one of this agent's open approval requests. The owner sees it as denied. A retry with its idempotencyKey is refused, so use a new idempotencyKey for a new send. Moves no money.", inputSchema: { type: "object", properties: { approvalId: { type: "string", description: "The approvalId from approval_required or pending_requests." } }, required: ["approvalId"], additionalProperties: false } },
   { name: "set_limits", description: "Lower this agent's per-transaction (maxTxUsd) and/or daily (dailyUsd) USD caps. Can only lower or keep limits; raising agent limits requires the owner’s passkey in the Whale dashboard. Writes an audit event on change. Moves no money.", inputSchema: { type: "object", properties: { maxTxUsd: { type: "number", exclusiveMinimum: 0, maximum: 1_000_000, description: "New per-transaction USD cap, at most the current cap." }, dailyUsd: { type: "number", exclusiveMinimum: 0, maximum: 1_000_000, description: "New daily USD cap, at most the current cap and at least maxTxUsd." } }, additionalProperties: false } },
+  { name: "verify_tx", description: "Check a transaction receipt and changes for this agent's address on an allowed chain.", inputSchema: z.toJSONSchema(verifyTxRequestSchema, { io: "input" }) },
+  { name: "portfolio", description: "Read native, SPL and tracked ERC-20 balances across allowed chains, USD estimates, failed reads and unpriced items.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "perp_positions", description: "Read Hyperliquid positions and orders for this agent's EVM address. Requires hyperevm access.", inputSchema: { type: "object", properties: {}, additionalProperties: false } },
+  { name: "binance_perp", description: "Read Binance Futures or simulate orders with dry_run or paper. Requires binance_perp permission. Live orders are unsupported.", inputSchema: z.toJSONSchema(hostedBinanceArgs, { io: "input" }) },
 ] as const;

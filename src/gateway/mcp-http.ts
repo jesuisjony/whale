@@ -125,7 +125,7 @@ export function registerMcpRoutes(app: FastifyInstance, deps: { config: GatewayC
     if (wallet.status === "frozen") return frozenResult(config, body.id, wallet.id);
     const name = typeof params.name === "string" ? params.name : "";
     try {
-      const outcome = await callHostedTool({ pool, agent, wallet, executor: deps.executor, ...(deps.fetch402 ? { fetch402: deps.fetch402 } : {}) }, name, params.arguments ?? {});
+      const outcome = await callHostedTool({ pool, agent, wallet, executor: deps.executor, ...(deps.fetch402 ? { fetch402: deps.fetch402 } : {}) }, name, params.arguments === undefined ? {} : params.arguments);
       const text = outcome.ok ? JSON.stringify(outcome.value) : outcome.error;
       return { jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text }], isError: !outcome.ok } };
     } catch (error) {

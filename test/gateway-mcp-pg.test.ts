@@ -9,7 +9,7 @@ import { createAgent } from "../src/gateway/agents.js";
 import { buildGateway } from "../src/gateway/app.js";
 import type { ExecutorClient } from "../src/gateway/executor-client.js";
 import { createWallet } from "../src/gateway/wallets.js";
-import type { HostedRequest } from "../src/hosted-commands.js";
+import { hostedRequestSchema, type HostedRequest } from "../src/hosted-commands.js";
 import { buildApp } from "../src/http.js";
 import { closeSpendPools } from "../src/spend.js";
 import { gatewayConfig, ORIGIN, signedInAccount } from "./gateway-fixtures.js";
@@ -71,7 +71,7 @@ async function harness(options: { approvalAboveUsd?: number | null; execute?: Ex
   const rpc = (body: unknown, headers: Record<string, string> = {}, remoteAddress = "127.0.0.1") =>
     app.inject({ method: "POST", url: "/mcp", remoteAddress, headers: { authorization: `Bearer ${apiKey}`, accept: "application/json, text/event-stream", ...headers }, payload: body as Record<string, unknown> });
   const call = async (name: string, args: Record<string, unknown>) => (await rpc({ jsonrpc: "2.0", id: 7, method: "tools/call", params: { name, arguments: args } })).json().result;
-  return { app, pool, user, sent, rpc, call, agentId, accountId, apiKey, drop: async () => (await app.close(), await drop()) };
+  return { app, pool, user, sent, rpc, call, agentId, accountId, walletId, apiKey, drop: async () => (await app.close(), await drop()) };
 }
 
 test("MCP over HTTP authenticates the agent, negotiates the version, and refuses foreign origins", { skip: !TEST_DATABASE_URL }, async () => {
@@ -98,7 +98,7 @@ test("MCP over HTTP authenticates the agent, negotiates the version, and refuses
     }
     assert.equal((await rpc({ jsonrpc: "2.0", id: 2, method: "resources/list" })).json().error.code, -32601);
     const tools = (await rpc({ jsonrpc: "2.0", id: 3, method: "tools/list" })).json().result.tools.map((tool: { name: string }) => tool.name);
-    assert.deepEqual(tools, ["wallet_status", "deposit_address", "balance", "quote", "swap", "transfer", "bridge", "network_costs", "x402_quote", "pending_requests", "cancel_request", "set_limits"]);
+    assert.deepEqual(tools, ["wallet_status", "deposit_address", "balance", "quote", "swap", "transfer", "bridge", "network_costs", "x402_quote", "pending_requests", "cancel_request", "set_limits", "verify_tx", "portfolio", "perp_positions", "binance_perp"]);
     assert.equal((await app.inject({ method: "GET", url: "/mcp" })).statusCode, 405);
   } finally {
     await drop();
@@ -161,7 +161,7 @@ test("hosted tools stay inside the agent's limits and the wallet policy before r
   try {
     const status = JSON.parse((await call("wallet_status", {})).content[0].text);
     assert.equal(status.mode, "dry_run");
-    assert.deepEqual(status.supportedModes, { swap: ["dry_run", "paper"], transfer: ["dry_run"], bridge: ["dry_run"] });
+    assert.deepEqual(status.supportedModes, { swap: ["dry_run", "paper"], transfer: ["dry_run"], bridge: ["dry_run"], binance_perp: ["dry_run", "paper"] });
     assert.deepEqual(status.limits.chains, ["base"]);
     assert.equal(JSON.parse((await call("deposit_address", { chain: "base" })).content[0].text).address, OWN);
 
@@ -419,5 +419,72 @@ test("manual mode holds small requests and still refuses over-cap requests", { s
     assert.equal(sent.length, 0);
   } finally {
     await drop();
+  }
+});
+
+test("hosted bot tools authenticate, scope provider calls and audit without recording inputs", { skip: !TEST_DATABASE_URL }, async (t) => {
+  const { pool, sent, rpc, call, walletId, agentId, drop } = await harness({
+    execute: async (payload) => hostedRequestSchema.parse(payload).command,
+  });
+  t.after(drop);
+  const verify = { chainKey: "base", tx: "0x" + "a".repeat(64) };
+  const order = { action: "order", symbol: "SOLUSDT", side: "SELL", type: "MARKET", reduceOnly: false, newClientOrderId: "lee-open", notionalUsd: 250 };
+  for (const name of ["verify_tx", "portfolio", "perp_positions", "binance_perp"]) {
+    const request = { jsonrpc: "2.0", method: "tools/call", id: 1, params: { name, arguments: {} } };
+    assert.equal((await rpc(request, { authorization: "Bearer invalid" })).statusCode, 401);
+    assert.equal((await call(name, { walletId })).isError, true);
+  }
+  assert.equal((await call("verify_tx", { ...verify, chainKey: "ethereum" })).isError, true);
+  assert.equal((await call("verify_tx", { ...verify, address: COLD })).isError, true);
+  assert.equal((await call("perp_positions", {})).isError, true);
+  assert.equal((await call("binance_perp", order)).isError, true);
+  assert.equal(sent.length, 0);
+  const value = async (name: string, args: Record<string, unknown>) => {
+    const result = await call(name, args);
+    assert.equal(result.isError, false, result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  };
+  assert.deepEqual(await value("verify_tx", verify), { kind: "verify_tx", input: { ...verify, address: OWN } });
+  assert.deepEqual(await value("portfolio", {}), { kind: "portfolio", accounts: [{ chainKey: "base", address: OWN }] });
+  await pool.query("UPDATE agents SET limits = limits || $2::jsonb WHERE id = $1", [agentId, { chains: ["hyperevm"], actions: ["binance_perp"] }]);
+  assert.equal((await call("portfolio", {})).isError, true);
+  assert.equal((await call("binance_perp", order)).isError, true);
+  await pool.query("UPDATE policies SET document = document || $2::jsonb WHERE wallet_id = $1", [walletId, { actions: ["binance_perp"] }]);
+  assert.deepEqual(await value("perp_positions", {}), { kind: "perp_positions", address: OWN });
+  assert.equal((await call("binance_perp", { ...order, mode: "live" })).isError, true);
+  for (const mode of ["dry_run", "paper"]) {
+    const result = await value("binance_perp", mode === "paper" ? { ...order, mode } : order);
+    assert.partialDeepStrictEqual(result.input, { ...order, mode });
+  }
+  assert.ok(sent.every((entry) => entry.walletId === walletId && entry.agentId === agentId && !entry.issuedAt));
+  const events = await pool.query("SELECT action, detail FROM audit_events WHERE agent_id = $1 AND action IN ('mcp.called', 'mcp.denied')", [agentId]);
+  assert.equal(events.rows.filter((row) => row.action === "mcp.called").length, 5);
+  assert.equal(events.rows.filter((row) => row.action === "mcp.denied").length, 11);
+  assert.ok(events.rows.every((row) => Object.keys(row.detail).join() === "tool"));
+});
+
+test("unconfigured hosted providers skip through the executor without signing", { skip: !TEST_DATABASE_URL }, async (t) => {
+  const token = randomKey();
+  const executor = await buildApp({ authTokens: [randomKey()], logger: false });
+  registerHostedRoutes(executor, { token });
+  t.after(() => executor.close());
+  const { pool, walletId, agentId, call, drop } = await harness({
+    execute: async (payload) => {
+      const response = await executor.inject({ method: "POST", url: "/hosted/commands", headers: { authorization: `Bearer ${token}` }, payload });
+      assert.equal(response.statusCode, 200);
+      return response.json();
+    },
+  });
+  t.after(drop);
+  await pool.query("DELETE FROM wallet_addresses WHERE wallet_id = $1", [walletId]);
+  const scope = { chains: ["hyperevm"], actions: ["binance_perp"] };
+  await pool.query("UPDATE agents SET limits = limits || $2::jsonb WHERE id = $1", [agentId, scope]);
+  await pool.query("UPDATE policies SET document = document || $2::jsonb WHERE wallet_id = $1", [walletId, scope]);
+  for (const name of ["perp_positions", "binance_perp"]) {
+    const result = await call(name, name === "binance_perp" ? { action: "position_mode" } : {});
+    assert.equal(result.isError, false);
+    const body = JSON.parse(result.content[0].text);
+    assert.equal(body.status, "skipped");
+    assert.match(body.reason, /configured/);
   }
 });

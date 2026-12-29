@@ -20,6 +20,7 @@ export function agentScope(policy: Policy, limits: Limits): Scope {
   else cannot.push("Transfer");
   if (actions.includes("bridge")) can.push(`Bridge on ${where}, ${caps}, only to the wallet's ${policy.destinations.length} saved destination${policy.destinations.length === 1 ? "" : "s"}${tokens}`);
   else cannot.push("Bridge");
+  if (actions.includes("binance_perp") && chains.length) can.push("Read Binance Futures account data and simulate orders");
   if (policy.approvalAboveUsd === 0) can.push("Ask you for passkey approval on every eligible send");
   else if (policy.approvalAboveUsd !== null) can.push(`Ask you to approve with your passkey any send above ${usd(policy.approvalAboveUsd)}`);
   cannot.push(
