@@ -1,4 +1,5 @@
 import type { FastifyInstance } from "fastify";
+import { HOSTED_CHAINS } from "./gateway/policy.js";
 import { guardFor } from "./aggregators.js";
 import type { ExecutionReport, SwapIntent, TxRecord } from "./domain.js";
 import { configSecrets, drainTimeoutMs, loadConfig, publicConfig, type AppConfig } from "./config.js";
@@ -175,7 +176,11 @@ export async function createExecutorApp(
     return report;
   });
   const hostedToken = hostedServiceToken(process.env, config.executorAuthTokens);
-  if (hostedToken) registerHostedRoutes(app, { token: hostedToken, databaseUrl: config.databaseUrl });
+  if (hostedToken) {
+    const missing = HOSTED_CHAINS.filter((key) => !config.rpcByChainKey[key]);
+    if (missing.length) app.log.warn({ chains: missing }, "Hosted chains lack a balance RPC");
+    registerHostedRoutes(app, { token: hostedToken, databaseUrl: config.databaseUrl });
+  }
   void holdings;
   void fetchImpl;
   app.post("/rebalance", guard, async (request, reply) => {

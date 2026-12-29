@@ -49,8 +49,9 @@ async function readChain(chainKey: string, address: string | null, read: Portfol
   }
   const [native, ...rest] = result.holdings;
   if (!native?.native) return failed(chainKey, result.reason ?? `the ${chainKey} RPC did not return a balance`);
-  if (rest.some((token) => !addressFitsChain(chainKey, token.symbol))) return failed(chainKey, `the ${chainKey} RPC returned a token that is not a mint address`);
-  return { chainKey, status: "read", address, native, tokens: rest.map((token) => ({ ...token, address: token.symbol })) };
+  const tokens = rest.map((token) => ({ ...token, address: token.tokenAddress ?? token.symbol }));
+  if (tokens.some((token) => !addressFitsChain(chainKey, token.address))) return failed(chainKey, `the ${chainKey} RPC returned a token that is not a mint address`);
+  return { chainKey, status: "read", address, native, tokens };
 }
 
 async function readBitcoin(read: NonNullable<PortfolioReaders["bitcoin"]>): Promise<ChainHoldings> {

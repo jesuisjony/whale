@@ -37,26 +37,32 @@ function Address({ family, address }: Wallet["addresses"][number]) {
 }
 
 function Assets({ walletId }: { walletId: string }) {
-  const [result, setResult] = useState<"loading" | "unavailable" | NetworkBalance[]>("loading");
+  const [result, setResult] = useState<NetworkBalance[] | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let current = true;
     api<{ networks: NetworkBalance[] }>(`/api/wallets/${walletId}/balance`)
-      .then(({ networks }) => { if (current) setResult(networks.length ? networks : "unavailable"); })
-      .catch(() => { if (current) setResult("unavailable"); });
+      .then(({ networks }) => { if (current) setResult(networks); })
+      .catch(() => { if (current) setResult([]); });
     return () => { current = false; };
-  }, [walletId]);
+  }, [walletId, attempt]);
 
-  if (result === "loading") return <p role="status">Loading balances…</p>;
-  if (result === "unavailable") return <p role="status">Balances unavailable. Try again later.</p>;
-  const { assets, unavailable } = assetRows(result);
+  if (!result) return <p role="status">Loading balances…</p>;
+  const retry = <button onClick={() => {
+    setResult(null);
+    setAttempt(count => count + 1);
+  }}>Retry</button>;
+  const rows = assetRows(result);
+  if (!rows) return <p role="status">Balances unavailable. {retry}</p>;
+  const { assets, unavailable } = rows;
   return <>
-    {unavailable.length > 0 && <p role="status">Balances unavailable for {unavailable.join(", ")}.</p>}
-    {!assets.length && !unavailable.length && <p>No assets yet. Funding is optional during the hosted beta.</p>}
+    <strong>{assets.length ? `${assets.length} ${assets.length === 1 ? "asset" : "assets"}` : "Balance: 0"}</strong>
     {assets.length > 0 && <table className="assets">
       <thead><tr><th>Network</th><th>Token</th><th>Balance</th></tr></thead>
       <tbody>{assets.map(({ chain, symbol, amount }, index) =>
         <tr key={index}><td><Network chain={chain} /></td><td>{symbol}</td><td>{amount}</td></tr>)}</tbody>
     </table>}
+    {unavailable.length > 0 && <p className="muted" role="status">Balances unavailable for {unavailable.join(", ")}. {retry}</p>}
   </>;
 }
 
@@ -65,7 +71,7 @@ export function WalletOverview({ wallet }: { wallet: Wallet }) {
     <section className="card stack">
       <h2>Assets</h2>
       {wallet.addresses.length ? <>
-        <span className="muted">Native assets on EVM networks and Solana, plus Solana SPL tokens.</span>
+        <span className="muted">Native assets, supported ERC-20 tokens and Solana SPL tokens.</span>
         <Assets key={wallet.id} walletId={wallet.id} />
       </> : <p>Finish setup to see balances. Funding is optional during the hosted beta.</p>}
     </section>

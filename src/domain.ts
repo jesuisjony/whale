@@ -49,6 +49,7 @@ export type TokenRecord = {
 };
 
 export type Holding = {
+  tokenAddress?: string;
   symbol: string;
   address: string;
   amount: number;
