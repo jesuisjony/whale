@@ -217,7 +217,11 @@ async function main(): Promise<void> {
   if (!holdingsParsed.success) throw new Error("WALLET_HOLDINGS_JSON is invalid");
   const secrets = [...signerSecrets, ...configSecrets(config), process.env.HOSTED_SERVICE_TOKEN?.trim() ?? ""].filter((item) => item.length >= 8);
   const logger = createLogger(secrets);
-  const releaseLock = config.databaseUrl ? await acquireExecutorLock(config.databaseUrl, () => process.exit(1)) : null;
+  const releaseLock = config.databaseUrl
+    ? await acquireExecutorLock(config.databaseUrl, () => process.exit(1), {
+        onWait: () => logger.info({ executorLock: "waiting" }, "waiting for the previous executor to drain"),
+      })
+    : null;
   const state = createExecutorState();
   const reconcile = async () => {
     if (!config.databaseUrl) return;
@@ -249,9 +253,9 @@ async function main(): Promise<void> {
       clearInterval(priceTimer);
       if (reconcileTimer) clearInterval(reconcileTimer);
       zeroLoadedSecrets();
+      await releaseLock?.();
       await closeSpendPools();
       await closeWithdrawPools();
-      await releaseLock?.();
     }).then((idle) => process.exit(idle ? 0 : 1));
   };
   process.once("SIGINT", stop);

@@ -14,7 +14,9 @@ Railway injects `PORT`.
 
 ## Data
 
-Attach Postgres when you later enable live mode. Use the private network URL. The executor writes the spend journal only in live mode. When `DATABASE_URL` is set, the executor takes a Postgres advisory lock at boot, so a second replica refuses to start.
+Attach Postgres when you later enable live mode. Use the private network URL. The executor writes the spend journal only in live mode. When `DATABASE_URL` is set, the executor must acquire a Postgres advisory lock before serving requests.
+
+During a rollout, the replacement logs once while it waits for the previous executor to drain. It retries every second and exits if the lock stays busy for 25 seconds. Set `EXECUTOR_LOCK_RETRY_MS` and `EXECUTOR_LOCK_TIMEOUT_MS` to positive whole milliseconds to change the interval and wait limit. Leave time for startup before the health check deadline. The previous executor must receive `SIGTERM` or `SIGINT` before the replacement can become healthy.
 
 ## Secrets
 
