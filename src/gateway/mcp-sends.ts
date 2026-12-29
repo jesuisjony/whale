@@ -1,6 +1,6 @@
 import type pg from "pg";
 import { z } from "zod";
-import { QUOTE_ASSETS, quoteAssetOf, type QuoteAsset } from "../chains.js";
+import { bridgeAsset, QUOTE_ASSETS, quoteAssetOf, type QuoteAsset } from "../chains.js";
 import { audit, inTransaction } from "./accounts.js";
 import type { AgentContext } from "./agents.js";
 import { approvalFor, requestApproval } from "./approvals.js";
@@ -32,20 +32,19 @@ async function quotedUsd(executor: ExecutorClient, agent: AgentContext, chainKey
 }
 
 async function sendUsd(executor: ExecutorClient, agent: AgentContext, command: Send, taker: string | null): Promise<number | null> {
-  if (command.kind === "bridge") {
-    const asset = QUOTE_ASSETS[command.fromChainKey]?.find((entry) => entry.symbol === command.asset);
-    return asset ? Number(BigInt(command.amount)) / 10 ** asset.decimals : null;
-  }
-  const [token, amount] = command.kind === "swap" ? [command.sellToken, command.sellAmount] : [command.token, command.amount];
-  const asset = quoteAssetOf(QUOTE_ASSETS, command.chainKey, token);
+  const chainKey = command.kind === "bridge" ? command.fromChainKey : command.chainKey;
+  const token = command.kind === "bridge" ? bridgeAsset(QUOTE_ASSETS, chainKey, command.asset)?.address : command.kind === "swap" ? command.sellToken : command.token;
+  if (!token) return null;
+  const amount = command.kind === "swap" ? command.sellAmount : command.amount;
+  const asset = quoteAssetOf(QUOTE_ASSETS, chainKey, token);
   if (asset && DOLLAR_TOKENS.has(asset.symbol)) return Number(BigInt(amount)) / 10 ** asset.decimals;
-  const dollar = QUOTE_ASSETS[command.chainKey]?.find((entry) => DOLLAR_TOKENS.has(entry.symbol));
+  const dollar = QUOTE_ASSETS[chainKey]?.find((entry) => DOLLAR_TOKENS.has(entry.symbol));
   if (!dollar) return null;
   const whole = BigInt(amount);
   const probe = whole / PROBE_SHARE;
   const [full, sample] = await Promise.all([
-    quotedUsd(executor, agent, command.chainKey, token, whole, dollar, taker),
-    probe > 0n ? quotedUsd(executor, agent, command.chainKey, token, probe, dollar, taker) : null,
+    quotedUsd(executor, agent, chainKey, token, whole, dollar, taker),
+    probe > 0n ? quotedUsd(executor, agent, chainKey, token, probe, dollar, taker) : null,
   ]);
   const estimates = [full, sample === null ? null : (sample * Number(whole)) / Number(probe)].filter((value): value is number => value !== null);
   return estimates.length === 0 ? null : Math.max(...estimates);

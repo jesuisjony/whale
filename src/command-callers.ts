@@ -12,7 +12,7 @@ import { DelayedTransfer } from "./spot-outcome.js";
 import { readPerpAccount } from "./perp-state.js";
 import { readPortfolio, type PortfolioResult } from "./portfolio.js";
 import type { PriceOf } from "./prices.js";
-import { chainAddresses, type BridgePolicy } from "./rebalance.js";
+import { bridgeLimits, chainAddresses, type BridgePolicy } from "./rebalance.js";
 import { redactError, urlSecretForms } from "./redact.js";
 import { evmReadClient, solanaConnection } from "./rpc.js";
 import { NATIVE_ADDRESS } from "./broadcast/shared.js";
@@ -205,23 +205,19 @@ async function postIntent(env: NodeJS.ProcessEnv, intent: SwapIntent): Promise<E
   return (await response.json()) as ExecutionReport;
 }
 
-export function bridgePolicy(env: NodeJS.ProcessEnv, config: AppConfig, extraSenders: readonly string[] = []): BridgePolicy {
+export function bridgePolicy(env: NodeJS.ProcessEnv, config: AppConfig, extraSenders: readonly string[] = [], fetchImpl: typeof fetch = fetch): BridgePolicy {
   const hotWallets = [...extraSenders, env.TURNKEY_EVM_ADDRESS, env.TURNKEY_SOLANA_ADDRESS].flatMap((address) => (address?.trim() ? [address.trim()] : []));
   return {
-    enabledChainKeys: config.enabledChainKeys,
+    ...bridgeLimits(config, fetchImpl),
     allowlist: chainAddresses(config.enabledChainKeys, config.withdrawAllowlist),
     senders: chainAddresses(config.enabledChainKeys, hotWallets),
-    assets: config.quoteAssets,
-    maxBridgeUsd: config.maxBridgeUsd,
-    maxFeeBps: config.maxBridgeFeeBps,
-    dailyBridgeCap: config.dailyBridgeUsdCap,
   };
 }
 
 export function commandDeps(env: NodeJS.ProcessEnv, command: WalletCommand, fetchImpl: typeof fetch = fetch): CommandDeps {
   if (command.kind === "bridge") {
     const config = loadConfig(env);
-    return { bridge: { policy: bridgePolicy(env, config), quotes: (route) => fetchBridgeQuotes(config, route, fetchImpl) } };
+    return { bridge: { policy: bridgePolicy(env, config, [], fetchImpl), quotes: (route) => fetchBridgeQuotes(config, route, fetchImpl, "plan") } };
   }
   if (command.kind === "quote") return { quote: (item) => quoteWithHop(env, item) };
   if (command.kind === "bitcoin_wallet") return { readBitcoinWallet: () => readBitcoinWallet(env) };

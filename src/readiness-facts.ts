@@ -4,12 +4,12 @@ import { viemBridgeReads } from "./bridge/execute.js";
 import { BRIDGE_SCOPE } from "./bridge/spend.js";
 import { defaultIo, digits, NATIVE_ADDRESS, rpcsFor } from "./broadcast/shared.js";
 import { capsPath, capsReport, readCaps, withCaps } from "./caps.js";
-import { chainByKey, quoteAssetOf } from "./chains.js";
+import { addressKey, chainByKey } from "./chains.js";
 import type { Asset } from "./commands.js";
 import { loadEnvConfig, withdrawListed, type AppConfig } from "./config.js";
 import type { PriceOf } from "./prices.js";
 import { assess, verdict, type CapLimit, type CapName, type ChainBlock, type Readiness, type ReadinessFacts, type ReadinessRequest, type WalletFacts } from "./readiness.js";
-import { chainAddresses, listed, USD_STABLES } from "./rebalance.js";
+import { bridgeValuation, chainAddresses, listed } from "./rebalance.js";
 import { sellBaseUnits } from "./routing.js";
 import { firstOk, solanaConnection } from "./rpc.js";
 import { routersForChain, WSOL_MINT } from "./signing-policy.js";
@@ -77,14 +77,20 @@ function spendRows(file: string): Map<string, SpendRow> {
   }
 }
 
-type Priced = { decimals: number; usd: number | null };
+type Priced = { decimals: number; usd: number | null; missingDestinationPrice?: string };
 
 async function priced(request: ReadinessRequest, config: AppConfig, read: ReadinessReaders, native: boolean): Promise<Priced> {
   const { chain, asset, amount, toChain } = request;
   if (toChain) {
-    const sell = quoteAssetOf(config.quoteAssets, chain.key, asset.address);
-    if (!sell || !USD_STABLES.has(sell.symbol) || !config.quoteAssets[toChain.key]?.some((item) => item.symbol === sell.symbol)) throw new Error(`a bridge moves USDC or USDT listed as a quote asset on both ${chain.key} and ${toChain.key}`);
-    return { decimals: sell.decimals, usd: Number(amount) / 10 ** sell.decimals };
+    const value = await bridgeValuation(
+      { fromChainKey: chain.key, destination: { chainKey: toChain.key, address: request.to ?? "" }, asset: asset.symbol, toAsset: request.toAsset, amount: amount.toString() },
+      { assets: config.quoteAssets, prices: (assets) => read.prices(config, assets) },
+    );
+    if (value.error !== undefined) throw new Error(value.error);
+    const { sell, buy, amountInUsd, buyPriceUsd } = value;
+    const validSource = native ? sell.symbol === "ETH" : addressKey(chain.key, sell.address) === addressKey(chain.key, asset.address);
+    if (chain.chain.kind !== "evm" || !validSource) throw new Error("invalid bridge source");
+    return { decimals: sell.decimals, usd: amountInUsd, missingDestinationPrice: buy.symbol !== sell.symbol && buyPriceUsd === null ? buy.symbol : undefined };
   }
   const decimals = native ? (chain.chain.kind === "solana" ? 9 : 18) : await checkedDecimals(asset.symbol, asset.decimals, () => read.decimals(chain.key, asset.address));
   if (typeof decimals === "string") throw new Error(decimals);
@@ -151,7 +157,7 @@ export async function readiness(env: NodeJS.ProcessEnv, request: ReadinessReques
   const { chain, toChain, asset } = request;
   const native = isNativeAsset({ chainKey: chain.key, address: asset.address });
   const setup = signerSetup(env);
-  const { decimals, usd } = await priced(request, config, read, native);
+  const { decimals, usd, missingDestinationPrice } = await priced(request, config, read, native);
   const spendFile = setup !== null && setup !== "unreadable" && !(config.live && config.databaseUrl) ? setup.spendFile : undefined;
   const spent = spendTotals(spendFile ? spendRows(spendFile) : new Map(), spendDay(new Date(), config.spendTimezone), BRIDGE_SCOPE, chain.key);
   const blockedChains = [chain, ...(toChain ? [toChain] : [])].flatMap((spec, index) => {
@@ -176,6 +182,7 @@ export async function readiness(env: NodeJS.ProcessEnv, request: ReadinessReques
     blockedChains,
     destination: destinationOf(config, request),
     usd,
+    missingDestinationPrice,
     caps: capLimits(capsReport(envConfig, stored, path), request, spent),
     quote,
   };

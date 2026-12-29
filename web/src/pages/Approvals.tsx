@@ -21,7 +21,7 @@ type Approval = {
 function summary(approval: Approval): string {
   const command = approval.command;
   if (approval.kind === "transfer") return `Send ${String(command.amount)} of ${String(command.token)} on ${String(command.chainKey)} to ${String(command.to)}`;
-  if (approval.kind === "bridge") return `Bridge ${String(command.amount)} of ${String(command.asset)} from ${String(command.fromChainKey)} to ${String(command.toChainKey)} (${String(command.to)})`;
+  if (approval.kind === "bridge") return `Bridge ${String(command.amount)} of ${String(command.asset)} from ${String(command.fromChainKey)} for ${String(command.toAsset ?? command.asset)} on ${String(command.toChainKey)} (${String(command.to)})`;
   return `Swap ${String(command.sellAmount)} of ${String(command.sellToken)} for ${String(command.buyToken)} on ${String(command.chainKey)}`;
 }
 

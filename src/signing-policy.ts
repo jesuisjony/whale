@@ -1,5 +1,5 @@
 import { PublicKey } from "@solana/web3.js";
-import { decodeFunctionData, erc20Abi, type Hex } from "viem";
+import { decodeFunctionData, erc20Abi, toFunctionSelector, type Hex } from "viem";
 import { nativeValueRefusal } from "./signing-policy/native-value.js";
 import { isAllowanceHolderExec, swapTerms, type SwapTerms } from "./signing-policy/swap-terms.js";
 import { bridgeSpenders, checkBridge } from "./signing-policy/bridge-terms.js";
@@ -20,6 +20,11 @@ const SOLANA_QUOTE_MINTS = [WSOL_MINT, "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyT
 
 export type EvmPurpose = "swap" | "approve" | "revoke" | "withdraw" | "bridge";
 export type EvmApproval = { token: string; amount: bigint };
+
+const RELAY_DEPOSITS = new Set([
+  toFunctionSelector("depositErc20(address,address,uint256,bytes32)"),
+  toFunctionSelector("depositNative(address,bytes32)"),
+]);
 
 const EXACT_APPROVAL_LIMIT = 2n ** 255n;
 
@@ -44,6 +49,7 @@ type EvmSigningInput = {
   recoveryTokens?: readonly string[];
   approval?: EvmApproval;
   charge?: EvmApproval;
+  minBridgeOutput?: bigint;
   bridgeChainIds?: readonly number[];
   maxBridgeFeeBps?: number;
 };
@@ -132,7 +138,8 @@ function checkEvmSigning(input: EvmSigningInput): void {
     return;
   }
   if (isAllowanceHolderExec(input.data)) throw new Error("0x exec does not call a Settler");
-  if (!input.allowOpaqueSwap) throw new Error("swap calldata does not name a checkable recipient");
+  if (RELAY_DEPOSITS.has(input.data.slice(0, 10).toLowerCase() as Hex)) throw new Error("Relay deposits are quote-only");
+  if (!input.allowOpaqueSwap || bridgeSpenders(input.chainId).some((item) => item.toLowerCase() === to)) throw new Error("swap calldata does not name a checkable recipient");
 }
 
 // AllowanceHolder.exec lends the sold-token allowance to `operator` for one call into `target`, so both must be a pinned Settler.

@@ -1,11 +1,11 @@
 import { z } from "zod";
-import { NATIVE_SELL } from "./broadcast.js";
+import { NATIVE_SELL } from "./signing-policy/native-value.js";
 import { addressKey, chainByKey, dexscreenerSlugMap } from "./chains.js";
 import type { Asset } from "./commands.js";
 import type { AppConfig } from "./config.js";
 import type { Holding } from "./domain.js";
 import { coingeckoLoader, createPriceCache, pricedHoldings, type PriceOf } from "./prices.js";
-import { WSOL_MINT } from "./signing-policy.js";
+import { WSOL_MINT } from "./signing-policy/constants.js";
 import { withTimeout } from "./timeout.js";
 import { readVendorText, vendorResponse } from "./vendor-fetch.js";
 
@@ -20,11 +20,11 @@ export function holdingOf(asset: Asset): Holding {
 
 const dexPairs = z.array(z.object({ baseToken: z.object({ address: z.string() }).loose(), priceUsd: z.string().optional(), liquidity: z.object({ usd: z.number().optional() }).loose().optional() }).loose());
 
-async function dexscreenerPrice(config: AppConfig, asset: Asset): Promise<number | null> {
+async function dexscreenerPrice(config: AppConfig, asset: Asset, fetchImpl: typeof fetch): Promise<number | null> {
   const slug = [...dexscreenerSlugMap(config.dexscreenerSlugOverrides)].find(([, chainKey]) => chainKey === asset.chainKey)?.[0];
   if (!slug) return null;
   const pairs = await withTimeout(config.priceTimeoutMs, async (signal) => {
-    const response = await vendorResponse(fetch, `${config.dexscreenerBase.replace(/\/$/, "")}/token-pairs/v1/${encodeURIComponent(slug)}/${encodeURIComponent(asset.address)}`, { signal });
+    const response = await vendorResponse(fetchImpl, `${config.dexscreenerBase.replace(/\/$/, "")}/token-pairs/v1/${encodeURIComponent(slug)}/${encodeURIComponent(asset.address)}`, { signal });
     return response.ok ? dexPairs.parse(JSON.parse(await readVendorText(response))) : [];
   }).catch(() => []);
   const own = addressKey(asset.chainKey, asset.address);
@@ -33,12 +33,12 @@ async function dexscreenerPrice(config: AppConfig, asset: Asset): Promise<number
   return Number.isFinite(usd) && usd > 0 ? usd : null;
 }
 
-export async function usdPrices(config: AppConfig, assets: readonly Asset[]): Promise<PriceOf> {
-  const prices = createPriceCache(coingeckoLoader(config, pricedHoldings(assets.map(holdingOf), config.enabledChainKeys)), config.priceMaxAgeMs);
+export async function usdPrices(config: AppConfig, assets: readonly Asset[], fetchImpl: typeof fetch = fetch): Promise<PriceOf> {
+  const prices = createPriceCache(coingeckoLoader(config, pricedHoldings(assets.map(holdingOf), config.enabledChainKeys), fetchImpl), config.priceMaxAgeMs);
   await prices.refresh().catch(() => undefined);
   const fallback = new Map<string, number | null>();
   for (const asset of assets) {
-    if (prices.priceOf(holdingOf(asset)) === null && !isNativeAsset(asset)) fallback.set(addressKey(asset.chainKey, asset.address), await dexscreenerPrice(config, asset));
+    if (prices.priceOf(holdingOf(asset)) === null && !isNativeAsset(asset)) fallback.set(addressKey(asset.chainKey, asset.address), await dexscreenerPrice(config, asset, fetchImpl));
   }
   return (holding) => prices.priceOf(holding) ?? (holding.chainKey ? (fallback.get(addressKey(holding.chainKey, holding.address)) ?? null) : null);
 }

@@ -7,7 +7,8 @@ import type { AppConfig } from "./config.js";
 import type { TxRecord } from "./domain.js";
 import { perTxRefusal } from "./caps.js";
 import type { TransactionSigner } from "./managed-signer.js";
-import { bridgeRoute, chainAddresses, planRebalance, type BridgeQuote, type BridgeRoute } from "./rebalance.js";
+import type { PriceOf } from "./prices.js";
+import { bridgeLimits, bridgeRoute, chainAddresses, isExecutableBridge, planRebalance, type BridgeQuote, type BridgeRoute } from "./rebalance.js";
 import { bridgeNeedsSigner, liveBridgeSchema, type LiveBridge } from "./schemas.js";
 import { screenToken } from "./screening.js";
 import type { SpendJournal } from "./spend.js";
@@ -34,12 +35,12 @@ export type BridgeRunner = {
 export type LiveBridgeEnv = {
   config: AppConfig;
   owner: string;
+  reservedUsd?: number;
+  priceOf?: PriceOf;
   tierFor: ((chainKey: string) => SupportTier) | undefined;
   jobs: SignerJobRecord[];
   runner: BridgeRunner;
 };
-
-const EXECUTABLE = new Set(["lifi", "across"]);
 
 export async function liveBridge(env: LiveBridgeEnv, command: LiveBridge): Promise<LiveBridgeResult> {
   const { config, jobs } = env;
@@ -50,20 +51,17 @@ export async function liveBridge(env: LiveBridgeEnv, command: LiveBridge): Promi
   }
   const allowlist = chainAddresses(config.enabledChainKeys, config.withdrawAllowlist);
   const policy = {
-    enabledChainKeys: config.enabledChainKeys,
+    ...bridgeLimits(config, fetch, env.priceOf),
     allowlist,
     senders: chainAddresses(config.enabledChainKeys, [env.owner]),
-    assets: config.quoteAssets,
-    maxBridgeUsd: config.maxBridgeUsd,
-    maxFeeBps: config.maxBridgeFeeBps,
-    dailyBridgeCap: config.dailyBridgeUsdCap,
   };
-  const resolved = bridgeRoute(command, policy);
+  const resolved = await bridgeRoute(command, policy);
   if (resolved.kind === "refused") return skip(resolved.reason);
   const { route } = resolved;
+  if (env.reservedUsd !== undefined && route.amountInUsd > env.reservedUsd) return skip("bridge exceeds the reservation");
   const overTrade = perTxRefusal(config, command.fromChainKey, route.amountInUsd);
   if (overTrade) return skip(overTrade);
-  const quotes = (await env.runner.quotes(route)).filter((quote) => EXECUTABLE.has(quote.provider));
+  const quotes = (await env.runner.quotes(route)).filter((quote) => quote.executable && isExecutableBridge(quote.provider));
   const plan = planRebalance({ quotes, maxBridgeUsd: config.maxBridgeUsd, maxFeeBps: config.maxBridgeFeeBps, spentBridgeUsd: 0, dailyBridgeCap: config.dailyBridgeUsdCap, ownAddresses: allowlist, allowlist });
   if (plan.kind === "skip") return skip(quotes.length === 0 ? "no LI.FI or Across route. Relay is quote-only" : plan.reason);
   const result = await env.runner.execute({ idempotencyKey: command.idempotencyKey, route, provider: plan.quote.provider });

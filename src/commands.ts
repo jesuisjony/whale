@@ -211,7 +211,7 @@ export async function run(command: WalletCommand, deps: CommandDeps = {}): Promi
     const skip = (reason: string): WalletResult => ({ kind: "bridge", plan: { kind: "skip", reason, quote: null }, quotes: [] });
     if (!deps.bridge) return skip("no bridge route provider");
     const { policy } = deps.bridge;
-    const resolved = bridgeRoute(command, policy);
+    const resolved = await bridgeRoute(command, policy);
     if (resolved.kind === "refused") return skip(resolved.reason);
     const quotes = [...(await deps.bridge.quotes(resolved.route))].sort((a, b) => a.feeUsd - b.feeUsd);
     const plan = planRebalance({

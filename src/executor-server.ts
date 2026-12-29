@@ -194,6 +194,8 @@ export async function createExecutorApp(
     if (!parsed.success) return reply.code(400).send({ error: "invalid request" });
     return planRebalance({
       quotes: parsed.data.quotes,
+      asset: parsed.data.asset,
+      toAsset: parsed.data.toAsset,
       maxBridgeUsd: config.maxBridgeUsd,
       maxFeeBps: config.maxBridgeFeeBps,
       spentBridgeUsd: parsed.data.spentBridgeUsd,

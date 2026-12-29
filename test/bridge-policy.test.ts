@@ -1,10 +1,12 @@
+import bs58 from "bs58";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { decodeFunctionData, encodeFunctionData, erc20Abi, pad, parseAbi, type Hex } from "viem";
+import { decodeFunctionData, encodeFunctionData, erc20Abi, pad, parseAbi, zeroAddress, zeroHash, type Hex } from "viem";
 import { assertEvmSigning } from "../src/signing-policy.js";
-import { ACROSS_SPOKE_POOL_ABI, BRIDGE_CONTRACTS, LIFI_ACROSS_ABI, bridgeTerms, openAcrossDeposit } from "../src/signing-policy/bridge-terms.js";
-import { BRIDGE_TOKENS } from "../src/signing-policy/bridge-tokens.js";
+import { ACROSS_SPOKE_POOL_ABI, BRIDGE_CONTRACTS, LIFI_ACROSS_ABI, LIFI_MAYAN_ABI, bridgeTerms, openAcrossDeposit } from "../src/signing-policy/bridge-terms.js";
+import { mayanCall } from "./bridge-mayan.js";
+import { BRIDGE_TOKENS, SOLANA_CHAIN_ID } from "../src/signing-policy/bridge-tokens.js";
 
 type Fixture = { route: { fromChainId: number; toChainId: number; sell: string; amount: string; from: string; recipient: string }; tx: { to: Hex; data: Hex; value: string } };
 type RelayFixture = { steps: { id: string; txs: { to: Hex; data: Hex; value: string }[] }[] };
@@ -126,6 +128,7 @@ test("Relay stays quote-only because its deposit names no destination chain or r
   const deposit = relay.steps.find((step) => step.id === "deposit")?.txs[0];
   assert.ok(deposit);
   assert.equal(bridgeTerms(deposit.data), null);
+  assert.throws(sign(deposit, { purpose: "swap", allowOpaqueSwap: true, routers: [deposit.to] }), /Relay deposits are quote-only/);
   assert.throws(sign(deposit), /bridge calldata is not a call the signing policy decodes/);
 });
 
@@ -242,6 +245,79 @@ test("the TypeScript bridge token table and whale-signer's vector table are the 
   const vectors = JSON.parse(readFileSync(new URL("../../signer/vectors/bridge-tokens.json", import.meta.url), "utf8")) as { symbol: string; chainId: number; address: string; decimals: number }[];
   const table: Record<string, Record<number, { address: string; decimals: number }>> = {};
   for (const { symbol, chainId, address, decimals } of vectors) (table[symbol] ??= {})[chainId] = { address, decimals };
-  const typescript = Object.fromEntries(Object.entries(BRIDGE_TOKENS).map(([symbol, byChain]) => [symbol, Object.fromEntries(Object.entries(byChain).map(([chainId, token]) => [chainId, { address: token.address.toLowerCase(), decimals: token.decimals }]))]));
+  const typescript = Object.fromEntries(Object.entries(BRIDGE_TOKENS).map(([symbol, byChain]) => [symbol, Object.fromEntries(Object.entries(byChain).map(([chainId, token]) => [chainId, { address: token.address.startsWith("0x") ? token.address.toLowerCase() : token.address, decimals: token.decimals }]))]));
   assert.deepEqual(typescript, table);
+});
+
+test("Mayan requires the allowlisted Solana bytes in the facet and Swift order", () => {
+  const recipient = bs58.encode(new Uint8Array(32).fill(11));
+  const order = { owner: OWN, recipient, amount: 2_000_000n, destination: SOLANA_CHAIN_ID, output: 3_400_000n };
+  const config = { bridgeChainIds: [SOLANA_CHAIN_ID], withdrawAllowlist: [recipient], minBridgeOutput: order.output };
+  const tx = { to: lifi.tx.to, data: mayanCall(order) };
+  sign(tx, config)();
+  const limit = order.amount / 100n;
+  sign({ ...tx, data: mayanCall({ ...order, cancelFee: limit }) }, config)();
+  assert.throws(sign({ ...tx, data: mayanCall({ ...order, cancelFee: limit, refundFee: 1n }) }, config), /refund fees/);
+  assert.equal(bridgeTerms(tx.data)?.recipient, recipient);
+  assert.equal(bridgeTerms(tx.data)?.minOutput, order.output);
+  assert.throws(sign(tx, { ...config, withdrawAllowlist: [recipient.toLowerCase()] }), /bridge recipient/);
+  assert.throws(sign(tx, { ...config, bridgeChainIds: [1] }), /bridge destination chain/);
+  assert.throws(sign(tx, { ...config, minBridgeOutput: undefined }), /no priced minimum/);
+  assert.throws(sign(tx, { ...config, minBridgeOutput: order.output + 1n }), /required minimum/);
+  for (const edit of [
+    { trader: ATTACKER }, { nonEVMReceiver: word(ATTACKER) }, { nonEVMReceiver: zeroHash }, { wormholeId: 2 },
+    { tokenOut: word(ATTACKER) }, { inputAmount: 1n }, { protocol: ATTACKER as Hex }, { payload: "0x01" as Hex },
+  ]) {
+    assert.throws(sign({ ...tx, data: mayanCall({ ...order, ...edit }) }, config), /bridge calldata/);
+  }
+  assert.throws(sign({ ...tx, data: mayanCall({ ...order, trader: ATTACKER, refund: ATTACKER }) }, config), /bridge refund/);
+  const stable = { ...order, solanaUsdc: true, output: order.amount };
+  sign({ ...tx, data: mayanCall(stable) }, { ...config, minBridgeOutput: undefined })();
+  assert.throws(sign({ ...tx, data: mayanCall({ ...stable, output: 1n }) }, { ...config, minBridgeOutput: undefined }), /under the/);
+});
+
+test("Mayan swap-and-start binds the source fee, committed amount and Swift native minimum", () => {
+  const fee = decodeFunctionData({ abi: LIFI_ACROSS_ABI, data: swapAndStart.tx.data });
+  assert.equal(fee.functionName, "swapAndStartBridgeTokensViaAcrossV4");
+  const [base, swaps] = fee.args;
+  const output = 42n * 10n ** 10n;
+  const data = mayanCall({ destination: 137, owner: OWN, recipient: OWN, amount: base.minAmount, output });
+  const [bridge, mayan] = decodeFunctionData({ abi: [LIFI_MAYAN_ABI[0]], data }).args;
+  const make = (amount: bigint) => encodeFunctionData({
+    abi: [LIFI_MAYAN_ABI[1]], functionName: "swapAndStartBridgeTokensViaMayan",
+    args: [{ ...bridge, hasSourceSwaps: true }, swaps, { ...mayan, mayanAmountIn: amount }],
+  });
+  const tx = { to: lifi.tx.to, data: make(base.minAmount) };
+  sign(tx, { minBridgeOutput: output })();
+  assert.throws(sign(tx, { minBridgeOutput: output + 1n }), /required minimum/);
+  assert.throws(sign({ ...tx, data: make(base.minAmount - 1n) }, { minBridgeOutput: output }), /bridge calldata/);
+});
+
+test("Across uses exact native value and the wrapped ETH contracts on both chains", () => {
+  const amount = 10n ** 16n;
+  const config = { charge: { token: zeroAddress, amount }, maxValueWei: amount };
+  const destination = word(BRIDGE_TOKENS.WETH[42161].address);
+  const source = word(BRIDGE_TOKENS.WETH[8453].address);
+  const direct = acrossWith((args) => { args[2] = source; args[3] = destination; args[4] = amount; args[5] = amount; });
+  const via = (from: Hex, to: Hex) => lifiWith((bridge, data) => {
+    bridge.sendingAssetId = zeroAddress;
+    bridge.minAmount = amount;
+    data.sendingAssetId = from;
+    data.receivingAssetId = to;
+    data.outputAmount = amount;
+  });
+  for (const tx of [{ to: across.tx.to, data: direct }, { to: lifi.tx.to, data: via(source, destination) }]) {
+    sign({ ...tx, value: amount }, config)();
+    assert.throws(sign({ ...tx, value: amount - 1n }, config), /native bridge value/);
+  }
+  for (const data of [via(word(ATTACKER), destination), via(source, word(ATTACKER))]) {
+    assert.throws(sign({ to: lifi.tx.to, data, value: amount }, config), /bridge calldata/);
+  }
+});
+
+
+test("an opaque swap cannot bypass bridge checks on a shared router", () => {
+  for (const tx of [lifi.tx, openAcross, { to: lifi.tx.to, data: "0x12345678" as Hex }]) {
+    assert.throws(sign(tx, { purpose: "swap", routers: [tx.to], allowOpaqueSwap: true }), /checkable recipient/);
+  }
 });

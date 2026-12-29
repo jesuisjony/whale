@@ -1,5 +1,65 @@
 [
   {
+    "symbol": "ETH",
+    "chainId": 1,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "ETH",
+    "chainId": 10,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "ETH",
+    "chainId": 4663,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "ETH",
+    "chainId": 8453,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "ETH",
+    "chainId": 42161,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "ETH",
+    "chainId": 59144,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "BNB",
+    "chainId": 56,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "POL",
+    "chainId": 137,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "MON",
+    "chainId": 143,
+    "address": "0x0000000000000000000000000000000000000000",
+    "decimals": 18
+  },
+  {
+    "symbol": "SOL",
+    "chainId": 1151111081099710,
+    "address": "So11111111111111111111111111111111111111112",
+    "decimals": 9
+  },
+  {
     "symbol": "USDC",
     "chainId": 1,
     "address": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
@@ -27,6 +87,18 @@
     "symbol": "USDC",
     "chainId": 42161,
     "address": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+    "decimals": 6
+  },
+  {
+    "symbol": "USDC",
+    "chainId": 59144,
+    "address": "0x176211869ca2b568f2a7d4ee941e073a821ee1ff",
+    "decimals": 6
+  },
+  {
+    "symbol": "USDC",
+    "chainId": 1151111081099710,
+    "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
     "decimals": 6
   },
   {
@@ -79,6 +151,12 @@
   },
   {
     "symbol": "WETH",
+    "chainId": 4663,
+    "address": "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+    "decimals": 18
+  },
+  {
+    "symbol": "WETH",
     "chainId": 8453,
     "address": "0x4200000000000000000000000000000000000006",
     "decimals": 18
@@ -87,6 +165,12 @@
     "symbol": "WETH",
     "chainId": 42161,
     "address": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+    "decimals": 18
+  },
+  {
+    "symbol": "WETH",
+    "chainId": 59144,
+    "address": "0xe5d7c2a44ffddf6b295a15c148167daaaf5cf34f",
     "decimals": 18
   }
 ]

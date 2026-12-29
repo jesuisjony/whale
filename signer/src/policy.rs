@@ -17,6 +17,8 @@ pub struct Policy {
     kyber_executors: BTreeMap<u64, HashSet<[u8; 20]>>,
     bridges: BTreeMap<u64, BTreeMap<String, [u8; 20]>>,
     max_bridge_fee_bps: Option<u128>,
+    bridge_prices: BTreeMap<String, u128>,
+    bridge_prices_expire_at: Option<u64>,
     evm_destinations: HashSet<[u8; 20]>,
     max_value_wei: Option<u128>,
     max_fee_wei: Option<u128>,
@@ -41,6 +43,7 @@ impl Decision {
     }
 }
 
+const LIFI_DIAMOND: &str = "1231deb6f5749ef6ce6943a275a1d3e7486f4eae";
 const LAMPORTS_PER_SIGNATURE: u128 = 5_000;
 const MAX_TOKEN_ACCOUNT_RENT_LAMPORTS: u128 = (128 + 512) * 6_960;
 const SYSTEM: &str = "11111111111111111111111111111111";
@@ -171,6 +174,16 @@ impl Policy {
             settlers,
             kyber_executors,
             bridges,
+            bridge_prices: evm
+                .get("bridgePrices")
+                .and_then(Value::as_object)
+                .into_iter()
+                .flatten()
+                .map(|(symbol, value)| {
+                    Ok::<_, String>((symbol.clone(), amount(Some(value), "bridgePrices")?))
+                })
+                .collect::<Result<_, _>>()?,
+            bridge_prices_expire_at: evm.get("bridgePricesExpireAt").and_then(Value::as_u64),
             max_bridge_fee_bps: evm
                 .get("maxBridgeFeeBps")
                 .map(|value| {
@@ -417,10 +430,21 @@ impl Policy {
             }
             Call::Bridge { contract, terms } => {
                 self.check_bridge(&mut decision, tx, own, contract, &terms, &bridges);
-                self.spend(&mut decision, key(terms.charge.0), terms.charge.1);
+                if tx.value > 0 {
+                    contract_value(&mut decision);
+                    self.spend(&mut decision, native, tx.value);
+                } else {
+                    self.spend(&mut decision, key(terms.charge.0), terms.charge.1);
+                }
             }
             Call::Unknown { to, selector } => {
-                if !(self.allow_undecoded_router_calls && routers.contains(&to)) {
+                if !self.allow_undecoded_router_calls
+                    || !routers.contains(&to)
+                    || bridges.values().any(|bridge| *bridge == to)
+                    || hex::encode(to) == LIFI_DIAMOND
+                    || selector == abi::selector("depositErc20(address,address,uint256,bytes32)")
+                    || selector == abi::selector("depositNative(address,bytes32)")
+                {
                     decision.reasons.push(format!(
                         "call 0x{} to 0x{} is not one the signer can read",
                         hex::encode(selector),
@@ -445,28 +469,48 @@ impl Policy {
     ) {
         let provider = terms.provider;
         let mut refuse = |reason: String| decision.reasons.push(reason);
-        if bridges.get(provider) != Some(&contract) {
+        if bridges.get(provider) != Some(&contract)
+            || (terms.swift.is_some() && hex::encode(contract) != LIFI_DIAMOND)
+        {
             refuse(format!(
                 "the {provider} bridge call goes to 0x{}, not the listed {provider} bridge contract for this chain",
                 hex::encode(contract)
             ));
         }
-        if tx.value != 0 {
-            refuse("a bridge call must send no native value".into());
+        let native = terms.charge.0 == [0; 20]
+            || (provider == "across"
+                && tx.value > 0
+                && bridge_tokens::symbol(tx.chain_id, "WETH")
+                    .is_some_and(|wrapped| wrapped.address == hex::encode(terms.input_token)));
+        if native {
+            if tx.value == 0 || tx.value != terms.charge.1 {
+                refuse("a native bridge must send exactly the input amount".into());
+            }
+        } else if tx.value != 0 {
+            refuse("a token bridge call must send no native value".into());
         }
         let destination = terms.destination_chain;
-        let listed_chain = u64::try_from(destination)
-            .is_ok_and(|id| id != tx.chain_id && self.evm_chains.contains(&id));
-        if !listed_chain {
-            refuse(format!(
-                "the {provider} bridge lands on chain {destination}, which is not another chain in the policy"
-            ));
-        }
-        if terms.recipient != own && !self.evm_destinations.contains(&terms.recipient) {
-            refuse(format!(
-                "the {provider} bridge pays 0x{} on chain {destination}, not this wallet or a listed destination",
-                hex::encode(terms.recipient)
-            ));
+        match terms.recipient {
+            abi::BridgeRecipient::Solana(key) => {
+                if !self.solana_destinations.contains(&key) {
+                    refuse("the bridge pays an unlisted Solana destination".into());
+                }
+            }
+            abi::BridgeRecipient::Evm(recipient) => {
+                let listed_chain = u64::try_from(destination)
+                    .is_ok_and(|id| id != tx.chain_id && self.evm_chains.contains(&id));
+                if !listed_chain {
+                    refuse(format!(
+                        "the {provider} bridge lands on chain {destination}, which is not another chain in the policy"
+                    ));
+                }
+                if recipient != own && !self.evm_destinations.contains(&recipient) {
+                    refuse(format!(
+                        "the {provider} bridge pays 0x{} on chain {destination}, not this wallet or a listed destination",
+                        hex::encode(recipient)
+                    ));
+                }
+            }
         }
         if terms.refund != own {
             refuse(format!(
@@ -487,18 +531,12 @@ impl Policy {
         {
             refuse(reason);
         }
-        let pair = u64::try_from(destination).ok().and_then(|id| {
-            (terms.input_token == terms.charge.0)
-                .then(|| {
-                    bridge_tokens::pair(tx.chain_id, terms.input_token, id, terms.output_token)
-                })
-                .flatten()
-        });
+        let pair = bridge_tokens::pair(tx.chain_id, terms, native);
         let Some((sent, delivered)) = pair else {
             refuse(format!(
                 "the {provider} bridge sends 0x{} and delivers 0x{} on chain {destination}, a pair the bridge token table does not list",
                 hex::encode(terms.input_token),
-                hex::encode(terms.output_token)
+                terms.output_token
             ));
             return;
         };
@@ -510,10 +548,49 @@ impl Policy {
                 delivered.symbol
             ));
         }
+        let prices = if sent.symbol == delivered.symbol {
+            (1, 1)
+        } else {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .ok();
+            let fresh = now
+                .zip(self.bridge_prices_expire_at)
+                .is_some_and(|(time, end)| time.as_secs() < end);
+            let price = |symbol: &str| {
+                self.bridge_prices
+                    .get(symbol)
+                    .copied()
+                    .filter(|value| *value > 0 && fresh)
+            };
+            let Some(prices) = price(sent.symbol).zip(price(delivered.symbol)) else {
+                refuse(
+                    "a cross-asset bridge requires current policy prices for both assets".into(),
+                );
+                return;
+            };
+            prices
+        };
         let Some(bps) = self.max_bridge_fee_bps else {
             return;
         };
-        match bridge_tokens::meets_floor(sent, delivered, terms.charge.1, terms.min_output, bps) {
+        if let Some(fees) = &terms.swift
+            && fees
+                .normalized_input
+                .checked_mul(bps)
+                .is_none_or(|limit| fees.cancellation * 10_000 > limit)
+        {
+            refuse("the Swift cancellation and refund fees exceed the bridge fee cap".into());
+        }
+        let floor = terms
+            .charge
+            .1
+            .checked_mul(prices.0)
+            .zip(terms.min_output.checked_mul(prices.1))
+            .and_then(|(input, output)| {
+                bridge_tokens::meets_floor(sent, delivered, input, output, bps)
+            });
+        match floor {
             Some(true) => {}
             Some(false) => refuse(format!(
                 "the {provider} bridge delivers at least {} {} for {}, under the {bps} bps bridge fee cap",

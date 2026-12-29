@@ -55,11 +55,19 @@ async function harness(options: {
   dailyUsd?: number;
   walletDailyUsd?: number;
   approvalAboveUsd?: number | null;
+  priceProbe?: string;
 } = {}) {
   const { pool, drop } = await migratedSchema();
   const seen: WalletCommand[] = [];
   const depsFor = async (command: WalletCommand, hosted: HostedCommand): Promise<CommandDeps> => {
     seen.push(command);
+    if (hosted.kind === "quote" && hosted.purpose === "price") {
+      return {
+        quote: async ({ sell }) => options.priceProbe ? {
+          planId: "probe", kind: "aggregator", hops: [], priceImpactPct: 0, feeUsd: 0, buyAmount: options.priceProbe, chain: sell.chain, chainKey: sell.chainKey,
+        } : null,
+      };
+    }
     if (hosted.kind === "bridge") {
       return {
         bridge: {
@@ -68,6 +76,7 @@ async function harness(options: {
             allowlist: [{ chainKey: hosted.toChainKey, address: hosted.to }],
             senders: [{ chainKey: hosted.fromChainKey, address: hosted.sender }],
             assets: QUOTE_ASSETS,
+            prices: async () => () => 1,
             maxBridgeUsd: null,
             maxFeeBps: null,
             dailyBridgeCap: null,
@@ -333,5 +342,44 @@ test("an approved owner bridge stays within limits and stops when the destinatio
     assert.equal(seen.length, 1);
   } finally {
     await drop();
+  }
+});
+
+test("hosted gas delivery binds the output asset to its allowlist and idempotency key", { skip: !TEST_DATABASE_URL }, async () => {
+  const { seen, call, drop, pool, walletId } = await harness();
+  try {
+    const request = { fromChain: "base", toChain: "solana", asset: "USDC", toAsset: "SOL", to: COLD_SOL, amount: usdc(1), idempotencyKey: "bridge-gas" };
+    const result = await call("bridge", request);
+    assert.equal(result.isError, false, result.text);
+    assert.equal(result.body?.broadcast, false);
+    assert.equal(seen[0]?.kind, "bridge");
+    assert.equal(seen[0].toAsset, request.toAsset);
+    assert.equal(seen[0].destination.address, COLD_SOL);
+    const replay = await call("bridge", { ...request, toAsset: request.asset });
+    assert.equal(replay.isError, true);
+    const policy = await pool.query("SELECT document FROM policies WHERE wallet_id = $1", [walletId]);
+    const tokenAllowlist = [{ chain: "base", address: BASE_USDC }, { chain: "solana", address: QUOTE_ASSETS.solana.find((asset) => asset.symbol === "USDC")!.address }];
+    await pool.query("UPDATE policies SET document = $2 WHERE wallet_id = $1", [walletId, JSON.stringify({ ...policy.rows[0].document, tokenAllowlist })]);
+    const denied = await call("bridge", { ...request, idempotencyKey: "bridge-unlisted-gas" });
+    assert.equal(denied.isError, true);
+    assert.match(denied.text, /token list/);
+    assert.equal(seen.length, 1);
+  } finally {
+    await drop();
+  }
+});
+
+test("hosted ETH bridges fail closed if the source price is missing or exceeds the agent cap", { skip: !TEST_DATABASE_URL }, async () => {
+  for (const priceProbe of [undefined, usdc(1)]) {
+    const { seen, call, drop } = await harness({ priceProbe });
+    try {
+      const request = { fromChain: "base", toChain: "arbitrum", asset: "ETH", to: COLD_EVM, amount: (10n ** 18n).toString(), idempotencyKey: "bridge-native-source" };
+      const reply = await call("bridge", request);
+      assert.equal(reply.isError, true);
+      assert.match(reply.text, priceProbe ? /per-transaction cap/ : /could not price/);
+      assert.deepEqual(seen.map((command) => command.kind), ["quote", "quote"]);
+    } finally {
+      await drop();
+    }
   }
 });

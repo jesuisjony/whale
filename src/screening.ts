@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { addressKey } from "./chains.js";
+import { addressKey, QUOTE_ASSETS } from "./chains.js";
 import { withTimeout } from "./timeout.js";
 import type { AppConfig } from "./config.js";
 import type { ChainKind, ChainRef } from "./domain.js";
@@ -42,6 +42,16 @@ const goplusSchema = z
       .optional(),
   })
   .loose();
+
+const zeroAuthority = z.object({ status: z.literal("0"), authority: z.array(z.never()).length(0) });
+const solanaUsdc = z.object({
+  trusted_token: z.literal(1),
+  non_transferable: z.literal("0"),
+  transfer_fee: z.strictObject({}),
+  transfer_fee_upgradable: zeroAuthority,
+  transfer_hook: z.array(z.never()).length(0),
+  transfer_hook_upgradable: zeroAuthority,
+});
 
 const blockaidSchema = z.object({ result_type: z.enum(["Benign", "Warning", "Malicious", "Spam"]) }).loose();
 
@@ -153,7 +163,10 @@ async function screenGoPlus(config: AppConfig, url: string, contract: string, ev
   const row = parsed.data.result[contract] ?? (evm ? parsed.data.result[contract.toLowerCase()] : undefined);
   if (!row) return "deny";
   if (row.is_honeypot === "1" || row.cannot_sell_all === "1") return "deny";
-  if (config.live && (!row.buy_tax || !row.sell_tax)) return "deny";
+  if (config.live && (!row.buy_tax || !row.sell_tax)) {
+    const usdc = !evm && QUOTE_ASSETS.solana.some((asset) => asset.symbol === "USDC" && asset.address === contract);
+    if (!usdc || !solanaUsdc.safeParse(row).success) return "deny";
+  }
   if (taxTooHigh(row.buy_tax, config.maxTokenTax) || taxTooHigh(row.sell_tax, config.maxTokenTax)) return "deny";
   return "allow";
 }

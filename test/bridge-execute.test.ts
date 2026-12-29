@@ -1,3 +1,8 @@
+import bs58 from "bs58";
+import { mayanCall } from "./bridge-mayan.js";
+import { BRIDGE_TOKENS, SOLANA_CHAIN_ID } from "../src/signing-policy/bridge-tokens.js";
+import { fetchBridgeQuotes, firmBridgeCall } from "../src/aggregators/bridge.js";
+import { screenToken } from "../src/screening.js";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -437,4 +442,110 @@ test("the hosted bridge adapter signs and submits a recorded Across route only i
   assert.equal(tx.chainId, 8453);
   assert.equal(tx.value ?? 0n, 0n);
   assert.deepEqual(run.sent, run.raw);
+});
+
+test("AcrossV4 signs the native deposit value and needs no token approval", async () => {
+  const [bridge, acrossData] = decodeFunctionData({ abi: [LIFI_ACROSS_ABI[0]], data: lifi.tx.data }).args;
+  const sell = { symbol: "ETH", ...BRIDGE_TOKENS.ETH[8453] };
+  const value = 10n ** 15n;
+  const data = encodeFunctionData({
+    abi: LIFI_ACROSS_ABI, functionName: "startBridgeTokensViaAcrossV4",
+    args: [
+      { ...bridge, sendingAssetId: sell.address as Hex, minAmount: value },
+      { ...acrossData, sendingAssetId: pad(BRIDGE_TOKENS.WETH[8453].address as Hex), receivingAssetId: pad(BRIDGE_TOKENS.WETH[42161].address as Hex), outputAmount: value },
+    ],
+  });
+  const item = { ...order(), route: { ...route, sell, buy: sell, amount: value.toString() } };
+  for (const attached of [value, value - 1n]) {
+    const run = harness({ call: { to: lifi.tx.to, data, value: attached, gas: null } });
+    run.deps.reads.allowance = async () => assert.fail("native ETH has no allowance");
+    const result = await executeBridge(run.deps, item);
+    assert.equal(result.status, attached === value ? "signed" : "skipped", JSON.stringify(result));
+    assert.deepEqual(run.raw.map((raw) => parseTransaction(raw).value), attached === value ? [value] : []);
+    assert.deepEqual(run.sent, []);
+  }
+});
+
+const solRecipient = bs58.encode(new Uint8Array(32).fill(23));
+const deliveryConfig = { ...config, enabledChainKeys: new Set(["base", "solana", "polygon", "arbitrum", "bnb", "monad"]), withdrawAllowlist: [solRecipient, OWN] };
+
+test("Base USDC funds gas and Solana USDC through the same LI.FI quote, firm, simulation and signing checks", async () => {
+  for (const [chainKey, destination, symbol] of [
+    ["arbitrum", 42161, "ETH"], ["polygon", 137, "POL"], ["bnb", 56, "BNB"], ["monad", 143, "MON"],
+    ["solana", SOLANA_CHAIN_ID, "SOL"], ["solana", SOLANA_CHAIN_ID, "USDC"],
+  ] as const) {
+    const buy = { symbol, ...BRIDGE_TOKENS[symbol][destination] };
+    const recipient = chainKey === "solana" ? solRecipient : OWN;
+    const output = BigInt(route.amount) * 10n ** BigInt(buy.decimals - route.sell.decimals);
+    const data = mayanCall({ owner: OWN, recipient, destination, amount: BigInt(route.amount), output, solanaUsdc: symbol === "USDC" });
+    const delivery = { ...route, buy, destination: { chainKey, address: recipient }, buyPriceUsd: 1 };
+    const requests: URL[] = [];
+    const fetchImpl: typeof fetch = async (url) => {
+      const request = new URL(String(url));
+      if (request.host !== "li.quest") return Response.json({});
+      requests.push(request);
+      return Response.json({
+        tool: "mayan", action: { fromAmount: route.amount, toAddress: recipient },
+        estimate: { toAmount: String(output), toAmountMin: String(output) },
+        transactionRequest: { to: lifi.tx.to, data },
+      });
+    };
+    const quotes = await fetchBridgeQuotes(deliveryConfig, delivery, fetchImpl);
+    assert.deepEqual(quotes.map((q) => [q.provider, q.executable, q.feeUsd]), [["lifi", true, 0]]);
+    const run = harness({ config: deliveryConfig });
+    run.deps.firm = (provider, item) => firmBridgeCall(deliveryConfig, provider, item, fetchImpl);
+    const result = await executeBridge(run.deps, { ...order(), route: delivery });
+    assert.equal(result.status, "signed", JSON.stringify(result));
+    assert.equal(requests.length, 2);
+    for (const url of requests) {
+      assert.equal(url.searchParams.get("allowBridges"), "mayan");
+      assert.equal(url.searchParams.get("allowExchanges"), symbol === "USDC" ? null : "none");
+      assert.equal(url.searchParams.get("toAddress"), recipient);
+      assert.equal(url.searchParams.get("toToken"), symbol === "SOL" ? "1".repeat(32) : buy.address);
+    }
+    assert.deepEqual(run.simulated, [2]);
+    assert.equal(parseTransaction(run.raw[1]!).data, data.toLowerCase());
+    assert.deepEqual(run.sent, []);
+  }
+});
+
+test("Mayan refuses altered terms, missing prices and below-floor delivery before approval or reservation", async () => {
+  const buy = { symbol: "SOL", ...BRIDGE_TOKENS.SOL[SOLANA_CHAIN_ID] };
+  const delivery = { ...route, buy, destination: { chainKey: "solana", address: solRecipient }, buyPriceUsd: 1 };
+  const terms = { owner: OWN, recipient: solRecipient, destination: SOLANA_CHAIN_ID, amount: BigInt(route.amount), output: BigInt(route.amount) * 1000n };
+  for (const change of [{ refund: ATTACKER }, { recipient: bs58.encode(new Uint8Array(32).fill(24)) }, { wormholeId: 2 }, { output: 10n }, { inputAmount: 1n }, {}]) {
+    const data = mayanCall({ ...terms, ...change });
+    const run = harness({ config: deliveryConfig, call: { to: lifi.tx.to, data, gas: null, value: 0n } });
+    const item = Object.keys(change).length ? delivery : { ...delivery, buyPriceUsd: undefined };
+    const result = await executeBridge(run.deps, { ...order(), route: item });
+    assert.equal(result.status, "skipped");
+    assert.deepEqual(run.spend, []);
+    assert.deepEqual(run.raw, []);
+  }
+});
+
+test("Solana USDC screening requires explicit evidence of no transfer fee or hook", async () => {
+  const contract = BRIDGE_TOKENS.USDC[SOLANA_CHAIN_ID].address;
+  const authority = { authority: [], status: "0" };
+  const row = { trusted_token: 1, non_transferable: "0", transfer_fee: {}, transfer_hook: [], transfer_fee_upgradable: authority, transfer_hook_upgradable: authority };
+  for (const change of [{ transfer_fee: undefined }, { transfer_fee: { fee: 1 } }, { transfer_hook: ["hook"] }, {}]) {
+    const verdict = await screenToken({ ...config, screening: true, live: true }, { chainKey: "solana", chain: { kind: "solana" }, contract },
+      async () => Response.json({ code: 1, result: { [contract]: { ...row, ...change } } }));
+    assert.equal(verdict, Object.keys(change).length ? "deny" : "allow");
+  }
+});
+
+test("an estimate or unverified deposit cannot displace a bound bridge during execution", async () => {
+  for (const invalid of [undefined, { to: ATTACKER, data: across.tx.data }]) {
+    const quotes = await fetchBridgeQuotes(config, route, async (input) => {
+      const host = new URL(String(input)).host;
+      if (host === "li.quest") return Response.json({
+        action: { fromAmount: route.amount, toAddress: OWN }, estimate: { toAmount: route.amount },
+        transactionRequest: { to: lifi.tx.to, data: lifi.tx.data },
+      });
+      if (host === "app.across.to") return Response.json({ inputAmount: route.amount, expectedOutputAmount: route.amount, fees: {}, swapTx: invalid });
+      return Response.json({});
+    });
+    assert.deepEqual(quotes.map((quote) => [quote.provider, quote.executable]), [["lifi", true], ["across", false]]);
+  }
 });

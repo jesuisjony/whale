@@ -224,14 +224,27 @@ fn lifi_terms(head: &[u8], args: &[u8]) -> Option<SwapTerms> {
     })
 }
 
+mod mayan;
+
+pub enum BridgeRecipient {
+    Evm([u8; 20]),
+    Solana([u8; 32]),
+}
+
+pub struct SwiftFees {
+    pub normalized_input: u128,
+    pub cancellation: u128,
+}
+
 pub struct BridgeTerms {
     pub provider: &'static str,
     pub destination_chain: u128,
-    pub recipient: [u8; 20],
+    pub recipient: BridgeRecipient,
     pub refund: [u8; 20],
     pub charge: ([u8; 20], u128),
     pub input_token: [u8; 20],
-    pub output_token: [u8; 20],
+    pub output_token: String,
+    pub swift: Option<SwiftFees>,
     pub min_output: u128,
     pub output_multiplier: Option<u128>,
     pub exclusive: bool,
@@ -261,6 +274,21 @@ fn at_multiplier(amount: u128, multiplier: u128) -> Option<u128> {
     whole.checked_add((amount % PAR).checked_mul(multiplier)? / PAR)
 }
 
+fn bridge_deposit(swaps: &[LifiSwap]) -> Option<([u8; 20], u128)> {
+    let first = swaps.first()?;
+    if first.step.sending != [0; 20] {
+        return lifi_deposit(swaps, false);
+    }
+    if !first.deposit
+        || swaps.iter().skip(1).any(|swap| {
+            swap.deposit || swap.step.sending != [0; 20] || swap.step.amount > first.step.amount
+        })
+    {
+        return None;
+    }
+    Some(([0; 20], first.step.amount))
+}
+
 fn lifi_bridge(head: &[u8], args: &[u8]) -> Option<BridgeTerms> {
     let start = head
         == selector(&format!(
@@ -278,7 +306,8 @@ fn lifi_bridge(head: &[u8], args: &[u8]) -> Option<BridgeTerms> {
     let sending = address(args, bridge + 4 * 32)?;
     let recipient = address(args, bridge + 5 * 32)?;
     let min_amount = uint(args, bridge + 6 * 32)?;
-    if address(args, across)? != recipient || address(args, across + 2 * 32)? != sending {
+    let input = address(args, across + 2 * 32)?;
+    if address(args, across)? != recipient || (sending != [0; 20] && input != sending) {
         return None;
     }
     let multiplier = uint(args, across + 5 * 32)?;
@@ -293,7 +322,10 @@ fn lifi_bridge(head: &[u8], args: &[u8]) -> Option<BridgeTerms> {
         if swaps.last()?.receiving != sending {
             return None;
         }
-        let charge = lifi_deposit(&swaps, false)?;
+        let charge = bridge_deposit(&swaps)?;
+        if charge.0 != sending && (charge.0 == [0; 20] || sending == [0; 20]) {
+            return None;
+        }
         let min_output = at_multiplier(min_amount, multiplier)?;
         (
             charge,
@@ -304,11 +336,12 @@ fn lifi_bridge(head: &[u8], args: &[u8]) -> Option<BridgeTerms> {
     Some(BridgeTerms {
         provider: "lifi",
         destination_chain: uint(args, bridge + 7 * 32)?,
-        recipient,
+        recipient: BridgeRecipient::Evm(recipient),
         refund: address(args, across + 32)?,
         charge,
-        input_token: sending,
-        output_token: address(args, across + 3 * 32)?,
+        input_token: input,
+        output_token: hex::encode(address(args, across + 3 * 32)?),
+        swift: None,
         min_output,
         output_multiplier: Some(multiplier),
         exclusive: exclusive(args, across + 6 * 32, across + 9 * 32)?,
@@ -326,11 +359,12 @@ fn across_deposit(head: &[u8], args: &[u8]) -> Option<BridgeTerms> {
     Some(BridgeTerms {
         provider: "across",
         destination_chain: uint(args, 6 * 32)?,
-        recipient: address(args, 32)?,
+        recipient: BridgeRecipient::Evm(address(args, 32)?),
         refund: address(args, 0)?,
         charge: (input_token, uint(args, 4 * 32)?),
         input_token,
-        output_token: address(args, 3 * 32)?,
+        output_token: hex::encode(address(args, 3 * 32)?),
+        swift: None,
         min_output: uint(args, 5 * 32)?,
         output_multiplier: None,
         exclusive: exclusive(args, 7 * 32, 10 * 32)?,
@@ -342,7 +376,9 @@ fn across_deposit(head: &[u8], args: &[u8]) -> Option<BridgeTerms> {
 pub fn bridge_terms(calldata: &[u8]) -> Option<BridgeTerms> {
     let head = calldata.get(..4)?;
     let args = &calldata[4..];
-    lifi_bridge(head, args).or_else(|| across_deposit(head, args))
+    lifi_bridge(head, args)
+        .or_else(|| across_deposit(head, args))
+        .or_else(|| mayan::decode(head, args))
 }
 
 pub fn swap_terms(calldata: &[u8]) -> Option<SwapTerms> {

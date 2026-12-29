@@ -51,12 +51,10 @@ export function hostedLive(config: AppConfig, managed: TransactionSigner, runtim
     };
     const uncertain = { kind, status: "unknown", reason: "submission uncertain. Do not retry with another key" };
     if (wallet.kind === "bridge") {
-      const asset = config.quoteAssets[chainKey]?.find((entry) => entry.symbol === wallet.asset);
-      if (!asset || Number(wallet.amount) / 10 ** asset.decimals > usd) return skip("bridge exceeds the reservation");
       if (!config.databaseUrl) return skip("bridge requires a persistent spend journal");
       const journal = spendJournal(config.databaseUrl, config, () => spendDay(new Date(), config.spendTimezone));
       const runner = makeBridgeRunner({ config, signer, journal, secrets, recordTx: runtime.recordTx });
-      const result = await liveBridge({ config, owner, tierFor: runtime.supportTierFor, jobs: [], runner }, { ...wallet, mode: "live", idempotencyKey: key });
+      const result = await liveBridge({ config, owner, reservedUsd: usd, priceOf: runtime.priceOf ?? undefined, tierFor: runtime.supportTierFor, jobs: [], runner }, { ...wallet, mode: "live", idempotencyKey: key });
       if (!result.broadcast) return signed ? uncertain : skip("bridge refused by route or signing policy");
       return { kind, status: "sent", broadcast: true, txs: result.txs.map((tx) => "txHash" in tx ? tx.txHash : tx.hash) };
     }

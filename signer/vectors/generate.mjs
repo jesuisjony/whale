@@ -455,7 +455,7 @@ for (const [name, action, expect, reason, spent] of hypercoreCases) {
   hypercore.push({ name, job: { id: name, kind: "hypercore", network: "testnet", nonce: HL_NONCE, action }, expect, ...(reason ? { reason } : {}), ...(signature ? { signature } : {}), ...(spent ? { spent } : {}) });
 }
 writeFileSync(`${out}chains.json`, `${JSON.stringify(signerChainTable(), null, 2)}\n`);
-const bridgeTokens = Object.entries(BRIDGE_TOKENS).flatMap(([symbol, byChain]) => Object.entries(byChain).map(([chainId, token]) => ({ symbol, chainId: Number(chainId), address: token.address.toLowerCase(), decimals: token.decimals })));
+const bridgeTokens = Object.entries(BRIDGE_TOKENS).flatMap(([symbol, byChain]) => Object.entries(byChain).map(([chainId, token]) => ({ symbol, chainId: Number(chainId), address: token.address.startsWith("0x") ? token.address.toLowerCase() : token.address, decimals: token.decimals })));
 writeFileSync(`${out}bridge-tokens.json`, `${JSON.stringify(bridgeTokens, null, 2)}\n`);
 writeFileSync(`${out}lifi-steps.json`, `${JSON.stringify(LIFI_STEP_TARGETS, null, 2)}\n`);
 writeFileSync(`${out}policy.json`, `${JSON.stringify(policy, null, 2)}\n`);

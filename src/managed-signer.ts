@@ -1,3 +1,4 @@
+import { SOLANA_CHAIN_ID } from "./signing-policy/bridge-tokens.js";
 import { independentFloor } from "./signing-policy/market-observation.js";
 import { outputTerms } from "./signing-policy/output-review.js";
 import { swapTerms } from "./signing-policy/swap-terms.js";
@@ -27,6 +28,7 @@ export type EvmSignInput = {
   nativeSell?: boolean;
   approval?: EvmApproval;
   charge?: EvmApproval;
+  minBridgeOutput?: bigint;
 };
 
 export interface TransactionSigner {
@@ -61,7 +63,7 @@ function policyConfig(config: AppConfig) {
     allowOpaqueSwap: config.lifiLive,
     bridgeChainIds: [...config.enabledChainKeys].flatMap((key) => {
       const chain = chainByKey(key)?.chain;
-      return chain?.kind === "evm" ? [chain.chainId] : [];
+      return chain?.kind === "evm" ? [chain.chainId] : chain?.kind === "solana" ? [SOLANA_CHAIN_ID] : [];
     }),
     maxBridgeFeeBps: config.maxBridgeFeeBps ?? undefined,
   };
