@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.0](https://github.com/jesuisjony/whale/compare/v0.23.0...v0.24.0) (2026-12-29)
+
+
+### Features
+
+* **hosted:** gate managed sends on live delegation and reserved spend ([#511](https://github.com/jesuisjony/whale/issues/511)) ([5badb80](https://github.com/jesuisjony/whale/commit/5badb8009758ce5f94ae6c7d577c8945319bf1b8))
+
 ## [0.23.0](https://github.com/jesuisjony/whale/compare/v0.22.3...v0.23.0) (2026-12-29)
 
 
