@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.2](https://github.com/jesuisjony/whale/compare/v0.22.1...v0.22.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **dashboard:** show readable balances and include ERC-20s in readAddressBalance ([#505](https://github.com/jesuisjony/whale/issues/505)) ([0145ee3](https://github.com/jesuisjony/whale/commit/0145ee3e0a1c25b15188041ba69e95d241e8eecf))
+
 ## [0.22.1](https://github.com/jesuisjony/whale/compare/v0.22.0...v0.22.1) (2026-12-29)
 
 
