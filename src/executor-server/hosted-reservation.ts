@@ -22,7 +22,7 @@ export type LiveExecutor = {
 
 export function liveEnabled(live?: LiveExecutor): live is LiveExecutor {
   return !!live && live.config.live && !live.config.killSwitch && live.signer.backend === "turnkey" && !!live.organization &&
-    ["base", "optimism", "blast", "scroll"].every((chain) => !live.config.enabledChainKeys.has(chain));
+    !live.config.enabledChainKeys.has("blast");
 }
 
 const readiness = z.strictObject({ walletId: z.uuid(), delegatePublicKey: z.string().min(1) });

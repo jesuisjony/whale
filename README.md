@@ -36,6 +36,22 @@ For a CLI check, run `pnpm run start:cli portfolio` after setup. Without a walle
 
 The public gateway serves the [dashboard](https://app.mywhalewallet.com) and the [hosted MCP endpoint](https://app.mywhalewallet.com/mcp). Postgres stores accounts, wallets, and policies. The gateway calls a private executor that checks trades, simulates transactions, and requests signatures.
 
+### Plan funding before you deposit
+
+Whale can bridge USDC or USDT between EVM chains on supported LI.FI and Across routes. The destination receives the same token without gas. Relay provides quotes only.
+
+Fund gas separately on the source chain before you bridge and on each destination before you swap. Check that each chain is enabled and allowed by your policy.
+
+| Hosted EVM chain | Native gas token |
+| --- | --- |
+| Arbitrum, Base, Ethereum, Linea, Optimism, Robinhood Chain, Scroll | ETH |
+| BNB Smart Chain | BNB |
+| HyperEVM | HYPE |
+| Monad | MON |
+| Polygon | POL |
+
+Whale cannot execute bridges in either direction between EVM chains and Solana. Fund Solana separately with the tokens you want to trade and SOL for fees.
+
 ## Verify changes
 
 Install PostgreSQL server tools and Rust with Cargo, rustfmt, and Clippy. Run the same checks as CI from the repository root.
