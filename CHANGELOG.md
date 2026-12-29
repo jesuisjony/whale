@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.0](https://github.com/jesuisjony/whale/compare/v0.24.1...v0.25.0) (2026-12-29)
+
+
+### Features
+
+* **bridge:** deliver destination gas and Solana assets from EVM wallets ([#517](https://github.com/jesuisjony/whale/issues/517)) ([860864f](https://github.com/jesuisjony/whale/commit/860864f0e68d601b9b11dc41fbe5c0d12dd66515))
+
 ## [0.24.1](https://github.com/jesuisjony/whale/compare/v0.24.0...v0.24.1) (2026-12-29)
 
 
