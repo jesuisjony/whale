@@ -67,13 +67,15 @@ export function parseCommand(argv: readonly string[]): CliCommand {
     const fromChainKey = flag(rest, "--from-chain");
     const toChainKey = flag(rest, "--to-chain");
     const asset = flag(rest, "--asset");
+    const toAsset = flag(rest, "--to-asset");
+    if (rest.includes("--to-asset") && (!toAsset || toAsset.startsWith("--"))) throw new Error("--to-asset needs a destination symbol");
     const amount = flag(rest, "--amount");
     const to = flag(rest, "--to");
     if (!fromChainKey || !toChainKey || !asset || !amount || !to) throw new Error("--from-chain, --to-chain, --asset, --amount, and --to are required");
     if (!chainByKey(fromChainKey)) throw new Error("--from-chain must name a known chain");
     if (!chainByKey(toChainKey)) throw new Error("--to-chain must name a known chain");
     if (!SMALLEST_UNIT.test(amount)) throw new Error("--amount must be a positive whole number in the asset's smallest unit");
-    const request = { fromChainKey, destination: { chainKey: toChainKey, address: to }, asset, amount };
+    const request = { fromChainKey, destination: { chainKey: toChainKey, address: to }, asset, ...(toAsset ? { toAsset } : {}), amount };
     if (!rest.includes("--live")) return { kind, ...request };
     const idempotencyKey = flag(rest, "--idempotency-key");
     if (!idempotencyKey) throw new Error("--idempotency-key is required with --live");
@@ -101,6 +103,7 @@ export function readyArgs(argv: readonly string[]) {
     amount: flag(argv, "--amount"),
     to: optional("--to"),
     toChainKey: optional("--to-chain"),
+    toAsset: optional("--to-asset"),
     router: optional("--router"),
     quotedAtMs: quotedAtMs === null ? undefined : Number(quotedAtMs),
     buyAsset,
@@ -165,7 +168,7 @@ if (entry.endsWith("cli.js") && process.argv[2] === "caps") {
 } else if (entry.endsWith("cli.js") && process.argv[2] === "ready") {
   runJsonSubcommand(
     "ready",
-    "ready --operation swap|transfer|bridge --chain <chain> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --amount <smallest unit> [--to <address>] [--to-chain <chain>] [--router <address>] [--quoted-at-ms <ms>] [--buy-address <address> --buy-symbol <symbol> [--buy-decimals <n>]] [--slippage-bps <bps>] [--fix]",
+    "ready --operation swap|transfer|bridge --chain <chain> --asset-address <address> --asset-symbol <symbol> [--asset-decimals <n>] --amount <smallest unit> [--to <address>] [--to-chain <chain>] [--to-asset <symbol>] [--router <address>] [--quoted-at-ms <ms>] [--buy-address <address> --buy-symbol <symbol> [--buy-decimals <n>]] [--slippage-bps <bps>] [--fix]",
     async () => {
       const [{ parseReadiness }, { runReadiness }] = await Promise.all([import("./readiness.js"), import("./readiness-fix.js")]);
       const request = parseReadiness(readyArgs(process.argv.slice(3)));

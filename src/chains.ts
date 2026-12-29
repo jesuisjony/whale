@@ -344,6 +344,14 @@ export function quoteAssetOf(quoteAssets: QuoteAssets, chainKey: string, address
   return quoteAssets[chainKey]?.find((asset) => addressKey(chainKey, asset.address) === key);
 }
 
+export function bridgeAsset(assets: QuoteAssets, chainKey: string, symbol: string): QuoteAsset | undefined {
+  const chain = chainByKey(chainKey);
+  if (chain?.chain.kind === "evm" && symbol === chain.nativeSymbol) return { symbol, decimals: 18, address: "0x0000000000000000000000000000000000000000" };
+  const expected = QUOTE_ASSETS[chainKey]?.find((asset) => asset.symbol === symbol);
+  if (!expected) return undefined;
+  return assets[chainKey]?.find((asset) => asset.symbol === symbol && asset.decimals === expected.decimals && addressKey(chainKey, asset.address) === addressKey(chainKey, expected.address));
+}
+
 const usdc = (address: string): QuoteAsset => ({ address, symbol: "USDC", decimals: 6 });
 const weth = (address: string): QuoteAsset => ({ address, symbol: "WETH", decimals: 18 });
 

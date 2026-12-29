@@ -1,3 +1,6 @@
+import { BigNumber } from "bignumber.js";
+import { addressFitsChain } from "../balances.js";
+import { isNativeAsset } from "../usd-prices.js";
 import { createPublicClient, encodeFunctionData, erc20Abi, keccak256, type Hex } from "viem";
 import { BRIDGE_ROUTE_REGISTRY, type BridgeCall } from "../aggregators/bridge.js";
 import { sendersOnChain, submitEvm } from "../broadcast/evm.js";
@@ -10,9 +13,8 @@ import { isExecutableBridge, type BridgeProvider, type BridgeRoute } from "../re
 import { guardRpc } from "../rpc-reason.js";
 import { redactError } from "../redact.js";
 import { readTransport } from "../rpc.js";
-import { BRIDGE_CONTRACTS, bridgeTerms, openAcrossDeposit, type ExecutableBridge } from "../signing-policy/bridge-terms.js";
-import { bridgePair, meetsBridgeFloor } from "../signing-policy/bridge-tokens.js";
-import { lifiStepRefusal } from "../signing-policy/lifi-steps.js";
+import { BRIDGE_CONTRACTS, bridgeTerms, checkBridge, openAcrossDeposit, type ExecutableBridge } from "../signing-policy/bridge-terms.js";
+import { BRIDGE_TOKENS, bridgePair, meetsBridgeFloor, SOLANA_CHAIN_ID } from "../signing-policy/bridge-tokens.js";
 import { trackBridge, type BridgeLookup, type BridgeStatus } from "./status.js";
 
 export type BridgeReads = {
@@ -52,7 +54,7 @@ export const RELAY_QUOTE_ONLY =
 
 const HELD = "signed and not sent, because WHALE_BROADCAST is off";
 
-type Planned = { provider: ExecutableBridge; call: BridgeCall; spender: Hex; sell: Hex; charge: { token: string; amount: bigint }; approve: boolean };
+type Planned = { minBridgeOutput?: bigint; provider: ExecutableBridge; call: BridgeCall; spender: Hex; sell: Hex; charge: { token: string; amount: bigint }; approve: boolean };
 
 const same = (left: string, right: string) => left.toLowerCase() === right.toLowerCase();
 
@@ -67,9 +69,12 @@ async function plan(deps: BridgeDeps, order: BridgeOrder): Promise<Planned | str
   if (!isExecutableBridge(provider)) return quoteOnlyReason(provider);
   const source = chainByKey(route.source.chainKey);
   const destination = chainByKey(route.destination.chainKey);
-  if (source?.chain.kind !== "evm" || destination?.chain.kind !== "evm") return "bridge execution moves between EVM chains only";
+  if (source?.chain.kind !== "evm" || !destination || !addressFitsChain(destination.key, route.destination.address)) return "bridge sources are EVM chains only and require a valid destination";
+  const destinationId = destination.chain.kind === "evm" ? destination.chain.chainId : destination.chain.kind === "solana" && provider === "lifi" ? SOLANA_CHAIN_ID : null;
+  if (!destinationId || !deps.evm.config.enabledChainKeys.has(destination.key)) return "bridge destination is unsupported or disabled";
   if (source.chain.chainId !== deps.evm.chainId || !same(route.source.address, deps.evm.owner)) return "the route's source is not this signer's wallet";
   for (const [chainKey, chain, contract] of [[source.key, source.chain, route.sell.address], [destination.key, destination.chain, route.buy.address]] as const) {
+    if (isNativeAsset({ chainKey, address: contract })) continue;
     if ((await deps.screen({ chainKey, chain, contract })) !== "allow") return `screening denied ${contract} on ${chainKey}`;
   }
   const quoted = await deps.firm(provider, route);
@@ -77,24 +82,42 @@ async function plan(deps: BridgeDeps, order: BridgeOrder): Promise<Planned | str
   const call = provider === "across" ? { ...quoted, data: openAcrossDeposit(quoted.data) ?? quoted.data } : quoted;
   const contract = BRIDGE_CONTRACTS[source.chain.chainId]?.[provider];
   if (!contract || !same(call.to, contract)) return `${provider} sent the bridge to ${call.to}, not its verified contract on ${source.key}`;
-  if (call.value !== 0n) return `${provider} attached native value to a token bridge`;
-  const terms = bridgeTerms(call.data);
+  const native = isNativeAsset({ chainKey: source.key, address: route.sell.address });
+  if (native && call.value !== BigInt(route.amount)) return "native bridge value differs from the route amount";
+  if (!native && call.value !== 0n) return `${provider} attached native value to a token bridge`;
+  const terms = bridgeTerms(call.data, source.chain.chainId, call.value);
   if (!terms || terms.provider !== provider) return `${provider} calldata does not decode as a bridge the policy reads`;
   if (!same(terms.charge.token, route.sell.address) || terms.charge.amount !== BigInt(route.amount)) return `${provider} calldata pulls ${terms.charge.amount} of ${terms.charge.token}, not the route's amount`;
-  if (terms.destinationChainId !== BigInt(destination.chain.chainId)) return `${provider} calldata lands on chain ${terms.destinationChainId}, not ${destination.key}`;
+  if (terms.destinationChainId !== BigInt(destinationId)) return `${provider} calldata lands on chain ${terms.destinationChainId}, not ${destination.key}`;
   if (addressKey(destination.key, terms.recipient) !== addressKey(destination.key, route.destination.address)) return `${provider} calldata pays ${terms.recipient}, not the route's destination`;
-  const stepRefusal = terms.steps.length > 0 ? lifiStepRefusal(source.chain.chainId, terms.steps, terms.charge) : null;
-  if (stepRefusal) return stepRefusal;
-  if (!same(terms.outputToken, route.buy.address)) return `${provider} calldata delivers ${terms.outputToken}, not ${route.buy.symbol}`;
-  const pair = bridgePair(source.chain.chainId, terms.inputToken, destination.chain.chainId, terms.outputToken);
-  if (!pair) return `${provider} bridges ${route.sell.symbol} to ${route.buy.symbol}, a pair the bridge token table does not list`;
-  const { maxBridgeFeeBps } = deps.evm.config;
-  const floor = maxBridgeFeeBps === null ? true : meetsBridgeFloor(pair, terms.charge.amount, terms.minOutput, maxBridgeFeeBps);
-  if (floor === null) return `${provider} amounts overflow the bridge fee check`;
-  if (!floor) return `${provider} minimum output is under the ${maxBridgeFeeBps} bps bridge fee cap`;
-  const approve = (await deps.reads.allowance(route.sell.address as Hex, deps.evm.owner, call.to)) < terms.charge.amount;
+  if (addressKey(destination.key, terms.outputToken) !== addressKey(destination.key, route.buy.address)) return `${provider} calldata delivers ${terms.outputToken}, not ${route.buy.symbol}`;
+  const pair = bridgePair(source.chain.chainId, terms.charge.token, destinationId, terms.outputToken);
+  if (!pair || pair.symbol !== route.buy.symbol || BRIDGE_TOKENS[route.sell.symbol]?.[source.chain.chainId] !== pair.input || pair.input.decimals !== route.sell.decimals || pair.output.decimals !== route.buy.decimals) return "bridge token pair or decimals are not listed";
+  const { maxBridgeFeeBps, withdrawAllowlist } = deps.evm.config;
+  let minBridgeOutput = call.minimum;
+  if (pair.crossAsset) {
+    const price = route.buyPriceUsd;
+    if (!price || !Number.isFinite(price) || price <= 0 || !Number.isFinite(route.amountInUsd) || route.amountInUsd <= 0) return "bridge has no independent USD price";
+    if (maxBridgeFeeBps === null && !minBridgeOutput) return "bridge quote has no minimum output";
+    if (maxBridgeFeeBps !== null) {
+      const required = new BigNumber(route.amountInUsd).times(10_000 - maxBridgeFeeBps).shiftedBy(pair.output.decimals - 4);
+      const floor = BigInt(required.div(price).toFixed(0, BigNumber.ROUND_CEIL));
+      if (!minBridgeOutput || floor > minBridgeOutput) minBridgeOutput = floor;
+    }
+  } else if (maxBridgeFeeBps !== null) {
+    const floor = meetsBridgeFloor(pair, terms.charge.amount, terms.minOutput, maxBridgeFeeBps);
+    if (floor === null) return `${provider} amounts overflow the bridge fee check`;
+    if (!floor) return `${provider} minimum output is under the ${maxBridgeFeeBps} bps bridge fee cap`;
+  }
+  if (minBridgeOutput !== undefined && terms.minOutput < minBridgeOutput) return "bridge minimum output is below the required floor";
+  try {
+    checkBridge({ ...call, chainId: source.chain.chainId, owner: deps.evm.owner, allowlist: withdrawAllowlist, chainIds: [destinationId], charge: terms.charge, maxFeeBps: maxBridgeFeeBps ?? undefined, minBridgeOutput });
+  } catch (error) {
+    return redactError(error, deps.evm.secrets);
+  }
+  const approve = !native && (await deps.reads.allowance(route.sell.address as Hex, deps.evm.owner, call.to)) < terms.charge.amount;
   if (approve && !deps.evm.config.allowHotApproval) return `${call.to} has no ${route.sell.symbol} allowance and ALLOW_HOT_APPROVAL is off. Approve the exact amount in the root-quorum ceremony first`;
-  return { provider, call, spender: call.to, sell: route.sell.address as Hex, charge: terms.charge, approve };
+  return { provider, call, minBridgeOutput, spender: call.to, sell: route.sell.address as Hex, charge: terms.charge, approve };
 }
 
 function approveCall(planned: Planned): Hex {
@@ -104,7 +127,7 @@ function approveCall(planned: Planned): Hex {
 async function signHeld(deps: BridgeDeps, planned: Planned): Promise<SignedBridgeTx[]> {
   const { evm } = deps;
   const owner = evm.owner;
-  const bridge = { to: planned.call.to, data: planned.call.data, value: 0n };
+  const bridge = { to: planned.call.to, data: planned.call.data, value: planned.call.value };
   const calls: (EvmCall & { purpose: "approve" | "bridge" })[] = planned.approve
     ? [{ from: owner, to: planned.sell, data: approveCall(planned), value: 0n, purpose: "approve" }, { from: owner, ...bridge, purpose: "bridge" }]
     : [{ from: owner, ...bridge, purpose: "bridge" }];
@@ -120,8 +143,8 @@ async function signHeld(deps: BridgeDeps, planned: Planned): Promise<SignedBridg
   for (const [index, call] of calls.entries()) {
     const estimate = ((used[index] ?? 0n) * 13n) / 10n;
     const gas = call.purpose === "bridge" && planned.call.gas !== null && planned.call.gas > estimate ? planned.call.gas : estimate;
-    const input: EvmSignInput = { chainId: evm.chainId, to: call.to, data: call.data, value: 0n, gas, nonce: first + index, ...fees, purpose: call.purpose };
-    const raw = await evm.signer.signEvm(call.purpose === "approve" ? { ...input, approval: planned.charge } : { ...input, charge: planned.charge });
+    const input: EvmSignInput = { chainId: evm.chainId, to: call.to, data: call.data, value: call.value, gas, nonce: first + index, ...fees, purpose: call.purpose };
+    const raw = await evm.signer.signEvm(call.purpose === "approve" ? { ...input, approval: planned.charge } : { ...input, charge: planned.charge, minBridgeOutput: planned.minBridgeOutput });
     signed.push({ purpose: call.purpose, hash: keccak256(raw), nonce: input.nonce });
   }
   return signed;
@@ -146,7 +169,7 @@ async function sendLive(deps: BridgeDeps, planned: Planned, key: string): Promis
       await evm.onTx(tx);
     },
   };
-  const bridge = await submitEvm(keyed, { to: planned.call.to, data: planned.call.data, value: 0n, gas: planned.call.gas, purpose: "bridge", charge: planned.charge }, null);
+  const bridge = await submitEvm(keyed, { to: planned.call.to, data: planned.call.data, value: planned.call.value, gas: planned.call.gas, purpose: "bridge", charge: planned.charge, minBridgeOutput: planned.minBridgeOutput }, null);
   txs.push(...(await landed(bridge)));
   const lookup = { provider: planned.provider, fromChainId: evm.chainId, txHash: bridge.record.txHash };
   return { txs, transfer: await trackBridge(lookup, deps.status, evm.io, evm.io.now() + deps.trackTimeoutMs) };

@@ -12,7 +12,7 @@ fn the_bridge_token_table_matches_the_typescript_signing_policy() {
             json!({
                 "symbol": token.symbol,
                 "chainId": token.chain,
-                "address": format!("0x{}", token.address),
+                "address": if token.chain == whale_signer::bridge_tokens::SOLANA { token.address.to_string() } else { format!("0x{}", token.address) },
                 "decimals": token.decimals,
             })
         })

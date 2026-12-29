@@ -166,7 +166,7 @@ export async function submitEvm(ctx: EvmCtx, tx: EvmTx, buyToken: string | null)
       purpose: tx.purpose,
       nativeSell: tx.nativeSell,
       ...(tx.approval ? { approval: tx.approval } : {}),
-      ...(tx.charge ? { charge: tx.charge } : {}),
+      ...(tx.charge ? { charge: tx.charge, minBridgeOutput: tx.minBridgeOutput } : {}),
       gas,
       nonce,
       ...fees,

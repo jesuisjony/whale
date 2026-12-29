@@ -73,3 +73,20 @@ test("/rebalance pairs an owner address only with enabled chains of its family",
   assert.equal((await post(evm.toLowerCase(), "base")).json().kind, "would_send");
   await app.close();
 });
+
+test("rebalance ranks only the requested delivery asset and defaults to the sold asset", () => {
+  const destination = { chainKey: "solana", address: mint };
+  const base = plan(destination, [destination], [destination]);
+  assert.equal(base.kind, "would_send");
+  const stable = { ...base.quote, asset: "USDC", executable: true };
+  const gas = { ...stable, provider: "relay" as const, toAsset: "SOL", feeUsd: 0, executable: false };
+  const input = {
+    asset: stable.asset, quotes: [gas, stable], ownAddresses: [destination], allowlist: [destination],
+    maxBridgeUsd: null, maxFeeBps: null, spentBridgeUsd: 0, dailyBridgeCap: null,
+  };
+  assert.deepEqual(planRebalance(input).quote, stable);
+  const requested = planRebalance({ ...input, toAsset: gas.toAsset });
+  assert.equal(requested.kind, "would_send");
+  assert.deepEqual(requested.quote, gas);
+  assert.equal(requested.executableAlternative, null);
+});

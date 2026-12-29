@@ -47,12 +47,12 @@ async function defaultRefreshQuote(env: NodeJS.ProcessEnv, request: ReadinessReq
       signerEvm = undefined;
     }
     const policy = bridgePolicy(env, config, signerEvm ? [signerEvm] : []);
-    const resolved = bridgeRoute(
-      { fromChainKey: request.chain.key, destination: { chainKey: request.toChain.key, address: request.to }, asset: request.asset.symbol, amount: request.amount.toString() },
+    const resolved = await bridgeRoute(
+      { fromChainKey: request.chain.key, destination: { chainKey: request.toChain.key, address: request.to }, asset: request.asset.symbol, toAsset: request.toAsset, amount: request.amount.toString() },
       policy,
     );
     if (resolved.kind === "refused") return null;
-    const quotes = (await fetchBridgeQuotes(config, resolved.route)).filter((quote) => quote.provider === "lifi" || quote.provider === "across");
+    const quotes = (await fetchBridgeQuotes(config, resolved.route)).filter((quote) => quote.executable);
     const plan = planRebalance({
       quotes,
       maxBridgeUsd: config.maxBridgeUsd,

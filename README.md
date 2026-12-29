@@ -38,19 +38,21 @@ The public gateway serves the [dashboard](https://app.mywhalewallet.com) and the
 
 ### Plan funding before you deposit
 
-Whale can bridge USDC or USDT between EVM chains on supported LI.FI and Across routes. The destination receives the same token without gas. Relay provides quotes only.
+Fund the source EVM wallet with gas for the bridge and any token approval. Enable both chains and allow the destination address and both assets. The signing policy must allow the bridge contract. Use a separate bridge for each destination and each asset.
 
-Fund gas separately on the source chain before you bridge and on each destination before you swap. Check that each chain is enabled and allowed by your policy.
+Set `toAsset` in the bridge tool or `--to-asset` in the CLI. Omit it to receive the source asset. For example, from Base, request USDC with `toAsset` set to POL for Polygon gas. To fund Solana, use the exact Solana wallet address and request SOL for gas, then USDC for trading. Amounts use the source asset's smallest unit.
 
-| Hosted EVM chain | Native gas token |
+| Destination | Gas delivery from a supported EVM source |
 | --- | --- |
-| Arbitrum, Base, Ethereum, Linea, Optimism, Robinhood Chain, Scroll | ETH |
-| BNB Smart Chain | BNB |
-| HyperEVM | HYPE |
-| Monad | MON |
-| Polygon | POL |
+| Arbitrum, Base, Ethereum, Optimism | Bridge ETH through Across V4 or request ETH from USDC through Mayan Swift. |
+| Linea, Robinhood Chain | Bridge ETH through Across V4. If you hold only USDC, swap for ETH on the source first. |
+| Polygon, BNB Smart Chain, Monad | Request POL, BNB, or MON through Mayan Swift with USDC or ETH. |
+| Solana | Request native SOL or USDC through Mayan Swift from USDC. |
+| HyperEVM, Scroll | Fund HYPE or ETH separately. |
 
-Whale cannot execute bridges in either direction between EVM chains and Solana. Fund Solana separately with the tokens you want to trade and SOL for fees.
+Whale also supports same-token USDC and USDT delivery on listed EVM routes. It cannot send a bridge from Solana. Fund the EVM side separately if you start on Solana. Blast stays excluded.
+
+Check the quote before depositing. Routes depend on provider availability, a listed contract, and the wallet's limits. Whale checks the destination, receiver, refund wallet, tokens, and minimum delivery in calldata. Relay and other deposits with off-chain delivery instructions are quote-only. A cross-asset bridge needs current prices and must satisfy the quoted minimum at Swift precision and any configured fee cap. For local whale-signer, configure [policy prices and destinations](signer/README.md). If no verified route is available, fund that destination separately.
 
 ## Verify changes
 

@@ -25,7 +25,7 @@ const lifiStatusSchema = z
     status: z.string(),
     substatus: z.string().nullish(),
     sending: z.object({ txHash }).loose().nullish(),
-    receiving: z.object({ txHash }).loose().nullish(),
+    receiving: z.object({ txHash: z.union([z.string().regex(/^[1-9A-HJ-NP-Za-km-z]{87,88}$/), txHash]) }).loose().nullish(),
   })
   .loose();
 

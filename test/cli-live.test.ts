@@ -128,3 +128,25 @@ test("a cli live send refuses with a clear message while another process holds t
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("the CLI and MCP preserve a destination gas request", async () => {
+  const toAsset = "ETH";
+  const destination = { ...ORDER, toAsset };
+  const args = [...ARGS, "--to-asset", toAsset];
+  assert.deepEqual(parseCommand([...args, "--live", "--idempotency-key", ORDER.idempotencyKey]), destination);
+  assert.throws(() => parseCommand([...ARGS, "--to-asset"]), /--to-asset/);
+  const { kind, mode, idempotencyKey, ...request } = destination;
+  assert.deepEqual(parseCommand(args), { kind, ...request });
+  const planned: unknown[] = [];
+  const sent: LocalSend[] = [];
+  const deps = {
+    executorUrl: "http://127.0.0.1:1",
+    executorAuthToken: null,
+    localSend: async (item: LocalSend) => (sent.push(item), {}) as never,
+    runCommand: (async (item: unknown) => (planned.push(item), {})) as never,
+  };
+  await callTool(deps, kind, request);
+  await callTool(deps, kind, { ...request, mode, idempotencyKey });
+  assert.deepEqual(planned, [{ kind, ...request }]);
+  assert.deepEqual(sent, [destination]);
+});

@@ -113,3 +113,29 @@ test("the mcp bridge tool skips mode live without whale-signer", async () => {
   const result = await callTool(mcp, "bridge", { ...args, mode: "live", idempotencyKey: "b1" });
   assert.deepEqual(result, { kind: "bridge", status: "skipped", reason: "a live bridge needs whale-signer. set WHALE_SIGNER_KEYSTORE and run whale-signer serve" });
 });
+
+test("local bridges require a price for destination gas and refuse unbound quotes", async () => {
+  const config = loadConfig(ENV);
+  const { calls, runner } = spyRunner([{ ...quote("lifi", 0), executable: false }]);
+  const env = { config, owner: OWN, tierFor: undefined, jobs: [], runner };
+  const request = command({ toAsset: "ETH" });
+  const unavailable = await liveBridge({ ...env, priceOf: () => NaN }, request);
+  assert.match(unavailable.reason, /no USD price for ETH/);
+  assert.deepEqual(calls, []);
+  const unbound = await liveBridge({ ...env, priceOf: () => 1 }, request);
+  assert.equal(unbound.status, "skipped");
+  assert.deepEqual(calls, ["quotes"]);
+});
+
+test("native ETH uses its independent price for the reservation and per-transaction cap", async () => {
+  const config = loadConfig(ENV);
+  const { calls, runner } = spyRunner([]);
+  const request = command({ asset: "ETH", amount: (10n ** 18n).toString() });
+  const env = { config, owner: OWN, tierFor: undefined, jobs: [], runner };
+  const reservedUsd = Number(CAPS.MAX_USD_PER_TRADE);
+  const underReserved = await liveBridge({ ...env, reservedUsd: reservedUsd / 2, priceOf: () => reservedUsd }, request);
+  assert.match(underReserved.reason, /exceeds the reservation/);
+  const overCap = await liveBridge({ ...env, priceOf: () => reservedUsd * 2 }, request);
+  assert.match(overCap.reason, /bridge cap/);
+  assert.deepEqual(calls, []);
+});

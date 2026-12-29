@@ -118,10 +118,17 @@ const chainAddressSchema = z.object({
   address: z.string().min(1).max(128),
 });
 
+const rebalanceAssets = {
+  asset: z.string().min(1).max(16).optional(),
+  toAsset: z.string().min(1).max(16).optional(),
+};
+
 export const rebalanceSchema = z.object({
+  ...rebalanceAssets,
   quotes: z
     .array(
       z.object({
+        ...rebalanceAssets,
         provider: z.enum(["lifi", "across", "relay", "debridge"]),
         feeUsd: z.number(),
         amountInUsd: z.number(),
@@ -152,6 +159,7 @@ export const bridgeRequestSchema = z.strictObject({
   fromChainKey: z.enum(CHAINS.map((chain) => chain.key)),
   destination: z.strictObject({ chainKey: z.enum(CHAINS.map((chain) => chain.key)), address: z.string().min(1).max(128) }),
   asset: z.string().min(1).max(16),
+  toAsset: z.string().min(1).max(16).optional(),
   amount: z.string().regex(SMALLEST_UNIT),
 });
 

@@ -1,4 +1,5 @@
 import { liveEnabled, liveReservation, readyForWallet, type LiveExecutor } from "./hosted-reservation.js";
+import { bridgeLimits } from "../rebalance.js";
 import { hostedRead } from "./hosted-reads.js";
 import { hostedBinance } from "./hosted-binance.js";
 import type { FastifyInstance } from "fastify";
@@ -29,15 +30,11 @@ async function defaultDeps(command: WalletCommand, hosted: HostedCommand): Promi
     return {
       bridge: {
         policy: {
-          enabledChainKeys: config.enabledChainKeys,
+          ...bridgeLimits(config),
           allowlist: [{ chainKey: hosted.toChainKey, address: hosted.to }],
           senders: [{ chainKey: hosted.fromChainKey, address: hosted.sender }],
-          assets: config.quoteAssets,
-          maxBridgeUsd: config.maxBridgeUsd,
-          maxFeeBps: config.maxBridgeFeeBps,
-          dailyBridgeCap: config.dailyBridgeUsdCap,
         },
-        quotes: (route) => fetchBridgeQuotes(config, route),
+        quotes: (route) => fetchBridgeQuotes(config, route, fetch, "plan"),
       },
     };
   }

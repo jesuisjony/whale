@@ -275,3 +275,31 @@ test("the mcp bridge tool has a typed schema and rejects malformed input", async
   const reply = (await createHandler(mcpDeps)({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "bridge", arguments: { amount: "1" } } })) as { result: { isError?: boolean } };
   assert.equal(reply.result.isError, true);
 });
+
+test("gas routes resolve the destination symbol and fail closed before quoting without a price", async () => {
+  for (const [chainKey, toAsset] of [["arbitrum", "ETH"], ["polygon", "POL"], ["bnb", "BNB"], ["monad", "MON"], ["solana", "SOL"]]) {
+    const destination = { chainKey, address: chainKey === "solana" ? solanaOwner : owner };
+    const command = { ...bridge(destination), toAsset };
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = new URL(String(input));
+      assert.ok(url.pathname.endsWith("/simple/price"));
+      return Response.json({ [url.searchParams.get("ids")!]: { usd: 1 } });
+    };
+    const deps = commandDeps({ ...baseEnv, ENABLED_CHAINS: chainKey }, command, fetchImpl);
+    const routes: string[] = [];
+    const planner = deps.bridge!;
+    planner.quotes = async (route) => {
+      routes.push(route.buy.symbol);
+      assert.deepEqual(route.destination, destination);
+      assert.equal(route.buyPriceUsd, 1);
+      assert.equal(route.buy.decimals, chainKey === "solana" ? 9 : 18);
+      if (chainKey !== "solana") assert.equal(BigInt(route.buy.address), 0n);
+      return [];
+    };
+    await run(command, deps);
+    assert.deepEqual(routes, [toAsset]);
+    const missing = await plan(command, async () => Response.json({}), { ...baseEnv, ENABLED_CHAINS: chainKey });
+    assert.equal(missing.plan.kind, "skip");
+    assert.equal(missing.plan.reason, `no USD price for ${toAsset}`);
+  }
+});

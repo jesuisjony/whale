@@ -278,3 +278,11 @@ test("the CLI ready command prints the same verdict and exits 1 on a bad request
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /^whale ready: to: a transfer needs to\. usage: ready --operation/);
 });
+
+test("bridge readiness names a missing destination gas price", async (t) => {
+  const { env } = wallet(t);
+  const request = { ...BRIDGE, toAsset: "ETH" };
+  const blocked = await check(env, request, { price: null });
+  assert.equal(only(blocked, "price_unavailable").symbol, request.toAsset);
+  assert.equal((await check(env, request)).ready, true);
+});

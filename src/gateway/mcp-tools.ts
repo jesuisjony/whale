@@ -1,7 +1,7 @@
 import type pg from "pg";
 import { z } from "zod";
-import { addressKey, chainByKey, QUOTE_ASSETS } from "../chains.js";
-import { hostedAmount, type BotCommand, type HostedCommand } from "../hosted-commands.js";
+import { addressKey, bridgeAsset, chainByKey, QUOTE_ASSETS } from "../chains.js";
+import { bridgeAssets, hostedAmount, type BotCommand, type HostedCommand } from "../hosted-commands.js";
 import { hostedBinanceArgs } from "../hosted-binance.js";
 import { verifyTxRequestSchema } from "../verify-tx/types.js";
 import { audit } from "./accounts.js";
@@ -23,7 +23,7 @@ const setLimitsArgs = z.object({ maxTxUsd: z.number().finite().positive().max(1_
 const x402Args = z.object({ url: z.string().url().max(512) }).strict();
 const swapArgs = z.object({ chain: z.string(), sellToken: z.string(), buyToken: z.string(), sellAmount: hostedAmount, slippageBps: z.number().int().optional(), idempotencyKey: z.string().optional() }).strict();
 const transferArgs = z.object({ chain: z.string(), token: z.string(), to: z.string(), amount: hostedAmount, idempotencyKey: z.string() }).strict();
-const bridgeArgs = z.object({ fromChain: z.string(), toChain: z.string(), asset: z.enum(["USDC", "USDT"]), to: z.string(), amount: hostedAmount, idempotencyKey: z.string() }).strict();
+const bridgeArgs = z.object({ fromChain: z.string(), toChain: z.string(), ...bridgeAssets, to: z.string(), amount: hostedAmount, idempotencyKey: z.string() }).strict();
 const chainArgs = z.object({ chain: z.string() }).strict();
 
 export type ToolEnv = { pool: pg.Pool; agent: AgentContext; wallet: WalletView; delegated?: (accountId: string, walletId: string) => Promise<boolean>; executor: ExecutorClient | null; fetch402?: Fetch402 };
@@ -56,9 +56,9 @@ export function denyReason(agent: AgentContext, command: HostedCommand): string 
     if (!limits.chains.includes(command.toChainKey)) return `${command.toChainKey} is outside this agent's chains (${limits.chains.join(", ") || "none"})`;
     if (command.fromChainKey === command.toChainKey) return "the source and destination chains are the same";
     if (!limits.actions.includes("bridge")) return "this agent may not bridge";
-    const sell = QUOTE_ASSETS[command.fromChainKey]?.find((entry) => entry.symbol === command.asset);
-    const buy = QUOTE_ASSETS[command.toChainKey]?.find((entry) => entry.symbol === command.asset);
-    if (!sell || !buy) return `${command.asset} is not a bridge asset on both ${command.fromChainKey} and ${command.toChainKey}`;
+    const sell = bridgeAsset(QUOTE_ASSETS, command.fromChainKey, command.asset);
+    const buy = bridgeAsset(QUOTE_ASSETS, command.toChainKey, command.toAsset ?? command.asset);
+    if (!sell || !buy) return "one of the requested bridge assets is unavailable on its chain";
     if (!(tokenAllowed(agent.policy, command.fromChainKey, sell.address) && tokenAllowed(agent.policy, command.toChainKey, buy.address))) return "a token is outside the wallet's token list";
     const listed = agent.policy.destinations.some((entry) => entry.family === family(command.toChainKey) && sameAddress(command.toChainKey, entry.address, command.to));
     if (!listed) return "the destination is not on the wallet's destination list. The owner adds destinations in the dashboard";
@@ -136,12 +136,12 @@ export function commandFor(name: string, args: unknown, wallet: WalletView, agen
   if (name === "bridge") {
     const parsed = bridgeArgs.safeParse(args);
     if (!parsed.success) return "arguments do not match the tool schema";
-    const { fromChain, toChain, asset, to, amount: value, idempotencyKey } = parsed.data;
+    const { fromChain, toChain, ...request } = parsed.data;
     const sender = addressOf(wallet, fromChain);
     if (!sender && effectiveLimits(agent.limits, agent.policy).chains.includes(fromChain)) {
       return "this wallet has no address on that chain yet. Finish wallet setup in the dashboard";
     }
-    return { kind: "bridge", ...execution, fromChainKey: fromChain, toChainKey: toChain, asset, to, amount: value, sender: sender ?? "", idempotencyKey };
+    return { kind: "bridge", ...execution, fromChainKey: fromChain, toChainKey: toChain, ...request, sender: sender ?? "" };
   }
   const parsed = chainArgs.safeParse(args);
   if (!parsed.success) return "arguments do not match the tool schema";
