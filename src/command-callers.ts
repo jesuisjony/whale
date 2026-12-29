@@ -1,12 +1,12 @@
-import { formatUnits } from "viem";
+import { erc20Abi, formatUnits, type Address } from "viem";
 import { esploraIndexer } from "./bitcoin/esplora.js";
 import { bitcoinBalance, bitcoinWalletView, btcUsd } from "./bitcoin/read.js";
 import { BITCOIN_KEY, bitcoinWallet } from "./bitcoin/wallet.js";
-import { chainByKey } from "./chains.js";
+import { chainByKey, QUOTE_ASSETS } from "./chains.js";
 import { chooseLargestOutput, chooseSignableQuote, fetchBridgeQuotes } from "./aggregators.js";
 import { quoteHop } from "./clients.js";
 import type { Asset, BitcoinWalletView, CommandDeps, QuoteResult, WalletCommand } from "./commands.js";
-import { configSecrets, loadConfig, rpcLists, type AppConfig } from "./config.js";
+import { configSecrets, loadConfig, rpcLists, splitList, type AppConfig } from "./config.js";
 import type { ExecutionReport, Holding, SwapIntent } from "./domain.js";
 import { DelayedTransfer } from "./spot-outcome.js";
 import { readPerpAccount } from "./perp-state.js";
@@ -78,28 +78,28 @@ export async function readAddressBalance(
   }
   const spec = chainByKey(chainKey);
   if (!spec) return { holdings: [], reason: `unknown chain ${chainKey}` };
-  const url = env[spec.rpcEnv];
+  if (splitList(env.DISABLED_CHAINS).includes(chainKey)) return { holdings: [], reason: `${chainKey} is disabled` };
+  const urls = rpcLists(env)[chainKey];
+  const url = urls?.[0];
   if (!url) return { holdings: [], reason: `${spec.rpcEnv} is unset` };
   const unread = { holdings: [], reason: `the ${chainKey} RPC did not return a balance` };
   if (spec.chain.kind === "evm") {
-    const raw = await evmReadClient(spec.chain.chainId, [url])
-      .getBalance({ address: address as `0x${string}` })
-      .catch(() => null);
-    if (raw === null) return unread;
-    const decimals = 18;
-    return {
-      holdings: [
-        {
-          symbol: spec.nativeSymbol,
-          address,
-          amount: Number(formatUnits(raw, decimals)),
-          usd: 0,
-          native: true,
-          decimals,
-          chainKey,
-        },
-      ],
-    };
+    const client = evmReadClient(spec.chain.chainId, urls);
+    const owner = address as Address;
+    const assets = [
+      { symbol: spec.nativeSymbol, decimals: 18, native: true as const },
+      ...(QUOTE_ASSETS[chainKey] ?? []).map(({ symbol, decimals, address: tokenAddress }) => ({ symbol, decimals, tokenAddress, native: false as const })),
+    ];
+    const balances = await Promise.all(assets.map(async (asset) => {
+      const raw = await (asset.native
+        ? client.getBalance({ address: owner })
+        : client.readContract({ address: asset.tokenAddress as Address, abi: erc20Abi, functionName: "balanceOf", args: [owner] })
+      ).catch(() => null);
+      if (raw === null) return null;
+      return { ...asset, address, chainKey, raw: raw.toString(), amount: Number(formatUnits(raw, asset.decimals)), usd: 0 };
+    }));
+    const holdings = balances.filter((balance) => balance !== null);
+    return holdings.length ? { holdings } : unread;
   }
   if (spec.chain.kind === "solana") {
     const { PublicKey } = await import("@solana/web3.js");
