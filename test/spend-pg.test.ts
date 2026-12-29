@@ -125,10 +125,32 @@ test("an upgraded journal backfills strategy ids only for configured strategies,
   }
 });
 
+test("a waiting executor takes the boot lock when the previous executor releases it", { skip: !url }, async () => {
+  const release = await acquireExecutorLock(url!);
+  let releasing: Promise<void> | undefined;
+  try {
+    const successor = await acquireExecutorLock(url!, undefined, {
+      timeoutMs: 2_000,
+      retryMs: 20,
+      onWait: () => { releasing = release(); },
+    });
+    try {
+      assert.ok(releasing);
+      await releasing;
+    } finally {
+      await successor();
+    }
+  } finally {
+    await release();
+  }
+});
+
 test("a second executor cannot take the boot lock", { skip: !url }, async () => {
   const release = await acquireExecutorLock(url as string);
   try {
-    await assert.rejects(() => acquireExecutorLock(url as string), /second replica/);
+    const start = performance.now();
+    await assert.rejects(() => acquireExecutorLock(url!, undefined, { timeoutMs: 100, retryMs: 20 }), /second replica/);
+    assert.ok(performance.now() - start >= 100);
   } finally {
     await release();
   }
