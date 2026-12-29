@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.24.1](https://github.com/jesuisjony/whale/compare/v0.24.0...v0.24.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **hosted:** allow live sends with Base, Optimism and Scroll enabled ([#515](https://github.com/jesuisjony/whale/issues/515)) ([c87fb63](https://github.com/jesuisjony/whale/commit/c87fb63a4067496e807c92adc4312cd0e25e01cd))
+
 ## [0.24.0](https://github.com/jesuisjony/whale/compare/v0.23.0...v0.24.0) (2026-12-29)
 
 
