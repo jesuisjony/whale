@@ -2,7 +2,7 @@ import { erc20Abi, formatUnits, type Address } from "viem";
 import { esploraIndexer } from "./bitcoin/esplora.js";
 import { bitcoinBalance, bitcoinWalletView, btcUsd } from "./bitcoin/read.js";
 import { BITCOIN_KEY, bitcoinWallet } from "./bitcoin/wallet.js";
-import { chainByKey, QUOTE_ASSETS } from "./chains.js";
+import { chainByKey, quoteAssetOf, QUOTE_ASSETS } from "./chains.js";
 import { chooseLargestOutput, chooseSignableQuote, fetchBridgeQuotes } from "./aggregators.js";
 import { quoteHop } from "./clients.js";
 import type { Asset, BitcoinWalletView, CommandDeps, QuoteResult, WalletCommand } from "./commands.js";
@@ -17,7 +17,7 @@ import { redactError, urlSecretForms } from "./redact.js";
 import { evmReadClient, solanaConnection } from "./rpc.js";
 import { NATIVE_ADDRESS } from "./broadcast/shared.js";
 import { WSOL_MINT } from "./signing-policy/constants.js";
-import { resolveTokenDecimals } from "./token-decimals.js";
+import { readErc20Decimals, resolveTokenDecimals } from "./token-decimals.js";
 import { holdingOf, isNativeAsset, usdPrices } from "./usd-prices.js";
 import { keystorePublic, whaleSignerEvmAddress } from "./whale-signer.js";
 
@@ -71,7 +71,8 @@ export async function readAddressBalance(
   env: NodeJS.ProcessEnv,
   chainKey: string,
   address: string,
-): Promise<{ holdings: Holding[]; reason?: string }> {
+  tokens: readonly string[] = [],
+): Promise<{ holdings: Holding[]; reason?: string; failedTokens?: string[] }> {
   if (chainKey === BITCOIN_KEY) {
     const bitcoin = loadConfig(env).bitcoin;
     return bitcoin ? bitcoinBalance(esploraIndexer(bitcoin.esploraUrl), address, bitcoin.network) : { holdings: [], reason: "BITCOIN_NETWORK is unset, so Bitcoin is off" };
@@ -86,20 +87,26 @@ export async function readAddressBalance(
   if (spec.chain.kind === "evm") {
     const client = evmReadClient(spec.chain.chainId, urls);
     const owner = address as Address;
+    const extra = [...new Set(tokens.map((token) => token.toLowerCase()))].filter((token) => !quoteAssetOf(QUOTE_ASSETS, chainKey, token));
     const assets = [
       { symbol: spec.nativeSymbol, decimals: 18, native: true as const },
       ...(QUOTE_ASSETS[chainKey] ?? []).map(({ symbol, decimals, address: tokenAddress }) => ({ symbol, decimals, tokenAddress, native: false as const })),
+      ...extra.map((tokenAddress) => ({ symbol: tokenAddress, tokenAddress, decimals: null, native: false as const })),
     ];
+    const chainId = spec.chain.chainId;
     const balances = await Promise.all(assets.map(async (asset) => {
       const raw = await (asset.native
         ? client.getBalance({ address: owner })
         : client.readContract({ address: asset.tokenAddress as Address, abi: erc20Abi, functionName: "balanceOf", args: [owner] })
       ).catch(() => null);
       if (raw === null) return null;
-      return { ...asset, address, chainKey, raw: raw.toString(), amount: Number(formatUnits(raw, asset.decimals)), usd: 0 };
+      const decimals = asset.decimals ?? await readErc20Decimals(chainId, url, asset.tokenAddress);
+      if (decimals === null) return null;
+      return { ...asset, decimals, address, chainKey, raw: raw.toString(), amount: Number(formatUnits(raw, decimals)), usd: 0 };
     }));
     const holdings = balances.filter((balance) => balance !== null);
-    return holdings.length ? { holdings } : unread;
+    const failedTokens = assets.flatMap((asset, index) => !asset.native && !balances[index] ? [asset.tokenAddress] : []);
+    return holdings.length ? { holdings, ...(failedTokens.length ? { failedTokens } : {}) } : unread;
   }
   if (spec.chain.kind === "solana") {
     const { PublicKey } = await import("@solana/web3.js");
@@ -166,7 +173,7 @@ export async function readBitcoinWallet(env: NodeJS.ProcessEnv): Promise<Bitcoin
   return bitcoinWalletView(config, bitcoinWallet(keys.bitcoinPublicKey, keys.evmAddress, config.bitcoin.network), esploraIndexer(config.bitcoin.esploraUrl));
 }
 
-async function portfolioPrices(config: AppConfig, holdings: readonly Holding[]): Promise<PriceOf> {
+export async function portfolioPrices(config: AppConfig, holdings: readonly Holding[]): Promise<PriceOf> {
   const assets = holdings.flatMap((holding) => {
     const spec = holding.chainKey ? chainByKey(holding.chainKey) : undefined;
     if (!spec) return [];

@@ -41,7 +41,7 @@ for (const page of ["site/index.html", "site/docs/index.html"]) {
     assert.match(copy, /Hosted wallets start with per-request and daily limits\./);
     assert.match(copy, /(?:Your agent|set_limits tool) can only lower/);
     assert.equal(DEFAULT_POLICY.approvalAboveUsd, null);
-    assert.deepEqual(hostedModes, { swap: ["dry_run", "paper"], transfer: ["dry_run"], bridge: ["dry_run"] });
+    assert.deepEqual(hostedModes, { swap: ["dry_run", "paper"], transfer: ["dry_run"], bridge: ["dry_run"], binance_perp: ["dry_run", "paper"] });
     if (page === "site/index.html") {
       assert.match(copy, /Beta: hosted transactions are preview-only — no funds move/);
       assert.match(copy, /Manual Approve every request with your passkey/);

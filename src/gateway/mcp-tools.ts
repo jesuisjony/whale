@@ -1,7 +1,9 @@
 import type pg from "pg";
 import { z } from "zod";
 import { addressKey, chainByKey, QUOTE_ASSETS } from "../chains.js";
-import { hostedAmount, type HostedCommand } from "../hosted-commands.js";
+import { hostedAmount, type BotCommand, type HostedCommand } from "../hosted-commands.js";
+import { hostedBinanceArgs } from "../hosted-binance.js";
+import { verifyTxRequestSchema } from "../verify-tx/types.js";
 import { audit } from "./accounts.js";
 import { lowerAgentLimits, type AgentContext } from "./agents.js";
 import { cancelRequest, openRequests } from "./approvals.js";
@@ -15,6 +17,7 @@ import type { WalletView } from "./wallets.js";
 
 export { HOSTED_TOOLS } from "./mcp-tool-schemas.js";
 
+const emptyArgs = z.strictObject({});
 const cancelArgs = z.object({ approvalId: z.uuid() }).strict();
 const setLimitsArgs = z.object({ maxTxUsd: z.number().finite().positive().max(1_000_000).nullable().optional(), dailyUsd: z.number().finite().positive().max(1_000_000).nullable().optional() }).strict();
 const x402Args = z.object({ url: z.string().url().max(512) }).strict();
@@ -158,8 +161,50 @@ async function walletStatus(env: ToolEnv): Promise<unknown> {
   };
 }
 
+function botCommand(env: ToolEnv, name: BotCommand["kind"], args: unknown): BotCommand | string {
+  const { agent, wallet } = env;
+  const { chains, actions } = effectiveLimits(agent.limits, agent.policy);
+  const invalid = "arguments do not match the tool schema";
+  if (wallet.id !== agent.walletId) return "this agent cannot access that wallet";
+  if (!chains.length || !actions.length) return "no chain or action remains inside the wallet policy";
+  if (name === "verify_tx") {
+    const parsed = verifyTxRequestSchema.safeParse(args);
+    if (!parsed.success) return invalid;
+    const { chainKey, address } = parsed.data;
+    if (!chains.includes(chainKey)) return "chain is outside this agent's chains";
+    const own = addressOf(wallet, chainKey);
+    if (!own || (address && !sameAddress(chainKey, own, address))) return "this address does not belong to the agent's wallet";
+    return { kind: name, input: { ...parsed.data, address: own } };
+  }
+  if (name === "binance_perp") {
+    if (!actions.includes(name)) return "this agent may not use Binance Futures";
+    const parsed = hostedBinanceArgs.safeParse(args);
+    return parsed.success ? { kind: name, input: parsed.data } : invalid;
+  }
+  if (!emptyArgs.safeParse(args).success) return invalid;
+  if (name === "perp_positions") {
+    if (!chains.includes("hyperevm")) return "hyperevm is outside this agent's chains";
+    return { kind: name, address: addressOf(wallet, "hyperevm") };
+  }
+  const accounts = [...new Set(chains)].map((chainKey) => {
+    const address = addressOf(wallet, chainKey);
+    const tokens = agent.policy.tokenAllowlist?.filter((entry) => entry.chain === chainKey).map((entry) => entry.address);
+    return { chainKey, address, ...(tokens?.length ? { tokens } : {}) };
+  });
+  return { kind: "portfolio", accounts };
+}
+
 export async function callHostedTool(env: ToolEnv, name: string, args: unknown): Promise<ToolOutcome> {
   const { agent } = env;
+  if (name === "verify_tx" || name === "portfolio" || name === "perp_positions" || name === "binance_perp") {
+    const command = botCommand(env, name, args);
+    const scope = { accountId: agent.accountId, walletId: agent.walletId, agentId: agent.agentId };
+    const action = typeof command === "string" ? "mcp.denied" : "mcp.called";
+    await audit(env.pool, { ...scope, actor: "agent", action, detail: { tool: name } });
+    if (typeof command === "string") return { ok: false, error: command };
+    if (!env.executor) return { ok: true, value: { kind: name, ...(command.kind === "binance_perp" ? { action: command.input.action, broadcast: false } : {}), status: "skipped", reason: "hosted executor is not configured" } };
+    return { ok: true, value: await env.executor.run({ ...scope, command }) };
+  }
   if (name === "wallet_status") return { ok: true, value: await walletStatus(env) };
   if (name === "deposit_address") {
     const parsed = chainArgs.safeParse(args);

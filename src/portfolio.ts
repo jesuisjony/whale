@@ -15,20 +15,20 @@ export type PortfolioChain =
   | { chainKey: string; status: "read"; address: string; native: PortfolioRow; tokens: PortfolioRow[]; usd: number }
   | { chainKey: string; status: "failed"; reason: string };
 
-export type PortfolioExclusion = { chainKey: string; symbol: string; reason: "no price" } | { chainKey: string; reason: "read failed" };
+export type PortfolioExclusion = { chainKey: string; symbol: string; reason: "no price" } | { chainKey: string; address?: string; reason: "read failed" };
 
 export type PortfolioResult =
   | { kind: "portfolio"; status: "read"; chains: PortfolioChain[]; total: { usd: number; excluded: PortfolioExclusion[] } }
   | { kind: "portfolio"; status: "skipped"; reason: string };
 
 export type ChainHoldings =
-  | { chainKey: string; status: "read"; address: string; native: Holding; tokens: Holding[] }
+  | { chainKey: string; status: "read"; address: string; native: Holding; tokens: Holding[]; failedTokens?: string[] }
   | { chainKey: string; status: "failed"; reason: string };
 
 export type PortfolioWallet = { evm: string | null; solana: string | null };
 
 export type PortfolioReaders = {
-  balance: (chainKey: string, address: string) => Promise<{ holdings: Holding[]; reason?: string }>;
+  balance: (chainKey: string, address: string) => Promise<{ holdings: Holding[]; reason?: string; failedTokens?: string[] }>;
   bitcoin: (() => Promise<BitcoinWalletView | { kind: "bitcoin_wallet"; status: "skipped"; reason: string }>) | null;
   prices: (holdings: readonly Holding[]) => Promise<PriceOf>;
 };
@@ -39,7 +39,7 @@ function failed(chainKey: string, reason: string): ChainHoldings {
   return { chainKey, status: "failed", reason: reason.slice(0, REASON_CHARS) };
 }
 
-async function readChain(chainKey: string, address: string | null, read: PortfolioReaders["balance"]): Promise<ChainHoldings> {
+export async function readChain(chainKey: string, address: string | null, read: PortfolioReaders["balance"]): Promise<ChainHoldings> {
   if (!address) return failed(chainKey, `no wallet address for ${chainKey}`);
   let result: Awaited<ReturnType<typeof read>>;
   try {
@@ -51,7 +51,7 @@ async function readChain(chainKey: string, address: string | null, read: Portfol
   if (!native?.native) return failed(chainKey, result.reason ?? `the ${chainKey} RPC did not return a balance`);
   const tokens = rest.map((token) => ({ ...token, address: token.tokenAddress ?? token.symbol }));
   if (tokens.some((token) => !addressFitsChain(chainKey, token.address))) return failed(chainKey, `the ${chainKey} RPC returned a token that is not a mint address`);
-  return { chainKey, status: "read", address, native, tokens };
+  return { chainKey, status: "read", address, native, tokens, failedTokens: result.failedTokens };
 }
 
 async function readBitcoin(read: NonNullable<PortfolioReaders["bitcoin"]>): Promise<ChainHoldings> {
@@ -76,8 +76,12 @@ export async function readPortfolio(chainKeys: readonly string[], wallet: Portfo
     }),
     ...(readers.bitcoin ? [readBitcoin(readers.bitcoin)] : []),
   ]);
+  return pricePortfolio(reads, readers.prices);
+}
+
+export async function pricePortfolio(reads: ChainHoldings[], prices: PortfolioReaders["prices"]): Promise<PortfolioResult> {
   const held = reads.flatMap((read) => (read.status === "read" ? [read.native, ...read.tokens] : []));
-  const priceOf = held.length > 0 ? await readers.prices(held) : () => null;
+  const priceOf = held.length > 0 ? await prices(held) : () => null;
   return portfolio(reads, priceOf);
 }
 
@@ -88,6 +92,7 @@ export function portfolio(reads: readonly ChainHoldings[], priceOf: PriceOf): Po
       excluded.push({ chainKey: read.chainKey, reason: "read failed" });
       return read;
     }
+    for (const address of read.failedTokens ?? []) excluded.push({ chainKey: read.chainKey, address, reason: "read failed" });
     const row = (holding: Holding): PortfolioRow => {
       const { symbol, address, amount, raw, decimals } = holding;
       const unit = priceOf(holding);

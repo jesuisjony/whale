@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { hostedBinanceArgs } from "./hosted-binance.js";
+import { verifyTxRequestSchema } from "./verify-tx/types.js";
 import { chainByKey } from "./chains.js";
 import type { Asset, WalletCommand } from "./commands.js";
 
@@ -28,8 +30,18 @@ export type HostedCommand = z.infer<typeof hostedCommandSchema>;
 export const costsCommandSchema = z.object({ kind: z.literal("costs"), chainKeys: z.array(chainKey).min(1).max(16) }).strict();
 export type CostsCommand = z.infer<typeof costsCommandSchema>;
 
+const hostedReadSchema = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("verify_tx"), input: verifyTxRequestSchema.refine((input) => input.address !== null) }),
+  z.strictObject({ kind: z.literal("portfolio"), accounts: z.array(z.strictObject({ chainKey, address: address.nullable(), tokens: z.array(address).max(500).optional() })).min(1).max(32) }),
+  z.strictObject({ kind: z.literal("perp_positions"), address: z.string().regex(/^0x[0-9a-fA-F]{40}$/).nullable() }),
+]);
+export type HostedRead = z.infer<typeof hostedReadSchema>;
+
+const binanceCommandSchema = z.strictObject({ kind: z.literal("binance_perp"), input: hostedBinanceArgs });
+export type BotCommand = HostedRead | z.infer<typeof binanceCommandSchema>;
+
 export const hostedRequestSchema = z
-  .object({ accountId: z.uuid(), walletId: z.uuid(), agentId: z.uuid(), command: z.union([hostedCommandSchema, costsCommandSchema]), issuedAt: instant.optional() })
+  .object({ accountId: z.uuid(), walletId: z.uuid(), agentId: z.uuid(), command: z.union([hostedCommandSchema, costsCommandSchema, hostedReadSchema, binanceCommandSchema]), issuedAt: instant.optional() })
   .strict();
 export type HostedRequest = z.infer<typeof hostedRequestSchema>;
 

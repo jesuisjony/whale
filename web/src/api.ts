@@ -62,7 +62,7 @@ export function describe(error: unknown): string {
 export type Policy = {
   version: 1;
   chains: string[];
-  actions: ("swap" | "transfer" | "bridge")[];
+  actions: ("swap" | "transfer" | "bridge" | "binance_perp")[];
   maxTxUsd: number;
   dailyUsd: number;
   approvalAboveUsd: number | null;
