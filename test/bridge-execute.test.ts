@@ -400,6 +400,20 @@ test("a bridge that needs an approval waits for the root-quorum approval while A
   assert.deepEqual(run.spend, []);
 });
 
+test("live bridges reject Solana in either direction before reserving or signing", async () => {
+  for (const side of ["source", "destination"] as const) {
+    const run = harness({ broadcast: true });
+    const result = await executeBridge(run.deps, {
+      ...order(),
+      route: { ...route, [side]: { ...route[side], chainKey: "solana" } },
+    });
+    assert.equal(result.status, "skipped");
+    assert.match(result.reason, /EVM chains only/);
+    assert.deepEqual(run.spend, []);
+    assert.deepEqual(run.raw, []);
+  }
+});
+
 test("the hosted bridge adapter signs and submits a recorded Across route only inside the reservation", async () => {
   const live = { ...config, live: true, databaseUrl: "postgres://unused", withdrawAllowlist: [OWN] };
   const run = harness({ broadcast: true, allowance: BigInt(route.amount), call: { to: across.tx.to, data: across.tx.data, value: 0n, gas: null } });
@@ -416,5 +430,11 @@ test("the hosted bridge adapter signs and submits a recorded Across route only i
   const result = await send(command, 2, OWN, "agent");
   assert.equal(result.status, "sent", JSON.stringify(result));
   assert.equal(run.raw.length, 1);
+  const tx = parseTransaction(run.raw[0]!);
+  const terms = bridgeTerms(tx.data ?? "0x");
+  assert.equal(terms?.outputToken.toLowerCase(), route.buy.address.toLowerCase());
+  assert.equal(terms?.destinationCall, false);
+  assert.equal(tx.chainId, 8453);
+  assert.equal(tx.value ?? 0n, 0n);
   assert.deepEqual(run.sent, run.raw);
 });
