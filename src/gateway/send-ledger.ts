@@ -1,14 +1,14 @@
 import type pg from "pg";
 import { z } from "zod";
 import { addressKey, chainByKey } from "../chains.js";
-import { HOSTED_SEND_GRACE_MS, type HostedCommand } from "../hosted-commands.js";
+import { HOSTED_SEND_GRACE_MS, type Send } from "../hosted-commands.js";
 import { audit, inTransaction } from "./accounts.js";
 import type { AgentContext } from "./agents.js";
 import type { ExecutorClient } from "./executor-client.js";
 import { bindingOf } from "./passkeys.js";
 import { effectiveLimits } from "./policy.js";
 
-export type Send = Extract<HostedCommand, { kind: "swap" | "transfer" | "bridge" }>;
+export type { Send };
 export type Priced = { usd: number; day: string };
 type RecipientDecision = { kind: "allowed" } | { kind: "approval"; reason: string } | { kind: "refused"; reason: string };
 export type Reservation = Exclude<RecipientDecision, { kind: "allowed" }> | { kind: "reserved"; issuedAt: string } | { kind: "unreserved"; issuedAt: string } | { kind: "settling" } | { kind: "lapsed" };
@@ -89,7 +89,7 @@ export async function reserveSend(pool: pg.Pool, agent: AgentContext, command: S
     const recorded = await recordedSpend(client, agent, command);
     if (recorded === "conflict") return { kind: "refused", reason: KEY_REUSED };
     if (recorded === "reserved") return { kind: "settling" };
-    if (recorded === "committed") return { kind: "unreserved", issuedAt };
+    if (recorded === "committed") return command.mode === "live" ? { kind: "settling" } : { kind: "unreserved", issuedAt };
     const refused = await dailyRefusal(client, agent, priced, what);
     if (refused) return { kind: "refused", reason: refused };
     const recipient = await recipientDecision(client, agent, command);

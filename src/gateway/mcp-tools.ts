@@ -26,7 +26,7 @@ const transferArgs = z.object({ chain: z.string(), token: z.string(), to: z.stri
 const bridgeArgs = z.object({ fromChain: z.string(), toChain: z.string(), asset: z.enum(["USDC", "USDT"]), to: z.string(), amount: hostedAmount, idempotencyKey: z.string() }).strict();
 const chainArgs = z.object({ chain: z.string() }).strict();
 
-export type ToolEnv = { pool: pg.Pool; agent: AgentContext; wallet: WalletView; executor: ExecutorClient | null; fetch402?: Fetch402 };
+export type ToolEnv = { pool: pg.Pool; agent: AgentContext; wallet: WalletView; delegated?: (accountId: string, walletId: string) => Promise<boolean>; executor: ExecutorClient | null; fetch402?: Fetch402 };
 export type ToolOutcome = { ok: true; value: unknown } | { ok: false; error: string };
 
 function family(chainKey: string): "evm" | "solana" | null {
@@ -109,10 +109,13 @@ function paperCommand(args: unknown): HostedCommand | string {
 
 export function commandFor(name: string, args: unknown, wallet: WalletView, agent: AgentContext): HostedCommand | string {
   const slippage = (value: number | undefined) => value ?? Math.min(50, agent.policy.maxSlippageBps);
+  let execution: { mode?: "live" } = {};
   if (typeof args === "object" && args !== null && "broadcast" in args) return "hosted broadcast is unsupported";
   if (typeof args === "object" && args !== null && "mode" in args) {
     if (name === "swap" && args.mode === "paper") return paperCommand(args);
-    if (!Object.hasOwn(hostedModes, name) || args.mode !== "dry_run") return "unsupported hosted mode. Hosted sends are previews only. Only swap supports paper";
+    if (name !== "swap" && name !== "transfer" && name !== "bridge") return "unsupported hosted mode";
+    if (args.mode === "live") execution = { mode: "live" };
+    else if (args.mode !== "dry_run") return "unsupported hosted mode";
     const { mode, ...preview } = args;
     args = preview;
   }
@@ -123,12 +126,12 @@ export function commandFor(name: string, args: unknown, wallet: WalletView, agen
     const base = { chainKey, sellToken, buyToken, sellAmount, slippageBps: slippage(parsed.data.slippageBps), taker: addressOf(wallet, chainKey) };
     if (name === "quote") return { kind: "quote", ...base };
     if (!parsed.data.idempotencyKey) return "swap needs an idempotencyKey";
-    return { kind: "swap", ...base, idempotencyKey: parsed.data.idempotencyKey };
+    return { kind: "swap", ...execution, ...base, idempotencyKey: parsed.data.idempotencyKey };
   }
   if (name === "transfer") {
     const parsed = transferArgs.safeParse(args);
     if (!parsed.success) return "arguments do not match the tool schema";
-    return { kind: "transfer", chainKey: parsed.data.chain, token: parsed.data.token, to: parsed.data.to, amount: parsed.data.amount, idempotencyKey: parsed.data.idempotencyKey };
+    return { kind: "transfer", ...execution, chainKey: parsed.data.chain, token: parsed.data.token, to: parsed.data.to, amount: parsed.data.amount, idempotencyKey: parsed.data.idempotencyKey };
   }
   if (name === "bridge") {
     const parsed = bridgeArgs.safeParse(args);
@@ -138,7 +141,7 @@ export function commandFor(name: string, args: unknown, wallet: WalletView, agen
     if (!sender && effectiveLimits(agent.limits, agent.policy).chains.includes(fromChain)) {
       return "this wallet has no address on that chain yet. Finish wallet setup in the dashboard";
     }
-    return { kind: "bridge", fromChainKey: fromChain, toChainKey: toChain, asset, to, amount: value, sender: sender ?? "", idempotencyKey };
+    return { kind: "bridge", ...execution, fromChainKey: fromChain, toChainKey: toChain, asset, to, amount: value, sender: sender ?? "", idempotencyKey };
   }
   const parsed = chainArgs.safeParse(args);
   if (!parsed.success) return "arguments do not match the tool schema";
@@ -147,13 +150,26 @@ export function commandFor(name: string, args: unknown, wallet: WalletView, agen
   return { kind: "balance", chainKey: parsed.data.chain, address };
 }
 
+async function liveEnabled({ agent, wallet, executor, delegated }: ToolEnv): Promise<boolean> {
+  if (!agent.live || agent.walletStatus !== "active" || !wallet.live || wallet.status !== "active" || wallet.level !== "enclave" || wallet.id !== agent.walletId) return false;
+  if (!(await executor?.live?.(wallet.id).catch(() => false))) return false;
+  return (await delegated?.(agent.accountId, wallet.id).catch(() => false)) === true;
+}
+
 async function walletStatus(env: ToolEnv): Promise<unknown> {
   const { wallet, agent } = env;
+  const limits = effectiveLimits(agent.limits, agent.policy);
+  const live = await liveEnabled(env);
+  const supportedModes: Record<keyof typeof hostedModes, readonly string[]> = { ...hostedModes };
+  for (const action of ["swap", "transfer", "bridge"] as const) {
+    if (live && limits.actions.includes(action) && limits.chains.length >= (action === "bridge" ? 2 : 1)) supportedModes[action] = [...hostedModes[action], "live"];
+  }
   return {
     wallet: { id: wallet.id, label: wallet.label, level: wallet.level, status: wallet.status, addresses: wallet.addresses },
     mode: "dry_run",
-    supportedModes: hostedModes,
-    limits: effectiveLimits(agent.limits, agent.policy),
+    live,
+    supportedModes,
+    limits,
     remainingTodayUsd: await remainingUsd(env.pool, agent, today()),
     approvalAboveUsd: agent.policy.approvalAboveUsd,
     maxSlippageBps: agent.policy.maxSlippageBps,
@@ -263,9 +279,13 @@ export async function callHostedTool(env: ToolEnv, name: string, args: unknown):
     await audit(env.pool, { ...scope, action: "mcp.denied", detail: { tool: name, reason: denied } });
     return { ok: false, error: denied };
   }
+  if ("mode" in command && command.mode === "live" && !(await liveEnabled(env))) {
+    return { ok: false, error: "live mode is unsupported because the wallet, delegation or executor is disabled or unavailable" };
+  }
   if (!env.executor) return { ok: false, error: "quotes are not configured on this deployment" };
   if (command.kind === "swap" || command.kind === "transfer" || command.kind === "bridge") {
     const taker = command.kind === "bridge" ? command.sender : addressOf(env.wallet, command.chainKey);
+    if (command.mode === "live" && !taker) return { ok: false, error: "live sends require an address on this chain" };
     return planSend(env.pool, env.executor, agent, name, command, taker);
   }
   return { ok: true, value: await env.executor.run({ accountId: agent.accountId, walletId: agent.walletId, agentId: agent.agentId, command }) };

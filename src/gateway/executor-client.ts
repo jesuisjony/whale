@@ -4,13 +4,13 @@ import { readVendorText } from "../vendor-fetch.js";
 
 export type SendReport = z.infer<typeof hostedReportSchema>;
 
-export type ExecutorClient = { run(request: HostedRequest): Promise<unknown>; report(request: HostedReportRequest): Promise<SendReport> };
+export type ExecutorClient = { live?(walletId: string): Promise<boolean>; run(request: HostedRequest): Promise<unknown>; report(request: HostedReportRequest): Promise<SendReport> };
 
 export class ExecutorRefused extends Error {}
 
 const DEFINITE_REFUSALS = new Set([400, 401, 403, 429]);
 
-export function executorClient(target: { url: URL; token: string }, fetchImpl: typeof fetch = fetch): ExecutorClient {
+export function executorClient(target: { url: URL; token: string }, fetchImpl: typeof fetch = fetch, delegatePublicKey?: string): ExecutorClient {
   const base = target.url.href.endsWith("/") ? target.url : new URL(`${target.url.href}/`);
   const post = async (path: string, body: unknown): Promise<unknown> => {
     const response = await fetchImpl(new URL(path, base).toString(), {
@@ -25,6 +25,7 @@ export function executorClient(target: { url: URL; token: string }, fetchImpl: t
     return JSON.parse(await readVendorText(response, 256 * 1024)) as unknown;
   };
   return {
+    live: async (walletId) => z.object({ live: z.literal(true) }).safeParse(await post("hosted/live", { walletId, delegatePublicKey })).success,
     run: (request) => post("hosted/commands", request),
     report: async (request) => hostedReportSchema.parse(await post("hosted/reports", request)),
   };

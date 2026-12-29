@@ -7,7 +7,7 @@ import type { Fetch402 } from "./x402.js";
 import { gatewayApp } from "./http.js";
 import { registerMcpRoutes } from "./mcp-http.js";
 import { registerAuthRoutes } from "./routes-auth.js";
-import { registerEnclaveRoutes } from "./enclave.js";
+import { activeDelegation, registerEnclaveRoutes } from "./enclave.js";
 import { registerApprovalRoutes } from "./routes-approvals.js";
 import { registerWebhookRoutes } from "./routes-webhooks.js";
 import { registerSignerRoutes } from "./routes-signers.js";
@@ -44,7 +44,7 @@ export async function buildGateway(deps: GatewayDeps): Promise<FastifyInstance> 
   registerAuthRoutes(app, { config: deps.config, pool: deps.pool, fetchImpl, keys: deps.keys ?? googleKeys(fetchImpl, now), now });
   const turnkey = deps.turnkey !== undefined ? deps.turnkey : turnkeyParentFromEnv(process.env);
   const delegation = deps.delegation !== undefined ? deps.delegation : delegationFromEnv(process.env);
-  const executor = deps.executor ?? (deps.config.executor ? executorClient(deps.config.executor, fetchImpl) : null);
+  const executor = deps.executor ?? (deps.config.executor ? executorClient(deps.config.executor, fetchImpl, delegation?.delegatePublicKey) : null);
   registerWalletRoutes(app, deps.pool, Boolean(turnkey && delegation), executor);
   registerPasskeyRoutes(app, { config: deps.config, pool: deps.pool, now });
   registerPolicyRoutes(app, { config: deps.config, pool: deps.pool, now: deps.now });
@@ -59,7 +59,12 @@ export async function buildGateway(deps: GatewayDeps): Promise<FastifyInstance> 
   });
   registerOAuthRoutes(app, { config: deps.config, pool: deps.pool, now, ...(deps.fetchDocument ? { fetchDocument: deps.fetchDocument } : {}) });
   registerDeviceRoutes(app, { config: deps.config, pool: deps.pool, now });
-  registerMcpRoutes(app, { config: deps.config, pool: deps.pool, ...(deps.fetch402 ? { fetch402: deps.fetch402 } : {}), executor });
+  const delegated = async (accountId: string, walletId: string) => {
+    if (!turnkey || !delegation) return false;
+    const verdict = await activeDelegation(deps.pool, turnkey, delegation, accountId, walletId);
+    return verdict !== null && "delegateUserId" in verdict;
+  };
+  registerMcpRoutes(app, { delegated, config: deps.config, pool: deps.pool, ...(deps.fetch402 ? { fetch402: deps.fetch402 } : {}), executor });
   if (deps.webDir !== undefined) registerStatic(app, deps.webDir);
   return app;
 }

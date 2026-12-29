@@ -113,7 +113,7 @@ export async function planSend(pool: pg.Pool, executor: ExecutorClient, agent: A
   const priced: Priced = { usd: estimate, day: today() };
   const threshold = thresholdReason(agent, estimate, `${what} ${verb} about`);
   const reservation = await reserveSend(pool, agent, command, priced, approved, what, threshold);
-  if (reservation.kind === "approval") return ask(estimate, reservation.reason);
+  if (reservation.kind === "approval") return ask(estimate, command.mode === "live" ? `Live request. Approval can move funds. ${reservation.reason}` : reservation.reason);
   if (reservation.kind === "refused") return deny(reservation.reason);
   if (reservation.kind === "settling") return settling;
   if (reservation.kind === "lapsed") return lapsedApproval(pool, agent, command, deny, settling);
@@ -137,6 +137,7 @@ export async function planSend(pool: pg.Pool, executor: ExecutorClient, agent: A
         chain: chainKey,
         ...(command.kind === "bridge" ? { toChain: command.toChainKey } : {}),
         approved,
+        mode: command.mode ?? "dry_run",
         settlement,
       },
     });

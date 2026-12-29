@@ -17,15 +17,24 @@ const metadata = z.object({ symbol: z.string().min(1).max(64), decimals: z.numbe
 export const paperAsset = metadata.extend({ chainKey, address, chain: z.object({}).optional() });
 export const paperFields = { mode: z.literal("paper"), sellAmount: hostedAmount, slippageBps, idempotencyKey, notionalUsd: z.number().positive().optional() };
 
+const swapSchema = z.object({ kind: z.literal("swap"), chainKey, sellToken: address, buyToken: address, sellAmount: hostedAmount, slippageBps, taker: address.nullable(), idempotencyKey }).strict();
+const transferSchema = z.object({ kind: z.literal("transfer"), chainKey, token: address, to: address, amount: hostedAmount, idempotencyKey }).strict();
+const bridgeSchema = z.object({ kind: z.literal("bridge"), fromChainKey: chainKey, toChainKey: chainKey, asset: z.enum(["USDC", "USDT"]), to: address, amount: hostedAmount, sender: address, idempotencyKey }).strict();
+
 export const hostedCommandSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("quote"), chainKey, sellToken: address, buyToken: address, sellAmount: hostedAmount, slippageBps, taker: address.nullable(), purpose: z.literal("price").optional() }).strict(),
   z.object({ kind: z.literal("paper_swap"), chainKey, sellToken: address, buyToken: address, sellMetadata: metadata.optional(), buyMetadata: metadata.optional(), ...paperFields }).strict(),
-  z.object({ kind: z.literal("swap"), chainKey, sellToken: address, buyToken: address, sellAmount: hostedAmount, slippageBps, taker: address.nullable(), idempotencyKey }).strict(),
-  z.object({ kind: z.literal("transfer"), chainKey, token: address, to: address, amount: hostedAmount, idempotencyKey }).strict(),
-  z.object({ kind: z.literal("bridge"), fromChainKey: chainKey, toChainKey: chainKey, asset: z.enum(["USDC", "USDT"]), to: address, amount: hostedAmount, sender: address, idempotencyKey }).strict(),
+  swapSchema,
+  transferSchema,
+  bridgeSchema,
   z.object({ kind: z.literal("balance"), chainKey, address }).strict(),
 ]);
-export type HostedCommand = z.infer<typeof hostedCommandSchema>;
+const liveMode = { mode: z.literal("live") };
+const liveSendSchema = z.discriminatedUnion("kind", [swapSchema.extend(liveMode), transferSchema.extend(liveMode), bridgeSchema.extend(liveMode)]);
+type Preview = z.infer<typeof hostedCommandSchema>;
+type PreviewSend = Extract<Preview, { kind: "swap" | "transfer" | "bridge" }>;
+export type HostedCommand = Exclude<Preview, PreviewSend> | (PreviewSend & { mode?: "live" });
+export type Send = Extract<HostedCommand, { kind: "swap" | "transfer" | "bridge" }>;
 
 export const costsCommandSchema = z.object({ kind: z.literal("costs"), chainKeys: z.array(chainKey).min(1).max(16) }).strict();
 export type CostsCommand = z.infer<typeof costsCommandSchema>;
@@ -41,7 +50,7 @@ const binanceCommandSchema = z.strictObject({ kind: z.literal("binance_perp"), i
 export type BotCommand = HostedRead | z.infer<typeof binanceCommandSchema>;
 
 export const hostedRequestSchema = z
-  .object({ accountId: z.uuid(), walletId: z.uuid(), agentId: z.uuid(), command: z.union([hostedCommandSchema, costsCommandSchema, hostedReadSchema, binanceCommandSchema]), issuedAt: instant.optional() })
+  .object({ accountId: z.uuid(), walletId: z.uuid(), agentId: z.uuid(), command: z.union([hostedCommandSchema, liveSendSchema, costsCommandSchema, hostedReadSchema, binanceCommandSchema]), issuedAt: instant.optional() })
   .strict();
 export type HostedRequest = z.infer<typeof hostedRequestSchema>;
 

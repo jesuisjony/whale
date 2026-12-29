@@ -1,3 +1,4 @@
+import { liveEnabled, liveReservation, readyForWallet, type LiveExecutor } from "./hosted-reservation.js";
 import { hostedRead } from "./hosted-reads.js";
 import { hostedBinance } from "./hosted-binance.js";
 import type { FastifyInstance } from "fastify";
@@ -46,7 +47,7 @@ async function defaultDeps(command: WalletCommand, hosted: HostedCommand): Promi
 
 export function registerHostedRoutes(
   app: FastifyInstance,
-  options: { token: string; databaseUrl?: string | null; now?: () => number; depsFor?: (command: WalletCommand, hosted: HostedCommand) => Promise<CommandDeps>; costReaders?: CostReaders },
+  options: { live?: LiveExecutor; token: string; databaseUrl?: string | null; now?: () => number; depsFor?: (command: WalletCommand, hosted: HostedCommand) => Promise<CommandDeps>; costReaders?: CostReaders },
 ): void {
   const depsFor = options.depsFor ?? defaultDeps;
   const costReaders = options.costReaders ?? envCostReaders(process.env);
@@ -69,10 +70,16 @@ export function registerHostedRoutes(
       : { kind: "swap", status: "skipped", quote: null, reason: result.reason };
   };
   const perAccount = app.createRateLimit({ max: 600, timeWindow: "1 minute", keyGenerator: (request) => (request.body as HostedRequest).accountId });
+  app.post("/hosted/live", async (request, reply) => {
+    if (!anyTokenMatches(bearerOf(request), [options.token])) return reply.code(401).send({ error: "unauthorized" });
+    const live = options.live;
+    if (!options.databaseUrl || !liveEnabled(live)) return { live: false };
+    return { live: await readyForWallet(options.databaseUrl, live, request.body).catch(() => false) };
+  });
   app.post("/hosted/commands", { config: { rateLimit: false } }, async (request, reply) => {
     if (!anyTokenMatches(bearerOf(request), [options.token])) return reply.code(401).send({ error: "unauthorized" });
     const parsed = hostedRequestSchema.safeParse(request.body);
-    if (!parsed.success) return reply.code(400).send({ error: "invalid or unsupported hosted command. Live writes are unsupported" });
+    if (!parsed.success) return reply.code(400).send({ error: "invalid or unsupported hosted command" });
     const limit = await perAccount(request);
     if (!limit.isAllowed && limit.isExceeded) return reply.code(429).header("retry-after", limit.ttlInSeconds).send({ error: "rate limit" });
     const { command, issuedAt, ...scope } = parsed.data;
@@ -80,6 +87,7 @@ export function registerHostedRoutes(
     if (command.kind === "verify_tx" || command.kind === "portfolio" || command.kind === "perp_positions") return hostedRead(command);
     if (command.kind === "costs") return { kind: "costs", networks: await cachedNetworkCosts(command.chainKeys, costReaders), skipped: skippedNetworks(command.chainKeys) };
     if (command.kind !== "swap" && command.kind !== "transfer" && command.kind !== "bridge") return answer(command);
+    if ("mode" in command && command.mode === "live" && !liveEnabled(options.live)) return reply.code(400).send({ error: "hosted live execution is disabled" });
     if (issuedAt === undefined) return reply.code(400).send({ error: "a hosted send needs issuedAt" });
     if (now() - Date.parse(issuedAt) > HOSTED_SEND_GRACE_MS) return reply.code(403).send({ error: "the request is older than the gateway waits for it" });
     if (!journal) return reply.code(403).send({ error: "hosted sends need the executor's DATABASE_URL" });
@@ -90,6 +98,17 @@ export function registerHostedRoutes(
       if (started.kind === "in_progress") return reply.code(409).send({ error: "this send is still running" });
       if (started.kind === "refused") return reply.code(403).send({ error: "the gateway already settled this request" });
       if (started.kind === "conflict") return reply.code(400).send({ error: "this idempotencyKey was used for a different command" });
+      if ("mode" in command && command.mode === "live") {
+        const live = options.live;
+        const grant = liveEnabled(live) && options.databaseUrl ? await liveReservation(options.databaseUrl, live, key, command, issuedAt) : null;
+        if (!grant || !liveEnabled(live)) {
+          await journal.abandon(key);
+          return reply.code(403).send({ error: "live reservation or signer policy refused" });
+        }
+        const value = await live.send(command, grant.usd, grant.sender, key.agentId);
+        await journal.finish(key, value);
+        return value;
+      }
       const value = await answer(command).catch(async (error: unknown) => {
         await journal.abandon(key);
         throw error;
