@@ -15,8 +15,8 @@ function mockRpc(t: TestContext, chainId: number, failWeth = false) {
     if (method === "eth_chainId") return reply(`0x${chainId.toString(16)}`);
     if (method === "eth_getBalance" && params[0] === owner) return reply("0xde0b6b3a7640000");
     if (method === "eth_call" && params[0].data === `0x70a08231${owner.slice(2).padStart(64, "0")}`) {
-      const token = params[0].to.toLowerCase();
-      if (token === "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913") return reply(`0x${"16e360".padStart(64, "0")}`);
+      const contract = params[0].to.toLowerCase();
+      if (contract === "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913") return reply(`0x${"16e360".padStart(64, "0")}`);
       if (!failWeth) return reply(`0x${"0".repeat(64)}`);
     }
     return Response.json({ jsonrpc: "2.0", id, error: { code: -32000, message: "unavailable" } });
