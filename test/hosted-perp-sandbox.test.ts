@@ -83,3 +83,24 @@ test("preview flags cannot enroll HyperCore or authorize a master operation", as
     process.env = original;
   }
 });
+
+test("sandbox accepts a sell at both limits and enforces each independently", () => {
+  const original = process.env;
+  try {
+    process.env = { WHALE_HOSTED_PERP_SANDBOX: "true", WHALE_HOSTED_PERP_PREVIEW: "true" };
+    const sell = { ...order, orders: [{ ...row, b: false, p: "4", s: "0.5" }] };
+    const preview = (maxOrderUsd: number, sellUnits: bigint) =>
+      new HostedPerpSandbox({
+        ...grant,
+        limits: { ...limits, maxOrderUsd, sellLimits: { [key]: sellUnits } },
+      }).preview(grant.tenant, { ...request, order: sell });
+
+    assert.deepEqual(preview(2, 50_000_000n), {
+      mode: "dry_run", status: "simulated", signed: false, submitted: false,
+    });
+    assert.throws(() => preview(2, 49_999_999n), /policy/);
+    assert.throws(() => preview(1, 50_000_000n), /policy/);
+  } finally {
+    process.env = original;
+  }
+});
