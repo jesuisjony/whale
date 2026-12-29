@@ -11,3 +11,4 @@ f5689a7cc8ee8bdf63bfff8b4cfcf7d279ee31a9:test/gateway-sends-pg.test.ts:generic-a
 869596645349fbbb3839fa31c2778593e09f967a:test/cli-login.test.ts:generic-api-key:192
 869596645349fbbb3839fa31c2778593e09f967a:test/cli-login.test.ts:generic-api-key:236
 e982777550d0f8e5a74d18834086944c3b405708:test/binance-futures.test.ts:generic-api-key:25
+9e800cb2d229b82b664b078c9cb23e5e9c41cdb8:test/fixtures/hyperliquid-markets/spotMeta.json:generic-api-key:1
