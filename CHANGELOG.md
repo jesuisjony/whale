@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.23.0](https://github.com/jesuisjony/whale/compare/v0.22.3...v0.23.0) (2026-12-29)
+
+
+### Features
+
+* **gateway:** expose scoped portfolio, receipt and perpetual tools over MCP ([#509](https://github.com/jesuisjony/whale/issues/509)) ([71db3dd](https://github.com/jesuisjony/whale/commit/71db3ddfa01e473bdd22620b19ea1b303fbbff96))
+
 ## [0.22.3](https://github.com/jesuisjony/whale/compare/v0.22.2...v0.22.3) (2026-12-29)
 
 
