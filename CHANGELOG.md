@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.3](https://github.com/jesuisjony/whale/compare/v0.22.2...v0.22.3) (2026-12-29)
+
+
+### Bug Fixes
+
+* **executor:** retry acquireExecutorLock during rolling deploys ([#507](https://github.com/jesuisjony/whale/issues/507)) ([86543a9](https://github.com/jesuisjony/whale/commit/86543a9d55f6a50811f3d529544e7271e52eaa6a))
+
 ## [0.22.2](https://github.com/jesuisjony/whale/compare/v0.22.1...v0.22.2) (2026-12-29)
 
 
