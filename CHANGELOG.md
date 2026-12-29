@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.22.1](https://github.com/jesuisjony/whale/compare/v0.22.0...v0.22.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **security:** ignore the historical Hyperliquid spotMeta fingerprint ([#494](https://github.com/jesuisjony/whale/issues/494)) ([52b9eda](https://github.com/jesuisjony/whale/commit/52b9eda04d5de756929e8afde6d49bbf9c9c02de))
+
 ## [0.22.0](https://github.com/jesuisjony/whale/compare/v0.21.0...v0.22.0) (2026-12-25)
 
 
