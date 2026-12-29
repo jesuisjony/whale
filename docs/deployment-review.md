@@ -18,13 +18,13 @@ The JSON object contains `revision`, `deployment` and a `reviews` array. Each ro
 
 | Check | Evidence a reviewer must inspect |
 | --- | --- |
-| network-coverage | Verify that Base, Optimism, Blast and Scroll are excluded from live scope. Check effective network configuration and fee coverage. Preserve historical Blast reads. |
+| network-coverage | Verify that live scope includes Base, Optimism and Scroll. Confirm that Blast remains retired and Turnkey excludes zkSync. Check effective network configuration and fee coverage. Preserve historical Blast reads. |
 | jupiter-route | Staging dry-run report for a direct route |
 | jupiter-shared-accounts | Separate staging dry-run report for a shared-accounts route |
 | kyber | Staging dry-run report for the supported Kyber path |
 | delegation-review | Review of every affected legacy delegation against the current policy, including any remediation record |
 | live-disabled | Verify that `WHALE_BROADCAST` is off and hosted sends, executor submission and bridge broadcast are disabled. Check actual effective configuration. |
-| enclave-coverage | Reject the unbounded calldata exposure in #194. Confirm affected routes stay excluded in delegated policy and executor configuration. |
+| enclave-coverage | Confirm that Turnkey enclave signing includes Base, Optimism and Scroll. Verify that the executor enforces the calldata cap and L1 fee budget through `assertEvmFee`. |
 | router-review | Review independent asset and output checks for #187. Require evidence that any unresolved path is excluded. |
 | accounting-review | Review #191 against failure and retry cases. Require evidence that unresolved paths remain disabled. |
 | onboarding-parity | Verify serving revisions, network picker, historical reads and staging pairing as described under #373 below. |
@@ -39,7 +39,7 @@ Missing, stale, failed or conflicting records block the review. The script check
 
 Use exactly the named checks. Reports prepared under the older checklist require fresh review. Give each a distinct reference, using section anchors for separate findings in the same report. Unknown records and references repeated after trimming whitespace fail validation. The same human may examine multiple records.
 
-For v0.2.0, #349 retired Blast while preserving historical reads. #352 checks enabled rollup fee coverage at boot. Neither proves the deployment configuration. Retain the exclusions in #80 for live scope. Local fee budgets for Base, Optimism and Scroll do not bound enclave calldata exposure. Check `DISABLED_CHAINS` against effective configuration, including overrides. Require separate human review of #187 and #191 before relying on those paths. A release tag, a synthetic receipt or a successful workflow cannot replace staging or delegation evidence.
+For v0.2.0, #349 retired Blast while preserving historical reads. #352 checks enabled rollup fee coverage at boot. Neither proves the deployment configuration. In [Decision D53](https://github.com/jesuisjony/binah/blob/main/fleet/DECISIONS.md#whale-l1-chains-included), Jhonny accepted the residual risk in #194 for Base, Optimism and Scroll. The executor’s limits do not bound calldata inside the enclave. Keep `WHALE_BROADCAST` off until #80 passes and Jhonny gives written sign-off for the live test. Check `DISABLED_CHAINS` against effective configuration, including overrides. Require separate human review of #187 and #191 before relying on those paths. A release tag, a synthetic receipt or a successful workflow cannot replace staging or delegation evidence.
 
 ## Onboarding networks for issue 373
 
