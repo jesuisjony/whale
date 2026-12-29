@@ -7,7 +7,7 @@ export type HostedSendKey = { accountId: string; walletId: string; agentId: stri
 export type HostedStart = { kind: "started" } | { kind: "in_progress" } | { kind: "executed"; value: unknown } | { kind: "refused" } | { kind: "conflict" };
 export type HostedJournal = ReturnType<typeof hostedJournal>;
 
-type Row = { state: "started" | "executed" | "refused"; command: unknown; result: unknown; barred: boolean };
+type Row = { account_id: string; wallet_id: string; state: "started" | "executed" | "refused"; command: unknown; result: unknown; barred: boolean };
 
 const KEY = "agent_id = $1 AND idempotency_key = $2";
 
@@ -33,8 +33,9 @@ export function hostedJournal(databaseUrl: string) {
   return {
     start: (key: HostedSendKey, command: HostedCommand, issuedAt: string): Promise<HostedStart> =>
       locked(key, async (client) => {
-        const found = await client.query<Row>(`SELECT state, command, result, ($3::timestamptz <= refused_before) IS TRUE AS barred FROM hosted_sends WHERE ${KEY}`, [key.agentId, key.idempotencyKey, issuedAt]);
+        const found = await client.query<Row>(`SELECT account_id, wallet_id, state, command, result, ($3::timestamptz <= refused_before) IS TRUE AS barred FROM hosted_sends WHERE ${KEY}`, [key.agentId, key.idempotencyKey, issuedAt]);
         const row = found.rows[0];
+        if (row && (row.account_id !== key.accountId || row.wallet_id !== key.walletId)) return { kind: "conflict" };
         if (row?.state === "refused" && row.barred) return { kind: "refused" };
         if (row && row.state !== "refused") {
           if (!isDeepStrictEqual(row.command, command)) return { kind: "conflict" };
@@ -51,8 +52,9 @@ export function hostedJournal(databaseUrl: string) {
     abandon: (key: HostedSendKey) => settle(key, "state = 'refused', refused_before = GREATEST(refused_before, issued_at)"),
     report: (request: HostedReportRequest): Promise<HostedReport> =>
       locked(request, async (client) => {
-        const found = await client.query<Row>(`SELECT state, result FROM hosted_sends WHERE ${KEY}`, [request.agentId, request.idempotencyKey]);
+        const found = await client.query<Row>(`SELECT account_id, wallet_id, state, result FROM hosted_sends WHERE ${KEY}`, [request.agentId, request.idempotencyKey]);
         const row = found.rows[0];
+        if (row && (row.account_id !== request.accountId || row.wallet_id !== request.walletId)) throw new Error("hosted report scope mismatch");
         if (row?.state === "executed") return { state: "executed", value: row.result };
         if (row?.state === "started") return { state: "in_progress" };
         await client.query(

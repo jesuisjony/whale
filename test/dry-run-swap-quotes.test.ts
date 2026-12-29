@@ -208,3 +208,24 @@ test("a dry-run swap whose quote has an unknown impact still refuses an unsignab
   assert.equal(kept.status, "would_swap", JSON.stringify(kept));
   assert.equal(kept.quote?.priceImpactPct, null);
 });
+
+test("DISABLED_CHAINS overrides explicit opt-ins for the rollout exclusions before quoting", async () => {
+  const excluded = "base,optimism,blast,scroll";
+  await withStubs(SIGNABLE_AND_LARGER_UNSIGNABLE, async (hits) => {
+    for (const chain of excluded.split(",")) {
+      const result = await runCli(cliSwap(chain, NATIVE, chain, DOLLAR));
+      assert.ok(result.kind === "swap" && "status" in result && result.status === "skipped");
+      assert.equal(result.reason, `chain ${chain} is disabled`);
+    }
+    assert.deepEqual(hits, []);
+  }, { ENABLED_CHAINS: excluded, DISABLED_CHAINS: excluded });
+});
+
+test("Kyber dry run still quotes on Arbitrum with the rollout exclusions", async () => {
+  const result = await withStubs({ kyberswap: "3050000000" }, () => runCli(cliSwap("arbitrum", NATIVE, "arbitrum", DOLLAR)), {
+    DISABLED_CHAINS: "base,optimism,blast,scroll",
+  });
+  assert.ok(result.kind === "swap" && "status" in result && result.status === "would_swap");
+  assert.equal(result.quote.provider, "kyberswap");
+  assert.equal(result.quote.buyAmount, "3050000000");
+});

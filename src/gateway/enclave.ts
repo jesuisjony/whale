@@ -249,22 +249,12 @@ export function registerEnclaveRoutes(app: FastifyInstance, deps: EnclaveDeps): 
     const session = await requireSession(pool, request, reply);
     if (!session) return reply;
     if (!deps.turnkey || !deps.delegation) return reply.code(503).send({ error: "enclave_unavailable" });
-    const delegation = deps.delegation;
     const params = walletParam.safeParse(request.params);
-    const wallet = params.success ? await enclaveWallet(pool, session.accountId, params.data.id) : null;
-    if (!wallet || wallet.status !== "active" || !wallet.turnkey_sub_org_id || !wallet.turnkey_wallet_id || !wallet.turnkey_owner_user_id || !wallet.root_credential_id || !wallet.solana) {
-      return reply.code(404).send({ error: "not_found" });
-    }
-    const { turnkey_wallet_id: turnkeyWalletId, solana } = wallet;
-    const policy = storedPolicySchema.parse(wallet.document);
-    const verdict = verifyDelegation(await deps.turnkey.readSubOrganization(wallet.turnkey_sub_org_id), {
-      ownerUserId: wallet.turnkey_owner_user_id,
-      rootCredentialId: wallet.root_credential_id,
-      delegatePublicKey: delegation.delegatePublicKey,
-      expected: (delegateUserId) => expectedPolicies({ delegateUserId, walletId: turnkeyWalletId, solanaAddress: solana, policy, config: delegation }),
-    });
+    if (!params.success) return reply.code(404).send({ error: "not_found" });
+    const wallet = params.data;
+    const verdict = await activeDelegation(pool, deps.turnkey, deps.delegation, session.accountId, wallet.id);
+    if (!verdict) return reply.code(404).send({ error: "not_found" });
     if ("problems" in verdict) return reply.code(409).send({ error: "delegation_not_safe", problems: verdict.problems });
-    if (verdict.delegateUserId !== wallet.turnkey_delegate_user_id) return reply.code(409).send({ error: "delegation_not_safe", problems: ["the delegate must be the one approved at activation"] });
     await audit(pool, { accountId: session.accountId, walletId: wallet.id, actor: "user", action: "wallet.delegation_resynced", detail: { delegateUserId: verdict.delegateUserId } });
     return { walletId: wallet.id, inSync: true };
   });
@@ -278,15 +268,7 @@ export function registerEnclaveRoutes(app: FastifyInstance, deps: EnclaveDeps): 
     const wallet = params.success ? await enclaveWallet(pool, session.accountId, params.data.id) : null;
     if (!wallet?.turnkey_sub_org_id || !wallet.turnkey_wallet_id || !wallet.turnkey_owner_user_id || !wallet.root_credential_id || !wallet.solana) return reply.code(404).send({ error: "not_found" });
     if (wallet.status !== "pending") return { walletId: wallet.id, status: wallet.status };
-    const { turnkey_wallet_id: turnkeyWalletId, solana } = wallet;
-    const policy = storedPolicySchema.parse(wallet.document);
-    const state = await deps.turnkey.readSubOrganization(wallet.turnkey_sub_org_id);
-    const verdict = verifyDelegation(state, {
-      ownerUserId: wallet.turnkey_owner_user_id,
-      rootCredentialId: wallet.root_credential_id,
-      delegatePublicKey: delegation.delegatePublicKey,
-      expected: (delegateUserId) => expectedPolicies({ delegateUserId, walletId: turnkeyWalletId, solanaAddress: solana, policy, config: delegation }),
-    });
+    const verdict = await checkDelegation(wallet, deps.turnkey, delegation);
     if ("problems" in verdict) {
       await audit(pool, { accountId: session.accountId, walletId: wallet.id, actor: "system", action: "wallet.delegation_refused", detail: { problems: verdict.problems } });
       return reply.code(409).send({ error: "delegation_not_safe", problems: verdict.problems });
@@ -295,4 +277,22 @@ export function registerEnclaveRoutes(app: FastifyInstance, deps: EnclaveDeps): 
     if (activated.rowCount === 1) await audit(pool, { accountId: session.accountId, walletId: wallet.id, actor: "user", action: "wallet.activated", detail: { delegateUserId: verdict.delegateUserId } });
     return { walletId: wallet.id, status: "active" };
   });
+}
+
+async function checkDelegation(wallet: EnclaveRow, turnkey: TurnkeyParent, config: DelegationConfig) {
+  const { turnkey_sub_org_id, turnkey_owner_user_id: ownerUserId, root_credential_id: rootCredentialId, turnkey_wallet_id: walletId, solana: solanaAddress } = wallet;
+  if (!turnkey_sub_org_id || !ownerUserId || !rootCredentialId || !walletId || !solanaAddress) return { problems: ["incomplete enclave"] };
+  const policy = storedPolicySchema.parse(wallet.document);
+  return verifyDelegation(await turnkey.readSubOrganization(turnkey_sub_org_id), {
+    ownerUserId, rootCredentialId, delegatePublicKey: config.delegatePublicKey,
+    expected: (delegateUserId) => expectedPolicies({ delegateUserId, walletId, solanaAddress, policy, config }),
+  });
+}
+
+export async function activeDelegation(pool: pg.Pool, turnkey: TurnkeyParent, config: DelegationConfig, accountId: string, walletId: string) {
+  const wallet = await enclaveWallet(pool, accountId, walletId);
+  if (wallet?.status !== "active") return null;
+  const verdict = await checkDelegation(wallet, turnkey, config);
+  if ("problems" in verdict || verdict.delegateUserId === wallet.turnkey_delegate_user_id) return verdict;
+  return { problems: ["the delegate must be the one approved at activation"] };
 }

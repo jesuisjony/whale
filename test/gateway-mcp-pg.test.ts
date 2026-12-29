@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import test from "node:test";
 import type pg from "pg";
 import { run, type Asset, type CommandDeps } from "../src/commands.js";
@@ -8,6 +8,8 @@ import { audit } from "../src/gateway/accounts.js";
 import { createAgent } from "../src/gateway/agents.js";
 import { buildGateway } from "../src/gateway/app.js";
 import type { ExecutorClient } from "../src/gateway/executor-client.js";
+import { expectedPolicies, type DelegationConfig, type SubOrgState, type TurnkeyParent } from "../src/gateway/turnkey.js";
+import { DEFAULT_EVM_FEE_LIMITS } from "../src/chains.js";
 import { createWallet } from "../src/gateway/wallets.js";
 import { hostedRequestSchema, type HostedRequest } from "../src/hosted-commands.js";
 import { buildApp } from "../src/http.js";
@@ -34,11 +36,12 @@ function countQueries(pool: pg.Pool) {
 
 const randomKey = () => `whale_${randomBytes(6).toString("hex")}_${randomBytes(32).toString("base64url").slice(0, 43)}`;
 
-async function harness(options: { approvalAboveUsd?: number | null; execute?: ExecutorClient["run"] } = {}) {
+async function harness(options: { live?: ExecutorClient["live"]; turnkey?: TurnkeyParent; delegation?: DelegationConfig; approvalAboveUsd?: number | null; execute?: ExecutorClient["run"] } = {}) {
   const { pool, drop } = await migratedSchema();
   const sent: HostedRequest[] = [];
   const journal = new Map<string, unknown>();
   const executor: ExecutorClient = {
+    live: options.live,
     report: async (lookup) => {
       const value = journal.get(lookup.idempotencyKey);
       return value === undefined ? { state: "not_started" as const } : { state: "executed" as const, value };
@@ -51,7 +54,7 @@ async function harness(options: { approvalAboveUsd?: number | null; execute?: Ex
       return value;
     },
   };
-  const app = await buildGateway({ config: gatewayConfig(), pool, logger: false, keys: { key: async () => null }, executor, turnkey: null, delegation: null });
+  const app = await buildGateway({ config: gatewayConfig(), pool, logger: false, keys: { key: async () => null }, executor, turnkey: options.turnkey ?? null, delegation: options.delegation ?? null });
   const user = await signedInAccount(pool);
   const { accountId } = user;
   const created = await createWallet(pool, accountId, { label: "main", level: "enclave" });
@@ -486,5 +489,61 @@ test("unconfigured hosted providers skip through the executor without signing", 
     const body = JSON.parse(result.content[0].text);
     assert.equal(body.status, "skipped");
     assert.match(body.reason, /configured/);
+  }
+});
+
+test("hosted live sends require executor readiness, matching delegation and fresh spend authorization", { skip: !TEST_DATABASE_URL }, async () => {
+  let enabled = false;
+  const delegateUserId = randomUUID();
+  const owner = randomUUID();
+  const solanaAddress = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+  const delegation = { delegatePublicKey: `02${"ab".repeat(32)}`, routers: { 8453: [WETH] }, maxValueWei: null, feeLimits: DEFAULT_EVM_FEE_LIMITS };
+  const state: SubOrgState = {
+    threshold: 1, rootUserIds: [owner], policies: [],
+    users: [
+      { userId: owner, userName: "owner", credentialIds: ["root"], apiPublicKeys: [] },
+      { userId: delegateUserId, userName: "delegate", credentialIds: [], apiPublicKeys: [delegation.delegatePublicKey] },
+    ],
+  };
+  const unused = async () => { throw new Error("unexpected Turnkey call"); };
+  const turnkey = { readSubOrganization: async () => state, submitSubOrganization: unused, subOrganizationActivity: unused, findSubOrganizations: unused };
+  const { call, sent, pool, accountId, walletId, drop } = await harness({ live: async () => enabled, turnkey, delegation, approvalAboveUsd: 15 });
+  try {
+    await pool.query("INSERT INTO passkeys (account_id, credential_id, public_key, label) VALUES ($1, 'root', 'key', 'test')", [accountId]);
+    await pool.query("INSERT INTO wallet_addresses (wallet_id, family, address) VALUES ($1, 'solana', $2)", [walletId, solanaAddress]);
+    await pool.query("UPDATE wallets SET live = true, status = 'active', turnkey_sub_org_id = id::text, turnkey_wallet_id = id::text, turnkey_owner_user_id = $2, turnkey_delegate_user_id = $3, root_credential_id = 'root' WHERE id = $1", [walletId, owner, delegateUserId]);
+    const tokens = [USDC, WETH].map((address) => ({ chain: "base", address }));
+    const policy = (await pool.query("UPDATE policies SET document = jsonb_set(document, '{tokenAllowlist}', $2) WHERE wallet_id = $1 RETURNING document", [walletId, JSON.stringify(tokens)])).rows[0].document;
+    state.policies = expectedPolicies({ delegateUserId, walletId, solanaAddress, policy, config: delegation });
+    const swap = { mode: "live", chain: "base", sellToken: USDC, buyToken: WETH, sellAmount: "15000000", idempotencyKey: "live-swap-1" };
+    const status = async () => JSON.parse((await call("wallet_status", {})).content[0].text);
+    assert.equal((await status()).live, false);
+    assert.match((await call("swap", swap)).content[0].text, /disabled/);
+    enabled = true;
+    state.threshold = 2;
+    assert.equal((await call("swap", swap)).isError, true);
+    state.threshold = 1;
+    assert.deepEqual((await status()).supportedModes.swap, ["dry_run", "paper", "live"]);
+    assert.match((await call("swap", { ...swap, sellAmount: "21000000" })).content[0].text, /per-transaction cap/);
+    assert.match((await call("swap", { ...swap, buyToken: COLD })).content[0].text, /token list/);
+    const transfer = { mode: "live", chain: "base", token: USDC, to: WETH, amount: "1", idempotencyKey: "live-send-1" };
+    assert.match((await call("transfer", transfer)).content[0].text, /destination list/);
+    assert.equal(JSON.parse((await call("transfer", { ...transfer, to: COLD })).content[0].text).status, "approval_required");
+    const above = { ...swap, sellAmount: "16000000", idempotencyKey: "live-approval" };
+    const pending = JSON.parse((await call("swap", above)).content[0].text);
+    assert.equal(pending.status, "approval_required");
+    assert.match(pending.reason, /Approval can move funds/);
+    assert.match((await call("swap", { ...above, mode: "dry_run" })).content[0].text, /different command/);
+    assert.equal(sent.length, 0);
+    assert.equal((await call("swap", swap)).isError, false);
+    assert.equal((await call("swap", swap)).isError, false);
+    assert.match((await call("swap", { ...swap, sellAmount: "1" })).content[0].text, /different command/);
+    assert.equal((await call("swap", { ...swap, idempotencyKey: "live-swap-2" })).isError, false);
+    assert.match((await call("swap", { ...swap, idempotencyKey: "live-swap-3" })).content[0].text, /daily cap/);
+    assert.equal(sent.length, 2);
+    assert.equal(sent[0]?.command.kind === "swap" && "mode" in sent[0].command && sent[0].command.mode, "live");
+    assert.equal((await status()).remainingTodayUsd, 10);
+  } finally {
+    await drop();
   }
 });

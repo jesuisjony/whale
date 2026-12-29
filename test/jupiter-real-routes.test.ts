@@ -2,12 +2,14 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { PublicKey, VersionedTransaction } from "@solana/web3.js";
+import { commandDeps } from "../src/command-callers.js";
+import { run } from "../src/commands.js";
 import { loadConfig } from "../src/config.js";
 import { withPolicy, type TransactionSigner } from "../src/managed-signer.js";
 import { associatedTokenAddress, JUPITER_PROGRAM_ID } from "../src/signing-policy.js";
 import { assertJupiterTransaction } from "../src/signing-policy/jupiter.js";
 
-type Fixture = { request: { userPublicKey: string }; quote: { inputMint: string; outputMint: string; inAmount: string; otherAmountThreshold: string }; transaction: string };
+type Fixture = { request: { userPublicKey: string }; quote: { inputMint: string; outputMint: string; inAmount: string; outAmount: string; slippageBps: number; otherAmountThreshold: string }; transaction: string };
 
 const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const WBTC = "3NZ9JMVBmGAqocybic2c7LQCJScmgsAZ6vQqTDzcqmJh";
@@ -128,3 +130,33 @@ test("a real Jupiter buy into a Token-2022 account is refused", async () => {
   assert.equal(destination, associatedTokenAddress(swap.request.userPublicKey, swap.quote.outputMint, "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb"));
   await refusedEverywhere(swap, tx, /destination is not the wallet's token account/, /destination is not a hot wallet token account/);
 });
+
+for (const [name, route, discriminator] of [
+  ["usdc-sol-route", "route", "e517cb977ae3ad2a"],
+  ["usdc-sol-shared", "shared_accounts_route", "c1209b3341d69c81"],
+] as const) {
+  test(`Jupiter ${route} dry run previews the recorded quote without requesting a transaction`, async (t) => {
+    const swap = fixture(name);
+    const { quote } = swap;
+    assert.equal(Buffer.from(jupiterInstruction(decode(swap)).data.subarray(0, 8)).toString("hex"), discriminator);
+    const solana = { chain: { kind: "solana" }, chainKey: "solana" } as const;
+    const command = {
+      kind: "swap", mode: "dry_run", idempotencyKey: name,
+      sell: { ...solana, address: quote.inputMint, symbol: "USDC", decimals: 6 },
+      buy: { ...solana, address: quote.outputMint, symbol: "SOL", decimals: 9 },
+      sellAmount: quote.inAmount, slippageBps: quote.slippageBps,
+    } as const;
+    const requests: URL[] = [];
+    t.mock.method(globalThis, "fetch", async (input: unknown) => {
+      requests.push(new URL(String(input)));
+      return Response.json(quote);
+    });
+    const result = await run(command, commandDeps({}, command));
+    assert.ok(result.kind === "swap" && "status" in result && result.status === "would_swap");
+    assert.equal(result.quote.provider, "jupiter");
+    assert.equal(result.quote.buyAmount, quote.outAmount);
+    assert.equal(requests.length, 1);
+    assert.ok(requests[0]?.pathname.endsWith("/quote"));
+    assert.equal(requests[0].searchParams.get("amount"), quote.inAmount);
+  });
+}

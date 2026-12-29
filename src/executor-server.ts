@@ -8,6 +8,7 @@ import { resolveTokenDecimals } from "./token-decimals.js";
 import { createExecutorState, execute, restoreSpent, type ExecutorDeps, type ExecutorState } from "./executor.js";
 import { chainReader } from "./executor-server/chain-reader.js";
 import { dexscreenerLiquidity } from "./executor/liquidity.js";
+import { hostedLive } from "./executor-server/hosted-live.js";
 import { hostedServiceToken, registerHostedRoutes } from "./executor-server/hosted.js";
 import { closeWithdrawPools } from "./withdraw-journal.js";
 import { latencyLog } from "./latency.js";
@@ -179,7 +180,12 @@ export async function createExecutorApp(
   if (hostedToken) {
     const missing = HOSTED_CHAINS.filter((key) => !config.rpcByChainKey[key]);
     if (missing.length) app.log.warn({ chains: missing }, "Hosted chains lack a balance RPC");
-    registerHostedRoutes(app, { token: hostedToken, databaseUrl: config.databaseUrl });
+    const organization = process.env.TURNKEY_ORGANIZATION_ID;
+    const publicKey = process.env.TURNKEY_API_PUBLIC_KEY?.toLowerCase();
+    const live = signer && organization && publicKey && runtime.killSwitchEnabled
+      ? { config, signer, organization, publicKey, killSwitchEnabled: runtime.killSwitchEnabled, send: hostedLive(config, signer, runtime) }
+      : undefined;
+    registerHostedRoutes(app, { token: hostedToken, databaseUrl: config.databaseUrl, live });
   }
   void holdings;
   void fetchImpl;

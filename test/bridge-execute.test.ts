@@ -7,6 +7,8 @@ import { decodeFunctionData, encodeFunctionData, erc20Abi, keccak256, pad, parse
 import { privateKeyToAccount } from "viem/accounts";
 import type { BridgeCall } from "../src/aggregators/bridge.js";
 import { RELAY_QUOTE_ONLY, executeBridge, type BridgeDeps, type BridgeOrder, type BridgeReads, type BridgeSpend } from "../src/bridge/execute.js";
+import { hostedLive } from "../src/executor-server/hosted-live.js";
+import { createExecutor } from "../src/executor-server.js";
 import { liveBridge } from "../src/local-bridge.js";
 import { bridgeSpend } from "../src/bridge/spend.js";
 import type { BridgeStatus } from "../src/bridge/status.js";
@@ -396,4 +398,23 @@ test("a bridge that needs an approval waits for the root-quorum approval while A
   assert.equal(result.status, "skipped");
   assert.match(result.status === "skipped" ? result.reason : "", /has no USDC allowance and ALLOW_HOT_APPROVAL is off/);
   assert.deepEqual(run.spend, []);
+});
+
+test("the hosted bridge adapter signs and submits a recorded Across route only inside the reservation", async () => {
+  const live = { ...config, live: true, databaseUrl: "postgres://unused", withdrawAllowlist: [OWN] };
+  const run = harness({ broadcast: true, allowance: BigInt(route.amount), call: { to: across.tx.to, data: across.tx.data, value: 0n, gas: null } });
+  const managed = { ...signer(run.raw, live), backend: "turnkey" as const };
+  const runtime = createExecutor(live, managed, null).deps;
+  runtime.killSwitchEnabled = async () => false;
+  const send = hostedLive(live, managed, runtime, undefined, ({ signer }) => ({
+    quotes: async () => [{ provider: "across", executable: true, feeUsd: 0.01, amountInUsd: 2, destination: route.destination }],
+    execute: (item) => executeBridge({ ...run.deps, evm: { ...run.deps.evm, signer } }, item),
+  }));
+  const command = { kind: "bridge", mode: "live", fromChainKey: "base", toChainKey: "arbitrum", asset: "USDC", sender: OWN, to: OWN, amount: route.amount, idempotencyKey: "bridge-01" } as const;
+  assert.equal((await send(command, 1, OWN, "agent")).status, "skipped");
+  assert.equal(run.raw.length, 0);
+  const result = await send(command, 2, OWN, "agent");
+  assert.equal(result.status, "sent", JSON.stringify(result));
+  assert.equal(run.raw.length, 1);
+  assert.deepEqual(run.sent, run.raw);
 });

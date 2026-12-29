@@ -6,7 +6,7 @@ import { authenticateBearer, type BearerResult } from "./agents.js";
 import type { GatewayConfig } from "./config.js";
 import type { ExecutorClient } from "./executor-client.js";
 import { knownCredentials } from "./known-credentials.js";
-import { callHostedTool, HOSTED_TOOLS } from "./mcp-tools.js";
+import { callHostedTool, HOSTED_TOOLS, type ToolEnv } from "./mcp-tools.js";
 import type { Fetch402 } from "./x402.js";
 import { listWallets } from "./wallets.js";
 
@@ -32,7 +32,7 @@ function challenge(config: GatewayConfig, reply: FastifyReply, error?: string) {
   return reply.code(401).header("www-authenticate", value).send({ error: "unauthorized" });
 }
 
-export function registerMcpRoutes(app: FastifyInstance, deps: { config: GatewayConfig; pool: pg.Pool; executor: ExecutorClient | null; authenticate?: BearerAuth; fetch402?: Fetch402 }): void {
+export function registerMcpRoutes(app: FastifyInstance, deps: { config: GatewayConfig; pool: pg.Pool; executor: ExecutorClient | null; delegated?: ToolEnv["delegated"]; authenticate?: BearerAuth; fetch402?: Fetch402 }): void {
   const { config, pool } = deps;
   const resource = new URL("/mcp", config.publicUrl).toString();
   const authenticate: BearerAuth = deps.authenticate ?? ((token) => authenticateBearer(pool, token, resource));
@@ -111,7 +111,7 @@ export function registerMcpRoutes(app: FastifyInstance, deps: { config: GatewayC
           protocolVersion,
           capabilities: { tools: {} },
           serverInfo: { name: "whale", version: "0.1.0" },
-          instructions: "One wallet, scoped to this agent. Amounts are integers in the token's smallest unit. Hosted sends are dry-run. Call wallet_status first.",
+          instructions: "One wallet, scoped to this agent. Amounts are integers in the token's smallest unit. Hosted sends default to dry_run. Check wallet_status before requesting live execution.",
         },
       };
     }
@@ -125,7 +125,7 @@ export function registerMcpRoutes(app: FastifyInstance, deps: { config: GatewayC
     if (wallet.status === "frozen") return frozenResult(config, body.id, wallet.id);
     const name = typeof params.name === "string" ? params.name : "";
     try {
-      const outcome = await callHostedTool({ pool, agent, wallet, executor: deps.executor, ...(deps.fetch402 ? { fetch402: deps.fetch402 } : {}) }, name, params.arguments === undefined ? {} : params.arguments);
+      const outcome = await callHostedTool({ pool, agent, wallet, delegated: deps.delegated, executor: deps.executor, ...(deps.fetch402 ? { fetch402: deps.fetch402 } : {}) }, name, params.arguments === undefined ? {} : params.arguments);
       const text = outcome.ok ? JSON.stringify(outcome.value) : outcome.error;
       return { jsonrpc: "2.0", id: body.id, result: { content: [{ type: "text", text }], isError: !outcome.ok } };
     } catch (error) {
