@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QUOTE_ASSETS } from "../src/chains.js";
+import { loadConfig } from "../src/config.js";
 import { registerHostedRoutes } from "../src/executor-server/hosted.js";
 import { createAgent } from "../src/gateway/agents.js";
 import { executorClient } from "../src/gateway/executor-client.js";
@@ -32,7 +33,7 @@ test("only a matching live reservation reaches the executor once, including afte
     assert.ok("agentId" in bot);
     const scope = { accountId, walletId, agentId: bot.agentId };
     const agent = { ...scope, limits, policy: DEFAULT_POLICY, walletStatus: "active", live: true };
-    const config = { live: true, killSwitch: false, enabledChainKeys: new Set(["arbitrum"]) };
+    const config = { live: true, killSwitch: false, enabledChainKeys: new Set(loadConfig({}).enabledChainKeys) };
     const token = "h".repeat(40);
     let calls = 0;
     let stopped = false;
@@ -50,6 +51,9 @@ test("only a matching live reservation reaches the executor once, including afte
     })).json().live;
     assert.equal(await ready("wrong-delegate"), false);
     assert.equal(await ready("delegate"), true);
+    config.enabledChainKeys.add("blast");
+    assert.equal(await ready("delegate"), false);
+    config.enabledChainKeys.delete("blast");
     stopped = true;
     assert.equal(await ready("delegate"), false);
     stopped = false;
@@ -67,7 +71,7 @@ test("only a matching live reservation reaches the executor once, including afte
     config.killSwitch = true;
     assert.equal((await post(first)).statusCode, 400);
     config.killSwitch = false;
-    config.enabledChainKeys.clear();
+    config.enabledChainKeys.delete("arbitrum");
     assert.equal((await post(await request("disabled-chain"))).statusCode, 403);
     config.enabledChainKeys.add("arbitrum");
     live.organization = "different";
