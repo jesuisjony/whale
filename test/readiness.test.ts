@@ -7,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, test, type TestContext } from "node:test";
 import { fileURLToPath } from "node:url";
+import { SETTLERS } from "./fixtures.js";
 import { runCaps } from "../src/caps-command.js";
 import { createHandler, TOOLS } from "../src/mcp-server.js";
 import { readiness, type ReadinessReaders } from "../src/readiness-facts.js";
@@ -26,6 +27,7 @@ const CIPHERTEXT = "ciphertext-SECRET-0123456789abcdef";
 const CLI = path.join(path.dirname(fileURLToPath(import.meta.url)), "../src/cli.js");
 
 const TRANSFER = { operation: "transfer", chainKey: "base", asset: USDC, amount: "5000000", to: OWNER };
+const swapSettings = { ZEROX_API_KEY: "zeroex-key", ZEROX_SETTLER_ALLOWLIST_JSON: SETTLERS, KYBERSWAP_CLIENT_ID: "rocket-trader" };
 const SWAP = { operation: "swap", chainKey: "base", asset: USDC, amount: "5000000" };
 const BRIDGE = { operation: "bridge", chainKey: "base", toChainKey: "arbitrum", asset: USDC, amount: "5000000", to: OWNER };
 
@@ -51,7 +53,7 @@ function wallet(t: TestContext, extra: NodeJS.ProcessEnv = {}): Wallet {
   const keystore = path.join(dir, "signer.json");
   writeFileSync(keystore, JSON.stringify({ evmAddress: EVM, solanaAddress: SOLANA, crypto: { ciphertext: CIPHERTEXT } }));
   writeFileSync(path.join(dir, "signer.token"), TOKEN);
-  const env = { WHALE_SIGNER_KEYSTORE: keystore, WHALE_CAPS_FILE: path.join(dir, "caps.json"), OWNER_WITHDRAW_ADDRESSES: OWNER, WHALE_BROADCAST: "true", RPC_URL_8453: "http://rpc.invalid", ...extra };
+  const env = { ...swapSettings, WHALE_SIGNER_KEYSTORE: keystore, WHALE_CAPS_FILE: path.join(dir, "caps.json"), OWNER_WITHDRAW_ADDRESSES: OWNER, WHALE_BROADCAST: "true", RPC_URL_8453: "http://rpc.invalid", ...extra };
   return { dir, keystore, env };
 }
 
@@ -79,6 +81,17 @@ const types = (result: Readiness) => result.blockers.map((blocker) => blocker.ty
 test("with nothing wrong a swap, a transfer and a bridge are ready with no blockers", async (t) => {
   const { env } = wallet(t, { RPC_URL_42161: "http://rpc.invalid", ROUTER_ALLOWLIST_JSON: JSON.stringify({ 8453: [ROUTER] }) });
   for (const request of [SWAP, TRANSFER, BRIDGE]) assert.deepEqual(await check(env, request), { ready: true, blockers: [] }, request.operation);
+});
+
+test("missing swap settings block only live swap readiness", async (t) => {
+  const { env } = wallet(t, { RPC_URL_42161: "http://rpc.invalid", ROUTER_ALLOWLIST_JSON: JSON.stringify({ 8453: [ROUTER] }) });
+  for (const missing of Object.keys(swapSettings)) {
+    const incomplete = { ...env, [missing]: "" };
+    const result = await check(incomplete, SWAP);
+    assert.equal(result.ready, false);
+    assert.ok(only(result, "swap_unavailable").nextAction.includes(missing));
+    for (const request of [TRANSFER, BRIDGE]) assert.deepEqual(await check(incomplete, request), { ready: true, blockers: [] });
+  }
 });
 
 test("broadcast_off alone is informational and leaves the operation ready", async (t) => {
