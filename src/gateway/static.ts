@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { FastifyInstance } from "fastify";
@@ -16,6 +16,10 @@ const TYPES: Record<string, string> = {
   ".json": "application/json",
   ".webmanifest": "application/manifest+json; charset=utf-8",
 };
+const IMAGE_FOLDERS = new Map([
+  ["apps", /^[A-Za-z0-9][A-Za-z0-9_-]*\.png$/],
+  ["avatars", /^whale-\d{2}-v3\.webp$/],
+]);
 const ROOT_FILES = new Set([
   "favicon.ico",
   "favicon.svg",
@@ -50,26 +54,27 @@ export function registerStatic(app: FastifyInstance, dir: string): void {
   const page = readFileSync(index);
   const assetsDir = path.join(dir, "assets");
   const assets = new Map<string, { type: string; body: Buffer }>();
-  if (existsSync(assetsDir)) {
+  const publicFiles = new Map<string, { type: string; body: Buffer }>();
+  if (lstatSync(assetsDir, { throwIfNoEntry: false })?.isDirectory()) {
     for (const entry of readdirSync(assetsDir, { withFileTypes: true })) {
       const type = TYPES[path.extname(entry.name)];
       if (entry.isFile() && type && /^[A-Za-z0-9._-]+$/.test(entry.name)) assets.set(entry.name, { type, body: readFileSync(path.join(assetsDir, entry.name)) });
+      const pattern = IMAGE_FOLDERS.get(entry.name);
+      if (!entry.isDirectory() || !pattern) continue;
+      const folder = path.join(assetsDir, entry.name);
+      for (const image of readdirSync(folder, { withFileTypes: true })) {
+        if (!image.isFile() || !pattern.test(image.name)) continue;
+        publicFiles.set(`assets/${entry.name}/${image.name}`, {
+          type: TYPES[path.extname(image.name)],
+          body: readFileSync(path.join(folder, image.name)),
+        });
+      }
     }
   }
-  const publicFiles = new Map<string, { type: string; body: Buffer }>();
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const type = TYPES[path.extname(entry.name)];
     if (entry.isFile() && ROOT_FILES.has(entry.name) && type) {
       publicFiles.set(entry.name, { type, body: readFileSync(path.join(dir, entry.name)) });
-    }
-  }
-
-  const avatarsDir = path.join(assetsDir, "avatars");
-  if (existsSync(avatarsDir)) {
-    for (const entry of readdirSync(avatarsDir, { withFileTypes: true })) {
-      if (entry.isFile() && /^whale-\d{2}-v3\.webp$/.test(entry.name)) {
-        publicFiles.set(`assets/avatars/${entry.name}`, { type: TYPES[".webp"], body: readFileSync(path.join(avatarsDir, entry.name)) });
-      }
     }
   }
 
