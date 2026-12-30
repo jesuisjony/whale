@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.3](https://github.com/jesuisjony/whale/compare/v0.25.2...v0.25.3) (2026-12-30)
+
+
+### Bug Fixes
+
+* **bridge:** list Monad USDC and test the superseded Base periphery refusal ([#532](https://github.com/jesuisjony/whale/issues/532)) ([7cf5708](https://github.com/jesuisjony/whale/commit/7cf5708e1bd6da0c696fef3bd96ca6576774e7d7))
+
 ## [0.25.2](https://github.com/jesuisjony/whale/compare/v0.25.1...v0.25.2) (2026-12-30)
 
 
