@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { decodeFunctionData, encodeFunctionData, erc20Abi, pad, parseAbi, zeroAddress, zeroHash, type Hex } from "viem";
+import { loadConfig } from "../src/config.js";
+import { withPolicy, type EvmSignInput, type TransactionSigner } from "../src/managed-signer.js";
 import { assertEvmSigning } from "../src/signing-policy.js";
 import { ACROSS_SPOKE_POOL_ABI, BRIDGE_CONTRACTS, LIFI_ACROSS_ABI, LIFI_MAYAN_ABI, bridgeTerms, openAcrossDeposit } from "../src/signing-policy/bridge-terms.js";
 import { mayanCall } from "./bridge-mayan.js";
@@ -247,6 +249,35 @@ test("the TypeScript bridge token table and whale-signer's vector table are the 
   for (const { symbol, chainId, address, decimals } of vectors) (table[symbol] ??= {})[chainId] = { address, decimals };
   const typescript = Object.fromEntries(Object.entries(BRIDGE_TOKENS).map(([symbol, byChain]) => [symbol, Object.fromEntries(Object.entries(byChain).map(([chainId, token]) => [chainId, { address: token.address.startsWith("0x") ? token.address.toLowerCase() : token.address, decimals: token.decimals }]))]));
   assert.deepEqual(typescript, table);
+});
+
+test("Turnkey signs bridges to its own addresses without granting withdrawals", async () => {
+  const recipient = bs58.encode(new Uint8Array(32).fill(11));
+  const config = loadConfig({ ENABLED_CHAINS: "base,arbitrum,solana", MAX_BRIDGE_FEE_BPS: "100" });
+  const inner: TransactionSigner = {
+    backend: "turnkey",
+    evmAddress: () => OWN,
+    solanaAddress: () => recipient,
+    signEvm: async () => "0x01",
+    signSolana: () => assert.fail(),
+    signHyperliquid: () => assert.fail(),
+  };
+  const signer = withPolicy(inner, config);
+  const input: EvmSignInput = {
+    chainId: 8453, to: lifi.tx.to, data: lifi.tx.data, value: 0n, purpose: "bridge",
+    charge: { token: USDC, amount: 2_000_000n }, gas: 250_000n, nonce: 1, maxFeePerGas: 10n, maxPriorityFeePerGas: 1n,
+  };
+  const order = { owner: OWN, recipient, amount: 2_000_000n, destination: SOLANA_CHAIN_ID, output: 2_000_000n, solanaUsdc: true };
+  const solana = { ...input, data: mayanCall(order) };
+  assert.equal(await signer.signEvm(input), "0x01");
+  assert.equal(await signer.signEvm(solana), "0x01");
+  const other = fixture("lifi-start-base-arbitrum-destination");
+  const wrongFamily = withPolicy({ ...inner, solanaAddress: () => other.route.recipient }, config);
+  await assert.rejects(wrongFamily.signEvm({ ...input, data: other.tx.data }), /bridge recipient/);
+  await assert.rejects(withPolicy({ ...inner, solanaAddress: () => recipient.replace("F", "f") }, config).signEvm(solana), /bridge recipient/);
+  await assert.rejects(withPolicy({ ...inner, backend: "whale-signer" }, config).signEvm(solana), /bridge recipient/);
+  await assert.rejects(signer.signEvm({ ...input, data: mayanCall({ ...order, output: 1n }) }), /bridge fee cap/);
+  await assert.rejects(signer.signEvm({ ...input, purpose: "withdraw", to: OWN as Hex, data: "0x" }), /withdraw destination/);
 });
 
 test("Mayan requires the allowlisted Solana bytes in the facet and Swift order", () => {

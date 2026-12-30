@@ -21,7 +21,7 @@ import { broadcastRoute, lookupAgedTx, NATIVE_SELL } from "./broadcast.js";
 import { assertApprovedAgent, fetchPerpPosition } from "./hyperliquid.js";
 import { fetchHyperMarket } from "./hyperliquid-markets.js";
 import { createLogger } from "./log.js";
-import { assertBoot, loadManagedSigner, type TransactionSigner } from "./managed-signer.js";
+import { assertBoot, loadManagedSigner, ownBridgeAddresses, type TransactionSigner } from "./managed-signer.js";
 import { seedApprovals } from "./approvals.js";
 import {
   acquireExecutorLock,
@@ -193,6 +193,7 @@ export async function createExecutorApp(
   app.post("/rebalance", guard, async (request, reply) => {
     const parsed = rebalanceSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid request" });
+    const own = chainAddresses(config.enabledChainKeys, signer ? ownBridgeAddresses(signer) : []);
     return planRebalance({
       quotes: parsed.data.quotes,
       asset: parsed.data.asset,
@@ -201,8 +202,8 @@ export async function createExecutorApp(
       maxFeeBps: config.maxBridgeFeeBps,
       spentBridgeUsd: parsed.data.spentBridgeUsd,
       dailyBridgeCap: config.dailyBridgeUsdCap,
-      ownAddresses: parsed.data.ownAddresses,
-      allowlist: chainAddresses(config.enabledChainKeys, config.withdrawAllowlist),
+      ownAddresses: [...parsed.data.ownAddresses, ...own],
+      allowlist: [...chainAddresses(config.enabledChainKeys, config.withdrawAllowlist), ...own],
     });
   });
   return app;

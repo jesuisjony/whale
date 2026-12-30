@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { loadConfig } from "../src/config.js";
 import type { ExecutorDeps } from "../src/executor.js";
-import { createExecutorApp } from "../src/executor-server.js";
+import { createExecutor, createExecutorApp } from "../src/executor-server.js";
 import { planRebalance, type ChainAddress } from "../src/rebalance.js";
 import { landedSend } from "./fixtures.js";
 
@@ -89,4 +89,36 @@ test("rebalance ranks only the requested delivery asset and defaults to the sold
   assert.equal(requested.kind, "would_send");
   assert.deepEqual(requested.quote, gas);
   assert.equal(requested.executableAlternative, null);
+});
+
+test("/rebalance uses the Turnkey signer with empty destination lists and rejects request-supplied ownership", async () => {
+  const bearer = "a".repeat(16);
+  const config = loadConfig({ EXECUTOR_AUTH_TOKEN: bearer, DISABLED_CHAINS: "arbitrum" });
+  const signer = {
+    backend: "turnkey" as const,
+    evmAddress: () => evm,
+    solanaAddress: () => mint,
+    signEvm: async () => assert.fail(),
+    signSolana: async () => assert.fail(),
+    signHyperliquid: async () => assert.fail(),
+  };
+  const app = await createExecutorApp(config, createExecutor(config, signer, null).deps, signer, [], []);
+  const post = async (destination: ChainAddress, ownAddresses: ChainAddress[] = []) => (await app.inject({
+    method: "POST",
+    url: "/rebalance",
+    headers: { authorization: `Bearer ${bearer}` },
+    payload: { quotes: [{ provider: "lifi", feeUsd: 0.01, amountInUsd: 10, destination }], ownAddresses },
+  })).json().kind;
+  try {
+    assert.equal(await post({ chainKey: "base", address: evm.toLowerCase() }), "would_send");
+    assert.equal(await post({ chainKey: "solana", address: mint }), "would_send");
+    for (const destination of [
+      { chainKey: "base", address: mint },
+      { chainKey: "solana", address: lookalike },
+      { chainKey: "arbitrum", address: evm },
+      { chainKey: "base", address: "0x" + "aa".repeat(20) },
+    ]) assert.equal(await post(destination, [destination]), "skip");
+  } finally {
+    await app.close();
+  }
 });

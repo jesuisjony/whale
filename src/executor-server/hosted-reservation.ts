@@ -47,8 +47,9 @@ export async function liveReservation(databaseUrl: string, live: LiveExecutor, k
   if (!sender || !requested || addressKey(chain, sender) !== addressKey(chain, requested)) return null;
   const pool = await poolFor(databaseUrl);
   const day = today();
-  const result = await pool.query<{ address: string; usd: number; limits: unknown; document: unknown; approved: boolean }>(
-    `SELECT wa.address, s.usd, a.limits, p.document, EXISTS (
+  const destinationFamily = command.kind === "bridge" ? chainByKey(command.toChainKey)?.chain.kind : null;
+  const result = await pool.query<{ address: string; destination: string | null; usd: number; limits: unknown; document: unknown; approved: boolean }>(
+    `SELECT wa.address, dest.address AS destination, s.usd, a.limits, p.document, EXISTS (
        SELECT 1 FROM approvals ap WHERE ap.agent_id = s.agent_id AND ap.idempotency_key = s.idempotency_key
        AND ap.status = 'claimed' AND ap.command = $10::jsonb AND ap.expires_at > now()
      ) AS approved
@@ -56,10 +57,11 @@ export async function liveReservation(databaseUrl: string, live: LiveExecutor, k
      JOIN accounts acc ON acc.id = s.account_id AND acc.status = 'active'
      JOIN wallets w ON w.id = s.wallet_id AND w.level = 'enclave' AND w.live AND w.status = 'active'
      JOIN policies p ON p.wallet_id = w.id JOIN wallet_addresses wa ON wa.wallet_id = w.id AND wa.family = $8
+     LEFT JOIN wallet_addresses dest ON dest.wallet_id = w.id AND dest.family = $11
      WHERE s.agent_id = $1 AND s.idempotency_key = $2 AND s.account_id = $3 AND s.wallet_id = $4
        AND s.binding = $5 AND s.state = 'reserved' AND s.reserved_at = $6::timestamptz AND s.day = $7::date
        AND w.turnkey_sub_org_id = $9`,
-    [key.agentId, key.idempotencyKey, key.accountId, key.walletId, bindingOf(command), issuedAt, day, family, live.organization, JSON.stringify(command)],
+    [key.agentId, key.idempotencyKey, key.accountId, key.walletId, bindingOf(command), issuedAt, day, family, live.organization, JSON.stringify(command), destinationFamily],
   );
   const row = result.rows[0];
   if (!row || addressKey(chain, row.address) !== addressKey(chain, sender) || !Number.isFinite(row.usd) || row.usd <= 0) return null;
@@ -67,7 +69,8 @@ export async function liveReservation(databaseUrl: string, live: LiveExecutor, k
   const policy = storedPolicySchema.safeParse(row.document);
   if (!limits.success || !policy.success) return null;
   const agent = { ...key, limits: limits.data, policy: policy.data, live: true, walletStatus: "active" };
-  if (denyReason(agent, command) || perTxRefusal(agent, row.usd, "") || await dailyRefusal(pool, agent, { day, usd: 0 })) return null;
+  const addresses = destinationFamily && row.destination ? [{ family: destinationFamily, address: row.destination }] : [];
+  if (denyReason(agent, command, addresses) || perTxRefusal(agent, row.usd, "") || await dailyRefusal(pool, agent, { day, usd: 0 })) return null;
   const recipient = await recipientDecision(pool, agent, command);
   if (recipient.kind === "refused" || (!row.approved && (recipient.kind === "approval" || thresholdReason(agent, row.usd, "")))) return null;
   return { sender, usd: row.usd };
