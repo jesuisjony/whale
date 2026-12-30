@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.25.1](https://github.com/jesuisjony/whale/compare/v0.25.0...v0.25.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **balance:** restore hosted reads with verified public RPC fallback ([#524](https://github.com/jesuisjony/whale/issues/524)) ([6ffad4b](https://github.com/jesuisjony/whale/commit/6ffad4b59fc57447f643ea5ffa7148d3d90faab5))
+* **bridge:** allow hosted wallets to bridge and rebalance to their own addresses ([#525](https://github.com/jesuisjony/whale/issues/525)) ([63f35bf](https://github.com/jesuisjony/whale/commit/63f35bf6e4b7f69f4d1fcdf05599f1dab7f9f432))
+* **web:** serve Connect an agent logos through the gateway ([#522](https://github.com/jesuisjony/whale/issues/522)) ([d0db68c](https://github.com/jesuisjony/whale/commit/d0db68c1282fc6803f46adc1a228b763f04995c6))
+
 ## [0.25.0](https://github.com/jesuisjony/whale/compare/v0.24.1...v0.25.0) (2026-12-29)
 
 
