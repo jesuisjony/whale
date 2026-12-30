@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.26.0](https://github.com/jesuisjony/whale/compare/v0.25.4...v0.26.0) (2026-12-30)
+
+
+### Features
+
+* **gateway:** let owners control live mode and scope Turnkey signing per request ([#538](https://github.com/jesuisjony/whale/issues/538)) ([b3841eb](https://github.com/jesuisjony/whale/commit/b3841ebb665616df2cbe2680cf6deace7bdf3d1f))
+
 ## [0.25.4](https://github.com/jesuisjony/whale/compare/v0.25.3...v0.25.4) (2026-12-30)
 
 
