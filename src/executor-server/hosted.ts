@@ -1,7 +1,4 @@
 import { liveEnabled, liveReservation, readyForWallet, type LiveExecutor } from "./hosted-reservation.js";
-import { chainByKey } from "../chains.js";
-import { bridgeDestinations, listWallets } from "../gateway/wallets.js";
-import { poolFor } from "../spend.js";
 import { bridgeLimits } from "../rebalance.js";
 import { hostedBalance } from "./hosted-balance.js";
 import { hostedRead } from "./hosted-reads.js";
@@ -55,16 +52,13 @@ export function registerHostedRoutes(
   const costReaders = options.costReaders ?? envCostReaders(process.env);
   const journal = options.databaseUrl ? hostedJournal(options.databaseUrl) : null;
   const now = options.now ?? Date.now;
-  const answer = async (hosted: HostedCommand, scope: Pick<HostedRequest, "accountId" | "walletId" | "agentId">): Promise<WalletResult | (Extract<WalletResult, { kind: "bridge" }> & { broadcast: false })> => {
+  const answer = async (hosted: HostedCommand, bridgeRoute?: HostedRequest["bridgeRoute"]): Promise<WalletResult | (Extract<WalletResult, { kind: "bridge" }> & { broadcast: false })> => {
     const command = walletCommandOf(hosted);
     const deps = await depsFor(command, hosted);
     let bridge = deps.bridge;
-    if (hosted.kind === "bridge" && bridge && options.databaseUrl) {
-      const [wallet] = await listWallets(await poolFor(options.databaseUrl), scope.accountId, scope.walletId, scope.agentId);
-      const onChain = (chainKey: string, addresses: readonly { family: string; address: string }[]) =>
-        addresses.filter((entry) => entry.family === chainByKey(chainKey)?.chain.kind).map(({ address }) => ({ chainKey, address }));
-      const allowlist = onChain(hosted.toChainKey, wallet ? bridgeDestinations(wallet) : []);
-      const senders = onChain(hosted.fromChainKey, wallet?.addresses ?? []);
+    if (hosted.kind === "bridge" && bridge) {
+      const allowlist = bridgeRoute ? [{ chainKey: hosted.toChainKey, address: bridgeRoute.destination }] : [];
+      const senders = bridgeRoute ? [{ chainKey: hosted.fromChainKey, address: bridgeRoute.sender }] : [];
       bridge = { ...bridge, policy: { ...bridge.policy, allowlist, senders } };
     }
     const result = await run(command, {
@@ -93,11 +87,11 @@ export function registerHostedRoutes(
     if (!parsed.success) return reply.code(400).send({ error: "invalid or unsupported hosted command" });
     const limit = await perAccount(request);
     if (!limit.isAllowed && limit.isExceeded) return reply.code(429).header("retry-after", limit.ttlInSeconds).send({ error: "rate limit" });
-    const { command, issuedAt, ...scope } = parsed.data;
+    const { command, issuedAt, bridgeRoute, ...scope } = parsed.data;
     if (command.kind === "binance_perp") return hostedBinance(command.input, scope.walletId);
     if (command.kind === "verify_tx" || command.kind === "portfolio" || command.kind === "perp_positions") return hostedRead(command);
     if (command.kind === "costs") return { kind: "costs", networks: await cachedNetworkCosts(command.chainKeys, costReaders), skipped: skippedNetworks(command.chainKeys) };
-    if (command.kind !== "swap" && command.kind !== "transfer" && command.kind !== "bridge") return answer(command, scope);
+    if (command.kind !== "swap" && command.kind !== "transfer" && command.kind !== "bridge") return answer(command);
     if ("mode" in command && command.mode === "live" && !liveEnabled(options.live)) return reply.code(400).send({ error: "hosted live execution is disabled" });
     if (issuedAt === undefined) return reply.code(400).send({ error: "a hosted send needs issuedAt" });
     if (now() - Date.parse(issuedAt) > HOSTED_SEND_GRACE_MS) return reply.code(403).send({ error: "the request is older than the gateway waits for it" });
@@ -120,10 +114,14 @@ export function registerHostedRoutes(
         await journal.finish(key, value);
         return value;
       }
-      const value = await answer(command, scope).catch(async (error: unknown) => {
+      let value: WalletResult;
+      try {
+        value = await answer(command, bridgeRoute);
+      } catch (error) {
         await journal.abandon(key);
+        if (command.kind === "bridge") return reply.code(400).send({ error: "bridge planning failed" });
         throw error;
-      });
+      }
       await journal.finish(key, value);
       return value;
     });

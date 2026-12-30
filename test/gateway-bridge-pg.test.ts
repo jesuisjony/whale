@@ -208,6 +208,8 @@ test("only the active wallet's chain-matched addresses are automatic bridge dest
       call("bridge", { fromChain: "base", toChain, asset: "USDC", to, amount: usdc(dollars), idempotencyKey });
     assert.match((await bridge("arbitrum", OWN_EVM, "pending-own")).text, /destination list/);
     await pool.query("UPDATE wallets SET level = 'self_hosted', status = 'active' WHERE id = $1", [walletId]);
+    const spoof = await call("bridge", { fromChain: "base", toChain: "arbitrum", asset: "USDC", to: OWN_EVM, amount: usdc(1), idempotencyKey: "inject-route", bridgeRoute: { sender: COLD_EVM, destination: OWN_EVM } });
+    assert.equal(spoof.isError, true);
     const evm = await bridge("arbitrum", OWN_EVM.replaceAll("a", "A"), "own-evm-bridge");
     assert.equal(evm.body?.broadcast, false, evm.text);
     assert.equal((evm.body?.plan as { kind: string }).kind, "would_send", evm.text);

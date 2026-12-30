@@ -50,8 +50,10 @@ export type HostedRead = z.infer<typeof hostedReadSchema>;
 const binanceCommandSchema = z.strictObject({ kind: z.literal("binance_perp"), input: hostedBinanceArgs });
 export type BotCommand = HostedRead | z.infer<typeof binanceCommandSchema>;
 
+const bridgeRoute = z.strictObject({ sender: address, destination: address });
+
 export const hostedRequestSchema = z
-  .object({ accountId: z.uuid(), walletId: z.uuid(), agentId: z.uuid(), command: z.union([hostedCommandSchema, liveSendSchema, costsCommandSchema, hostedReadSchema, binanceCommandSchema]), issuedAt: instant.optional() })
+  .object({ accountId: z.uuid(), walletId: z.uuid(), agentId: z.uuid(), command: z.union([hostedCommandSchema, liveSendSchema, costsCommandSchema, hostedReadSchema, binanceCommandSchema]), issuedAt: instant.optional(), bridgeRoute: bridgeRoute.optional() })
   .strict();
 export type HostedRequest = z.infer<typeof hostedRequestSchema>;
 

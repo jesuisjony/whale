@@ -118,7 +118,10 @@ export async function planSend(pool: pg.Pool, executor: ExecutorClient, agent: A
   if (reservation.kind === "lapsed") return lapsedApproval(pool, agent, command, deny, settling);
   let value: unknown;
   try {
-    value = await executor.run({ ...ids, command, issuedAt: reservation.issuedAt });
+    const bridgeRoute = command.kind === "bridge" && command.mode !== "live"
+      ? { sender: command.sender, destination: command.to }
+      : undefined;
+    value = await executor.run({ ...ids, command, issuedAt: reservation.issuedAt, ...(bridgeRoute ? { bridgeRoute } : {}) });
   } catch (error) {
     if (reservation.kind === "unreserved") throw error;
     if (!(error instanceof ExecutorRefused)) return { ok: false, error: "the executor did not confirm the send, so it may have happened. Nothing is released until Whale settles it. Call again later with the same idempotencyKey" };
