@@ -51,6 +51,7 @@ export class BroadcastError extends Error {
 
 export type ExecutorDeps = {
   config: LimitConfig;
+  swapBlock?: string | null;
   mode: "dry_run" | "live";
   spentTodayUsd: number;
   quoteHop: (
@@ -291,15 +292,10 @@ export async function execute(intent: SwapIntent, deps: ExecutorDeps): Promise<E
   } catch {
     stopped = true;
   }
-  if (stopped) {
-    const report = skipped(intent, { alertReceivedMs: intent.receivedAtMs }, "kill switch is on", intent.token.chainKey, deps.mode);
-    reportsOf(deps).set(intent.idempotencyKey, report);
-    return report;
-  }
+  const received = { alertReceivedMs: intent.receivedAtMs };
+  if (stopped) return blockReport(intent, deps, received, intent.token.chainKey, "kill switch is on");
   if (flagged(deps, intent.token.chainKey, intent.token.address)) {
-    const report = skipped(intent, { alertReceivedMs: intent.receivedAtMs }, "token flagged for a transfer shortfall", intent.token.chainKey, deps.mode);
-    reportsOf(deps).set(intent.idempotencyKey, report);
-    return report;
+    return blockReport(intent, deps, received, intent.token.chainKey, "token flagged for a transfer shortfall");
   }
   const screening = keepScreened(intent, deps);
   const lookup = liquidityLookup(intent, deps);
@@ -394,6 +390,7 @@ export async function execute(intent: SwapIntent, deps: ExecutorDeps): Promise<E
     );
   }
 
+  if (deps.mode === "live" && deps.swapBlock) return blockReport(intent, deps, latency, venueKey, deps.swapBlock);
   const candidates = [intent.token, ...alternates].filter((token) => deps.config.enabledChainKeys.has(token.chainKey));
   const results = await Promise.all(candidates.map((token) => quoteCandidate(intent, token, deps, liquidityOf(token))));
   latency = stamp(latency, "quotedMs", now());

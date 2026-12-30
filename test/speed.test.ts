@@ -156,14 +156,14 @@ test("the Jupiter swap body asks for sharedAccountsRoute and a capped veryHigh p
   assert.throws(() => loadConfig({ ...CAPS, JITO_TIP_LAMPORTS: "5000", SOLANA_MAX_PRIORITY_LAMPORTS: "4000" }), /exceeds SOLANA_MAX_PRIORITY_LAMPORTS/);
 });
 
-test("live boot requires a 0x key, a unique Kyber client id, and https on every RPC in a list", () => {
+test("live boot allows missing swap settings and requires https on every RPC in a list", () => {
   const live = { WHALE_BROADCAST: "true", ZEROX_API_KEY: "zeroex-key", ZEROX_SETTLER_ALLOWLIST_JSON: SETTLERS, KYBERSWAP_CLIENT_ID: "rocket-trader" };
   assert.doesNotThrow(() => assertLiveEdges(loadConfig({ ...CAPS, ...live }), {}), "base, optimism, and scroll boot live with an L1 fee budget, and blast is off by default");
   assert.doesNotThrow(() => assertLiveEdges(loadConfig({ ...CAPS, ...live, ENABLED_CHAINS: "blast" }), {}), "a legacy Blast opt-in does not prevent startup on supported networks");
-  assert.throws(() => assertLiveEdges(loadConfig({ ...CAPS, ...live, ZEROX_API_KEY: "" }), {}), /ZEROX_API_KEY/);
-  assert.throws(() => assertLiveEdges(loadConfig({ ...CAPS, ...live, ZEROX_SETTLER_ALLOWLIST_JSON: "" }), {}), /ZEROX_SETTLER_ALLOWLIST_JSON/);
+  assert.doesNotThrow(() => assertLiveEdges(loadConfig({ ...CAPS, ...live, ZEROX_API_KEY: "" }), {}));
+  assert.doesNotThrow(() => assertLiveEdges(loadConfig({ ...CAPS, ...live, ZEROX_SETTLER_ALLOWLIST_JSON: "" }), {}));
   assert.throws(() => loadConfig({ ...CAPS, ...live, ZEROX_SETTLER_ALLOWLIST_JSON: JSON.stringify({ "8453": ["settler"] }) }), /ZEROX_SETTLER_ALLOWLIST_JSON is invalid/);
-  assert.throws(() => assertLiveEdges(loadConfig({ ...CAPS, ...live, KYBERSWAP_CLIENT_ID: "" }), {}), /KYBERSWAP_CLIENT_ID/);
+  assert.doesNotThrow(() => assertLiveEdges(loadConfig({ ...CAPS, ...live, KYBERSWAP_CLIENT_ID: "" }), {}));
   assert.throws(() => assertLiveEdges(loadConfig({ ...CAPS, ...live, RPC_URLS_8453: "https://one.example,http://two.example" }), {}), /live RPC URLs/);
   const listed = loadConfig({ ...CAPS, RPC_URL_8453: "https://one.example/k1", RPC_URLS_8453: "https://two.example/k2, https://one.example/k1" });
   assert.deepEqual(listed.rpcUrlsByChainKey.base, ["https://one.example/k1", "https://two.example/k2"]);

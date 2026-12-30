@@ -1,6 +1,5 @@
 import { CHAINS, L1_DATA_FEE_CHAIN_IDS, withDefaultRouters } from "../chains.js";
 import { isSolanaAddress } from "../signer.js";
-import { kyberSupports } from "../aggregators.js";
 import { DEFAULT_KYBER_CLIENT_ID } from "./types.js";
 import type { AppConfig } from "./types.js";
 
@@ -117,10 +116,14 @@ export function assertLiveEdges(config: AppConfig, env: NodeJS.ProcessEnv): void
   assertServiceUrl(config.notifierUrl);
   assertServiceUrl(config.resolverUrl);
   for (const url of [...Object.values(config.rpcUrlsByChainKey).flat(), ...Object.values(config.mevRpcByChainId)]) assertRpcUrl(url);
-  if (!config.keys.zeroEx) throw new Error("live mode requires ZEROX_API_KEY");
-  if (Object.values(config.zeroExSettlers).flat().length === 0) throw new Error("live mode requires ZEROX_SETTLER_ALLOWLIST_JSON");
-  const kyberChains = CHAINS.some((chain) => config.enabledChainKeys.has(chain.key) && chain.chain.kind === "evm" && kyberSupports(chain.chain.chainId));
-  if (kyberChains && config.keys.kyberClientId === DEFAULT_KYBER_CLIENT_ID) throw new Error("live mode requires a unique KYBERSWAP_CLIENT_ID");
+}
+
+export function liveSwapBlock(config: AppConfig): string | null {
+  if (!config.live) return null;
+  if (!config.keys.zeroEx?.trim()) return "live swaps require ZEROX_API_KEY";
+  if (Object.values(config.zeroExSettlers).flat().length === 0) return "live swaps require ZEROX_SETTLER_ALLOWLIST_JSON";
+  if (config.keys.kyberClientId.trim() === DEFAULT_KYBER_CLIENT_ID || !config.keys.kyberClientId.trim()) return "live swaps require a unique KYBERSWAP_CLIENT_ID";
+  return null;
 }
 
 function assertRpcUrl(value: string): void {

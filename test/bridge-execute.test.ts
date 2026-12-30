@@ -20,7 +20,7 @@ import type { BridgeStatus } from "../src/bridge/status.js";
 import { evmContext, type EvmReceipt, type EvmRpc, type SendIo } from "../src/broadcast/shared.js";
 import { commandDeps } from "../src/command-callers.js";
 import { run as runCommand } from "../src/commands.js";
-import { loadConfig } from "../src/config.js";
+import { assertLiveEdges, loadConfig } from "../src/config.js";
 import { withPolicy, type TransactionSigner } from "../src/managed-signer.js";
 import { createNonceManager } from "../src/nonce.js";
 import type { BridgeProvider, BridgeQuote, BridgeRoute } from "../src/rebalance.js";
@@ -35,7 +35,7 @@ const across = fixture("across-base-arbitrum");
 const account = privateKeyToAccount(`0x${"11".repeat(32)}`);
 const OWN = account.address;
 const ATTACKER = "0x00000000000000000000000000000000000bad00";
-const config = loadConfig({ RPC_URL_8453: "http://base.invalid", ENABLED_CHAINS: "base,arbitrum", ALLOW_HOT_APPROVAL: "true", MAX_BRIDGE_FEE_BPS: "100" });
+const config = loadConfig({ RPC_URL_8453: "https://base.invalid", ENABLED_CHAINS: "base,arbitrum", ALLOW_HOT_APPROVAL: "true", MAX_BRIDGE_FEE_BPS: "100" });
 
 const route: BridgeRoute = {
   source: { chainKey: "base", address: OWN },
@@ -419,9 +419,10 @@ test("live bridges reject Solana in either direction before reserving or signing
   }
 });
 
-for (const withdrawAllowlist of [[OWN], []]) test(`the hosted bridge adapter signs and submits a recorded Across route only inside the reservation with ${withdrawAllowlist.length} saved destinations`, async () => {
+for (const withdrawAllowlist of [[OWN], []]) test(`without swap settings the hosted bridge adapter signs and submits a recorded Across route only inside the reservation with ${withdrawAllowlist.length} saved destinations`, async () => {
   const live = { ...config, live: true, databaseUrl: "postgres://unused", withdrawAllowlist };
-  const run = harness({ broadcast: true, allowance: BigInt(route.amount), call: { to: across.tx.to, data: across.tx.data, value: 0n, gas: null } });
+  assertLiveEdges(live, {});
+  const run = harness({ config: live, broadcast: true, allowance: BigInt(route.amount), call: { to: across.tx.to, data: across.tx.data, value: 0n, gas: null } });
   const managed = { ...signer(run.raw, live), backend: "turnkey" as const };
   const runtime = createExecutor(live, managed, null).deps;
   runtime.killSwitchEnabled = async () => false;

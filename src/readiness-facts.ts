@@ -6,7 +6,7 @@ import { defaultIo, digits, NATIVE_ADDRESS, rpcsFor } from "./broadcast/shared.j
 import { capsPath, capsReport, readCaps, withCaps } from "./caps.js";
 import { addressKey, chainByKey } from "./chains.js";
 import type { Asset } from "./commands.js";
-import { loadEnvConfig, withdrawListed, type AppConfig } from "./config.js";
+import { liveSwapBlock, loadEnvConfig, withdrawListed, type AppConfig } from "./config.js";
 import type { PriceOf } from "./prices.js";
 import { assess, verdict, type CapLimit, type CapName, type ChainBlock, type Readiness, type ReadinessFacts, type ReadinessRequest, type WalletFacts } from "./readiness.js";
 import { bridgeValuation, chainAddresses, listed } from "./rebalance.js";
@@ -153,6 +153,8 @@ export async function readiness(env: NodeJS.ProcessEnv, request: ReadinessReques
   const path = capsPath(env);
   const stored = readCaps(path);
   const config = withCaps(envConfig, stored);
+  const reason = request.operation === "swap" ? liveSwapBlock(config) : null;
+  if (reason) return verdict([{ type: "swap_unavailable", reason }]);
   const read: ReadinessReaders = { ...rpcReaders(config), ...readers };
   const { chain, toChain, asset } = request;
   const native = isNativeAsset({ chainKey: chain.key, address: asset.address });

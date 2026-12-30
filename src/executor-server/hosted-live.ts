@@ -2,7 +2,7 @@ import { broadcastRoute, recoverToken, withdrawNative, type SendIo } from "../br
 import { dailyCapReason, perTxRefusal } from "../caps.js";
 import { addressKey, chainByKey } from "../chains.js";
 import { swapIntent } from "../commands.js";
-import { configSecrets, type AppConfig } from "../config.js";
+import { configSecrets, liveSwapBlock, type AppConfig } from "../config.js";
 import { execute, type ExecutorDeps } from "../executor.js";
 import { walletCommandOf, type Send } from "../hosted-commands.js";
 import { bridgeRunner, liveBridge } from "../local-bridge.js";
@@ -22,6 +22,10 @@ export function hostedLive(config: AppConfig, managed: TransactionSigner, runtim
     if (config.killSwitch || !runtime.killSwitchEnabled || await runtime.killSwitchEnabled()) return skip("kill switch is on or unavailable");
     const blocked = sendBlock("live", runtime.supportTierFor, chainKey, config.enabledChainKeys, false);
     if (blocked) return skip(blocked);
+    if (kind === "swap") {
+      const reason = liveSwapBlock(config);
+      if (reason) return skip(reason);
+    }
     const family = chainByKey(chainKey)?.chain.kind;
     const owner = family === "evm" ? managed.evmAddress() : family === "solana" ? managed.solanaAddress() : null;
     if (!owner || addressKey(chainKey, owner) !== addressKey(chainKey, sender)) return skip("sender does not match the managed signer");

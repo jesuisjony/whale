@@ -225,6 +225,17 @@ test("a live transfer on a chain whose support tier is not live is refused befor
     assert.deepEqual(chain.sent, []);
   }));
 
+test("a live swap without provider settings refuses before any signer job", () =>
+  withLocalSender({ WHALE_BROADCAST: "true" }, async (send, chain, jobs) => {
+    const sell = onChain("base", 8453);
+    const buy = { ...sell, address: USDC, symbol: "USDC", decimals: 6 };
+    const result = await send({ kind: "swap", idempotencyKey: "missing-provider", mode: "live", notionalUsd: 4, sell, buy, sellAmount: "1000000000000000", slippageBps: 50 });
+    assert.equal(result.status, "skipped");
+    assert.match(result.reason ?? "", /ZEROX_API_KEY/);
+    assert.deepEqual(jobs, []);
+    assert.deepEqual(chain.sent, []);
+  }));
+
 test("a live swap on a chain whose support tier is not live is refused before any signer job", () =>
   withLocalSender({ ENABLED_CHAINS: "base,zksync,monad", SUPPORT_TIERS: "base:dry_run", MAX_USD_PER_TRADE: "5", DAILY_USD_CAP: "25" }, async (send, chain, jobs) => {
     for (const [key, chainKey, chainId] of [["tier-swap-base", "base", 8453], ["tier-swap-zksync", "zksync", 324], ["tier-swap-monad", "monad", 143]] as const) {
