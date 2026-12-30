@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
 import test from "node:test";
 import { PublicKey } from "@solana/web3.js";
 import type { CommandDeps, WalletCommand } from "../src/commands.js";
@@ -56,6 +57,7 @@ async function harness(options: {
   walletDailyUsd?: number;
   approvalAboveUsd?: number | null;
   priceProbe?: string;
+  failFirstPlan?: boolean;
 } = {}) {
   const { pool, drop } = await migratedSchema();
   const seen: WalletCommand[] = [];
@@ -69,6 +71,7 @@ async function harness(options: {
       };
     }
     if (hosted.kind === "bridge") {
+      if (options.failFirstPlan && seen.length === 1) throw new Error("bridge planner unavailable");
       return {
         bridge: {
           policy: {
@@ -100,7 +103,9 @@ async function harness(options: {
   };
   const executorApp = await buildApp({ authTokens: ["executor-token-123456"], logger: false });
   const database = new URL(TEST_DATABASE_URL!);
-  database.searchParams.set("options", "-c search_path=" + (await pool.query("SELECT current_schema() AS name")).rows[0].name);
+  const executorDb = `executor_${randomBytes(6).toString("hex")}`;
+  await pool.query(`CREATE DATABASE ${executorDb}`);
+  database.pathname = "/" + executorDb;
   registerHostedRoutes(executorApp, { token: HOSTED_TOKEN, depsFor, databaseUrl: database.href });
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const reply = await executorApp.inject({
@@ -190,6 +195,7 @@ async function harness(options: {
       await app.close();
       await executorApp.close();
       await closeSpendPools();
+      await pool.query(`DROP DATABASE ${executorDb}`);
       await drop();
     },
   };
@@ -202,6 +208,8 @@ test("only the active wallet's chain-matched addresses are automatic bridge dest
       call("bridge", { fromChain: "base", toChain, asset: "USDC", to, amount: usdc(dollars), idempotencyKey });
     assert.match((await bridge("arbitrum", OWN_EVM, "pending-own")).text, /destination list/);
     await pool.query("UPDATE wallets SET level = 'self_hosted', status = 'active' WHERE id = $1", [walletId]);
+    const spoof = await call("bridge", { fromChain: "base", toChain: "arbitrum", asset: "USDC", to: OWN_EVM, amount: usdc(1), idempotencyKey: "inject-route", bridgeRoute: { sender: COLD_EVM, destination: OWN_EVM } });
+    assert.equal(spoof.isError, true);
     const evm = await bridge("arbitrum", OWN_EVM.replaceAll("a", "A"), "own-evm-bridge");
     assert.equal(evm.body?.broadcast, false, evm.text);
     assert.equal((evm.body?.plan as { kind: string }).kind, "would_send", evm.text);
@@ -260,6 +268,22 @@ test("a hosted bridge call returns a ranked plan for an allowed route and broadc
     assert.equal(spend.rows[0]?.state, "released");
     const events = await pool.query("SELECT action FROM audit_events WHERE actor = 'agent' ORDER BY id");
     assert.deepEqual(events.rows.map((row) => row.action), ["mcp.bridge_planned"]);
+  } finally {
+    await drop();
+  }
+});
+
+test("an abandoned bridge plan releases the reservation and allows a retry with the same key", { skip: !TEST_DATABASE_URL }, async () => {
+  const { pool, call, drop } = await harness({ failFirstPlan: true });
+  try {
+    const request = { fromChain: "base", toChain: "arbitrum", asset: "USDC", to: COLD_EVM, amount: usdc(1), idempotencyKey: "bridge-retry" };
+    const failed = await call("bridge", request);
+    assert.equal(failed.isError, true, failed.text);
+    const spend = await pool.query("SELECT state FROM agent_spends WHERE idempotency_key = 'bridge-retry'");
+    assert.equal(spend.rows[0]?.state, "released");
+    const retry = await call("bridge", request);
+    assert.equal(retry.body?.broadcast, false, retry.text);
+    assert.partialDeepStrictEqual(retry.body, { plan: { kind: "would_send" } });
   } finally {
     await drop();
   }
