@@ -17,6 +17,7 @@ export const BRIDGE_TOKENS: Readonly<Record<string, Readonly<Record<number, Brid
     1: { address: "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48", decimals: 6 },
     10: { address: "0x0b2C639c533813f4Aa9D7837CAf62653d097Ff85", decimals: 6 },
     137: { address: "0x3c499c542cEF5E3811e1192ce70d8cC03d5c3359", decimals: 6 },
+    143: { address: "0x754704Bc059F8C67012fEd69BC8A327a5aafb603", decimals: 6 },
     8453: { address: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913", decimals: 6 },
     42161: { address: "0xaf88d065e77c8cC2239327C5EDb3A432268e5831", decimals: 6 },
   },

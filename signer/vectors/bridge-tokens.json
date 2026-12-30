@@ -79,6 +79,12 @@
   },
   {
     "symbol": "USDC",
+    "chainId": 143,
+    "address": "0x754704bc059f8c67012fed69bc8a327a5aafb603",
+    "decimals": 6
+  },
+  {
+    "symbol": "USDC",
     "chainId": 8453,
     "address": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
     "decimals": 6
