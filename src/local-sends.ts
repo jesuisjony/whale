@@ -7,7 +7,7 @@ import { capFields, dailyCapReason, perTxRefusal } from "./caps.js";
 import { resolvePairs } from "./pairs.js";
 import { fundingAssets } from "./portfolio.js";
 import { swapIntent, type WalletCommand } from "./commands.js";
-import { configSecrets, loadConfig, withdrawListed, type AppConfig } from "./config.js";
+import { configSecrets, liveSwapBlock, loadConfig, withdrawListed, type AppConfig } from "./config.js";
 import { delayed, DelayedTransfer, spotOutcome, type SpotOutcome } from "./spot-outcome.js";
 import { verifyTx } from "./verify-tx.js";
 import type { TxRecord } from "./domain.js";
@@ -84,6 +84,8 @@ export function localSender(env: NodeJS.ProcessEnv, queue: SignerQueue, setup: W
   }
 
   async function swap(command: Extract<LocalSend, { kind: "swap" }>): Promise<LocalSendResult> {
+    const reason = liveSwapBlock(config);
+    if (reason) return { kind: "swap", status: "skipped", reason, broadcast: false, jobs: [], txs: [] };
     for (const chainKey of command.sell === "auto" ? [command.buy.chainKey] : [command.sell.chainKey, command.buy.chainKey]) {
       const spec = chainByKey(chainKey);
       if (!spec) return { kind: "swap", status: "skipped", reason: `chain ${chainKey} is disabled`, broadcast: false, jobs: [], txs: [] };

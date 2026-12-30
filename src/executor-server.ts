@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { HOSTED_CHAINS } from "./gateway/policy.js";
 import { guardFor } from "./aggregators.js";
 import type { ExecutionReport, SwapIntent, TxRecord } from "./domain.js";
-import { configSecrets, drainTimeoutMs, loadConfig, publicConfig, type AppConfig } from "./config.js";
+import { configSecrets, drainTimeoutMs, liveSwapBlock, loadConfig, publicConfig, type AppConfig } from "./config.js";
 import { createBalanceCache, holdingFitsChain, type BalanceCache, type BalanceReader } from "./balances.js";
 import { resolveTokenDecimals } from "./token-decimals.js";
 import { createExecutorState, execute, restoreSpent, type ExecutorDeps, type ExecutorState } from "./executor.js";
@@ -90,6 +90,7 @@ function deps(
     config,
     priceOf,
     mode: config.live ? "live" : "dry_run",
+    swapBlock: liveSwapBlock(config),
     spentTodayUsd: 0,
     quoteHop: (hop, context) => {
       const reference =
@@ -172,7 +173,7 @@ export async function createExecutorApp(
     if (!anyTokenMatches(presented, config.executorAuthTokens)) return reply.code(401).send({ error: "unauthorized" });
     const parsed = intentSchema.safeParse(request.body);
     if (!parsed.success) return reply.code(400).send({ error: "invalid request" });
-    const report = await app.drain.track(() => execute(parsed.data, config.live ? runtime : { ...runtime, mode: "dry_run" }));
+    const report = await app.drain.track(() => execute(parsed.data, config.live ? { ...runtime, swapBlock: liveSwapBlock(config) } : { ...runtime, mode: "dry_run" }));
     console.log(JSON.stringify({ report: { ...report, latency: latencyLog(report.latency) } }));
     await notify(config, report, secrets);
     return report;
