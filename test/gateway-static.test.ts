@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -105,4 +105,31 @@ test("the dashboard serves whale avatars but ignores unrelated nested files", as
   assert.equal(reply.headers["content-type"], "image/webp");
   assert.equal(reply.body, "avatar");
   assert.equal((await app.inject("/assets/avatars/other.webp")).statusCode, 404);
+});
+
+test("the dashboard ignores unsafe app names, non-images and symlinks", async (t) => {
+  const dir = site();
+  const apps = path.join(dir, "assets", "apps");
+  mkdirSync(apps);
+  writeFileSync(path.join(apps, "license.txt"), "private");
+  writeFileSync(path.join(apps, "bad.name.png"), "private");
+  symlinkSync(path.join(dir, "secret.txt"), path.join(apps, "link.png"));
+  const app = Fastify();
+  t.after(() => app.close());
+  registerStatic(app, dir);
+  for (const name of ["missing.png", "license.txt", "bad.name.png", "link.png"]) {
+    const reply = await app.inject(`/assets/apps/${name}`);
+    assert.equal(reply.statusCode, 404, name);
+    assert.deepEqual(reply.json(), { error: "not_found" });
+  }
+});
+
+test("the dashboard does not follow a linked apps directory", async (t) => {
+  const dir = site();
+  writeFileSync(path.join(dir, "private.png"), "private");
+  symlinkSync(dir, path.join(dir, "assets", "apps"), "dir");
+  const app = Fastify();
+  t.after(() => app.close());
+  registerStatic(app, dir);
+  assert.equal((await app.inject("/assets/apps/private.png")).statusCode, 404);
 });
