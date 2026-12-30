@@ -94,6 +94,21 @@ test("the signing policy signs the real bridge calls that pay this wallet and ch
   assert.throws(sign(openAcross, { charge: undefined }), /bridge has no reserved charge/);
 });
 
+test("Across accepts Base USDC to Monad USDC with six decimals", () => {
+  const address = "0x754704Bc059F8C67012fEd69BC8A327a5aafb603";
+  const data = acrossWith((args) => {
+    args[3] = word(address);
+    args[6] = 143n;
+  });
+  sign({ to: across.tx.to, data }, { bridgeChainIds: [8453, 143] })();
+  assert.equal(BRIDGE_TOKENS.USDC?.[143]?.decimals, 6);
+});
+
+test("Across refuses a valid deposit sent to the superseded Base SpokePoolPeriphery", () => {
+  const to = "0x97CCDBea4632140639aD5eA9b944aa034eb15fD4";
+  assert.throws(sign({ ...openAcross, to }), /bridge contract is not the verified across contract for base/);
+});
+
 test("a bridge to an allowlisted destination signs only when that destination is allowlisted", () => {
   const destination = fixture("lifi-start-base-arbitrum-destination");
   const allowlisted = fixture("across-base-arbitrum-destination");
