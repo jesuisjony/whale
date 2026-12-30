@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.2](https://github.com/jesuisjony/whale/compare/v0.25.1...v0.25.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **bridge:** restore hosted dry runs with separate databases ([#529](https://github.com/jesuisjony/whale/issues/529)) ([0e9844c](https://github.com/jesuisjony/whale/commit/0e9844c572d1d673adb279f761c62095c7da0768))
+* **web:** confirm agent connections and refresh the dashboard ([#527](https://github.com/jesuisjony/whale/issues/527)) ([f6f883c](https://github.com/jesuisjony/whale/commit/f6f883c4c1e63f89c308667422e72984f553ab3a))
+
 ## [0.25.1](https://github.com/jesuisjony/whale/compare/v0.25.0...v0.25.1) (2026-12-30)
 
 
