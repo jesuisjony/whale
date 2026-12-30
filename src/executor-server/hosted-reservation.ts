@@ -15,27 +15,38 @@ export type LiveExecutor = {
   config: Pick<AppConfig, "live" | "killSwitch" | "enabledChainKeys">;
   signer: Pick<TransactionSigner, "backend" | "evmAddress" | "solanaAddress">;
   organization: string;
-  publicKey: string;
-  killSwitchEnabled(): Promise<boolean>;
   send(command: Send, usd: number, sender: string, agentId: string): Promise<unknown>;
 };
 
-export function liveEnabled(live?: LiveExecutor): live is LiveExecutor {
-  return !!live && live.config.live && !live.config.killSwitch && live.signer.backend === "turnkey" && !!live.organization &&
-    !live.config.enabledChainKeys.has("blast");
+export type HostedAccess = {
+  config: LiveExecutor["config"];
+  publicKey: string;
+  killSwitchEnabled(): Promise<boolean>;
+  forOrganization(organization: string, walletId: string): LiveExecutor;
+};
+
+export function liveEnabled(live?: HostedAccess): live is HostedAccess {
+  return !!live && live.config.live && !live.config.killSwitch && !live.config.enabledChainKeys.has("blast");
 }
 
 const readiness = z.strictObject({ walletId: z.uuid(), delegatePublicKey: z.string().min(1) });
 
-export async function readyForWallet(databaseUrl: string, live: LiveExecutor, body: unknown): Promise<boolean> {
-  const input = readiness.safeParse(body);
-  if (!input.success || input.data.delegatePublicKey !== live.publicKey || await live.killSwitchEnabled()) return false;
+export async function walletOrganization(databaseUrl: string, walletId: string) {
   const pool = await poolFor(databaseUrl);
-  const found = await pool.query(
-    "SELECT 1 FROM wallets WHERE id = $1 AND turnkey_sub_org_id = $2 AND live AND status = 'active' AND level = 'enclave'",
-    [input.data.walletId, live.organization],
+  const found = await pool.query<{ turnkey_sub_org_id: string | null }>(
+    "SELECT turnkey_sub_org_id FROM wallets WHERE id = $1 AND live AND status = 'active' AND level = 'enclave'",
+    [walletId],
   );
-  return found.rowCount === 1;
+  return found.rows[0]?.turnkey_sub_org_id;
+}
+
+export async function executorForWallet(databaseUrl: string, live: HostedAccess, body: unknown): Promise<LiveExecutor | null> {
+  const input = readiness.safeParse(body);
+  if (!input.success || input.data.delegatePublicKey !== live.publicKey || await live.killSwitchEnabled()) return null;
+  const organization = await walletOrganization(databaseUrl, input.data.walletId);
+  if (!organization?.trim()) return null;
+  const executor = live.forOrganization(organization, input.data.walletId);
+  return executor.signer.backend === "turnkey" && executor.organization === organization ? executor : null;
 }
 
 export async function liveReservation(databaseUrl: string, live: LiveExecutor, key: HostedSendKey, command: Send, issuedAt: string) {

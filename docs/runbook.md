@@ -79,6 +79,8 @@ Sessions are a `__Host-` cookie that is `HttpOnly`, `Secure`, and `SameSite=Lax`
 
 `POST /api/wallets` with `{ "label", "level" }` creates a pending wallet with live execution off. Both `enclave` and `self_hosted` start with every network advertised by `GET /api/meta`. Existing wallets keep their saved policies. Swaps are the default action unless the owner selects others. Chain membership does not override router, fee or execution checks. `smart_account` remains unavailable.
 
+On the wallet detail page, the owner can choose **Go live** for an active enclave wallet or **Go offline** to return to preview. Both require a passkey. Going live checks the gateway's `KILL_SWITCH` and the `kill_switch` row when the executor's `control_flags` table exists in the gateway database. The gateway cannot see a switch set only in the executor environment or a separate database. The executor still checks its switches before sending. Freezing or enabling a kill switch leaves **Go offline** available.
+
 `POST /api/wallets/:id/agents` with `{ "name", "limits" }` creates an agent and returns its API key once, as `whale_<id>_<secret>`. Postgres keeps the SHA-256 of the secret. The limits must sit inside the wallet policy. The limit that applies at send time is the intersection, because the policy can narrow later. `POST /api/agents/:id/rotate` replaces the key. `POST /api/agents/:id/revoke` stops the agent and every credential it holds.
 
 ### MCP over HTTP
@@ -292,7 +294,7 @@ pnpm run start:cli bridge --from-chain base --to-chain arbitrum --asset USDC --a
 Do this when you intend to broadcast. Do not paste keys into chat.
 
 1. In Turnkey, create an organization and a wallet with an Ethereum account and a Solana account.
-2. Create an API user that can sign and nothing else. Store the private key in `TURNKEY_API_PRIVATE_KEY`. Set `TURNKEY_API_PUBLIC_KEY` and `TURNKEY_ORGANIZATION_ID`.
+2. Create an API user that can sign and nothing else. Store the private key in `TURNKEY_API_PRIVATE_KEY`. Set `TURNKEY_API_PUBLIC_KEY`. Set `TURNKEY_ORGANIZATION_ID` for the legacy single signer only. Hosted signing always uses `wallets.turnkey_sub_org_id`.
 3. Copy the addresses into `TURNKEY_EVM_ADDRESS` and `TURNKEY_SOLANA_ADDRESS`.
 4. Approve each router once with the root quorum, then set `APPROVAL_CACHE_JSON` to those allowances. Set `ZEROX_SETTLER_ALLOWLIST_JSON` before enabling live swaps. Read the current taker-submitted Settler from the 0x deployer `0x00000000000004533Fe15556B1E086BB1A72cEae` with `ownerOf(2)`, and keep the previous one from `prev(2)` during a rotation.
 5. Set `WHALE_BROADCAST` to the exact string `true` only after `DATABASE_URL` is set. Boot throws `live mode requires Turnkey` when the signer is missing. Boot throws `live mode requires DATABASE_URL so the daily cap survives restart` when the database URL is missing.

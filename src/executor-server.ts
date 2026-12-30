@@ -9,6 +9,7 @@ import { resolveTokenDecimals } from "./token-decimals.js";
 import { createExecutorState, execute, restoreSpent, type ExecutorDeps, type ExecutorState } from "./executor.js";
 import { chainReader } from "./executor-server/chain-reader.js";
 import { dexscreenerLiquidity } from "./executor/liquidity.js";
+import { walletOrganization } from "./executor-server/hosted-reservation.js";
 import { hostedLive } from "./executor-server/hosted-live.js";
 import { hostedServiceToken, registerHostedRoutes } from "./executor-server/hosted.js";
 import { closeWithdrawPools } from "./withdraw-journal.js";
@@ -21,7 +22,7 @@ import { broadcastRoute, lookupAgedTx, NATIVE_SELL } from "./broadcast.js";
 import { assertApprovedAgent, fetchPerpPosition } from "./hyperliquid.js";
 import { fetchHyperMarket } from "./hyperliquid-markets.js";
 import { createLogger } from "./log.js";
-import { assertBoot, loadManagedSigner, ownBridgeAddresses, type TransactionSigner } from "./managed-signer.js";
+import { assertBoot, loadManagedSigner, ownBridgeAddresses, type ManagedSigner, type TransactionSigner } from "./managed-signer.js";
 import { seedApprovals } from "./approvals.js";
 import {
   acquireExecutorLock,
@@ -157,7 +158,7 @@ export function createExecutor(
 export async function createExecutorApp(
   config: AppConfig,
   runtime: ExecutorDeps,
-  signer: TransactionSigner | null,
+  signer: ManagedSigner["signer"],
   secrets: readonly string[],
   holdings: SwapIntent["holdings"],
   logger = false,
@@ -182,11 +183,20 @@ export async function createExecutorApp(
   if (hostedToken) {
     const missing = HOSTED_CHAINS.filter((key) => !config.rpcByChainKey[key] && !publicBalanceRpcs[key]?.length);
     if (missing.length) app.log.warn({ chains: missing }, "Hosted chains lack a balance RPC");
-    const organization = process.env.TURNKEY_ORGANIZATION_ID;
-    const publicKey = process.env.TURNKEY_API_PUBLIC_KEY?.toLowerCase();
-    const live = signer && organization && publicKey && runtime.killSwitchEnabled
-      ? { config, signer, organization, publicKey, killSwitchEnabled: runtime.killSwitchEnabled, send: hostedLive(config, signer, runtime) }
-      : undefined;
+    const hosted = signer?.hosted;
+    const { databaseUrl } = config;
+    const { killSwitchEnabled } = runtime;
+    const live = hosted && databaseUrl && killSwitchEnabled ? {
+      config, publicKey: hosted.publicKey, killSwitchEnabled,
+      forOrganization(organization: string, walletId: string) {
+        const managed = hosted.forOrganization(organization);
+        const send = hostedLive(config, managed, {
+          ...runtime,
+          killSwitchEnabled: async () => await killSwitchEnabled() || await walletOrganization(databaseUrl, walletId) !== organization,
+        });
+        return { config, signer: managed, organization, send };
+      },
+    } : undefined;
     registerHostedRoutes(app, { token: hostedToken, databaseUrl: config.databaseUrl, live });
   }
   void holdings;

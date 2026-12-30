@@ -5,6 +5,7 @@ export type GatewayConfig = {
   google: { clientId: string; clientSecret: string };
   secret: Buffer;
   trustProxyHops: number;
+  killSwitch: boolean;
   executor: { url: URL; token: string } | null;
 };
 
@@ -52,6 +53,7 @@ export function loadGatewayConfig(env: NodeJS.ProcessEnv = process.env): Gateway
     google: { clientId, clientSecret: required(env, "GOOGLE_CLIENT_SECRET") },
     secret: secretFrom(required(env, "GATEWAY_SECRET")),
     trustProxyHops: hops,
+    killSwitch: env.KILL_SWITCH === "1" || env.KILL_SWITCH === "true",
     executor: executorFrom(env),
   };
 }

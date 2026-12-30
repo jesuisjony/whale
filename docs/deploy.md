@@ -24,7 +24,8 @@ Keep these out of the repo. Set them as Railway variables. The executor needs `E
 
 Set these Turnkey variables on the executor.
 
-- `TURNKEY_ORGANIZATION_ID`, `TURNKEY_API_PUBLIC_KEY`, `TURNKEY_API_PRIVATE_KEY`
+- `TURNKEY_API_PUBLIC_KEY`, `TURNKEY_API_PRIVATE_KEY`
+- `TURNKEY_ORGANIZATION_ID` for the legacy single signer. Hosted signing requires `HOSTED_SERVICE_TOKEN` and reads the organization from `wallets.turnkey_sub_org_id`.
 - `TURNKEY_EVM_ADDRESS`, `TURNKEY_SOLANA_ADDRESS`, `TURNKEY_HYPERLIQUID_ADDRESS`
 - `HYPERLIQUID_ACCOUNT_ADDRESS`, the Hyperliquid master account that `TURNKEY_HYPERLIQUID_ADDRESS` is an approved agent of. Without it, every perp signal is skipped as `hyperliquid position unreadable`, a sell included, and live mode with `TURNKEY_HYPERLIQUID_ADDRESS` set refuses to boot
 - `HYPERCORE_SELL_LIMITS`, optional per-asset sell limits from [Hyperliquid perps](reference.md#hyperliquid-perps). Unset keys are unlimited

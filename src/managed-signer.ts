@@ -236,30 +236,27 @@ function evmRequest(input: EvmSignInput): EvmTxRequest {
   };
 }
 
-export function turnkeyApiFromEnv(env: NodeJS.ProcessEnv): TurnkeyApi | null {
-  if (!env.TURNKEY_ORGANIZATION_ID || !env.TURNKEY_API_PUBLIC_KEY || !env.TURNKEY_API_PRIVATE_KEY) return null;
+export function turnkeyApiFromEnv(env: NodeJS.ProcessEnv, organization = env.TURNKEY_ORGANIZATION_ID): TurnkeyApi | null {
+  const { TURNKEY_API_PUBLIC_KEY: apiPublicKey, TURNKEY_API_PRIVATE_KEY: apiPrivateKey } = env;
+  if (!apiPublicKey || !apiPrivateKey) return null;
+  const apiClient = async () => {
+    if (!organization?.trim()) throw new Error("Turnkey signing requires an organization");
+    const { Turnkey } = await import("@turnkey/sdk-server");
+    return new Turnkey({
+      apiBaseUrl: env.TURNKEY_API_BASE ?? "https://api.turnkey.com",
+      apiPublicKey, apiPrivateKey, defaultOrganizationId: organization,
+    }).apiClient();
+  };
   return {
     async signEvm(unsigned, address) {
-      const { Turnkey } = await import("@turnkey/sdk-server");
-      const client = new Turnkey({
-        apiBaseUrl: env.TURNKEY_API_BASE ?? "https://api.turnkey.com",
-        apiPublicKey: env.TURNKEY_API_PUBLIC_KEY ?? "",
-        apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY ?? "",
-        defaultOrganizationId: env.TURNKEY_ORGANIZATION_ID ?? "",
-      }).apiClient();
+      const client = await apiClient();
       const result = await client.signTransaction({ signWith: address, unsignedTransaction: unsigned.replace(/^0x/, ""), type: "TRANSACTION_TYPE_ETHEREUM" });
       const signed = "signedTransaction" in result ? result.signedTransaction : "";
       if (!signed) throw new Error("turnkey evm sign returned no transaction");
       return `0x${signed.replace(/^0x/i, "")}`;
     },
     async signSolana(unsignedBase64, address) {
-      const { Turnkey } = await import("@turnkey/sdk-server");
-      const client = new Turnkey({
-        apiBaseUrl: env.TURNKEY_API_BASE ?? "https://api.turnkey.com",
-        apiPublicKey: env.TURNKEY_API_PUBLIC_KEY ?? "",
-        apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY ?? "",
-        defaultOrganizationId: env.TURNKEY_ORGANIZATION_ID ?? "",
-      }).apiClient();
+      const client = await apiClient();
       const unsignedTransaction = Buffer.from(unsignedBase64, "base64").toString("hex");
       const result = await client.signTransaction({ signWith: address, unsignedTransaction, type: "TRANSACTION_TYPE_SOLANA" });
       const signed = "signedTransaction" in result ? result.signedTransaction : "";
@@ -267,13 +264,7 @@ export function turnkeyApiFromEnv(env: NodeJS.ProcessEnv): TurnkeyApi | null {
       return Buffer.from(signed, "hex").toString("base64");
     },
     async signEip712(payload, address) {
-      const { Turnkey } = await import("@turnkey/sdk-server");
-      const client = new Turnkey({
-        apiBaseUrl: env.TURNKEY_API_BASE ?? "https://api.turnkey.com",
-        apiPublicKey: env.TURNKEY_API_PUBLIC_KEY ?? "",
-        apiPrivateKey: env.TURNKEY_API_PRIVATE_KEY ?? "",
-        defaultOrganizationId: env.TURNKEY_ORGANIZATION_ID ?? "",
-      }).apiClient();
+      const client = await apiClient();
       const result = await client.signRawPayload({
         signWith: address,
         payload,
@@ -287,7 +278,9 @@ export function turnkeyApiFromEnv(env: NodeJS.ProcessEnv): TurnkeyApi | null {
 
 const RAW_KEY_ENV = ["EVM_PRIVATE_KEY", "SOLANA_SECRET_KEY", "HYPERLIQUID_AGENT_KEY", "KEYSTORE_PATH", "KEYSTORE_PASSPHRASE"] as const;
 
-export type ManagedSigner = { signer: TransactionSigner | null; secrets: string[] };
+type HostedSigner = { publicKey: string; forOrganization(organization: string): TransactionSigner };
+
+export type ManagedSigner = { signer: (TransactionSigner & { hosted?: HostedSigner }) | null; secrets: string[] };
 
 export function loadManagedSigner(env: NodeJS.ProcessEnv, config: AppConfig): ManagedSigner {
   if (config.live) {
@@ -296,15 +289,21 @@ export function loadManagedSigner(env: NodeJS.ProcessEnv, config: AppConfig): Ma
     if (present.length > 0) throw new Error(`live mode refuses raw key material in ${present.join(", ")}`);
   }
   const turnkey = [env.TURNKEY_API_PRIVATE_KEY, env.TURNKEY_API_PUBLIC_KEY].filter((item): item is string => Boolean(item));
-  const api = turnkeyApiFromEnv(env);
-  if (api && env.TURNKEY_EVM_ADDRESS) {
+  const hosted = config.databaseUrl && env.HOSTED_SERVICE_TOKEN?.trim();
+  if ((env.TURNKEY_ORGANIZATION_ID || hosted) && env.TURNKEY_API_PUBLIC_KEY && env.TURNKEY_API_PRIVATE_KEY && env.TURNKEY_EVM_ADDRESS) {
     scrubRawKeys(env);
-    const signer = turnkeySigner(api, {
+    const addresses = {
       evm: env.TURNKEY_EVM_ADDRESS,
       solana: env.TURNKEY_SOLANA_ADDRESS ?? null,
       hyperliquid: env.TURNKEY_HYPERLIQUID_ADDRESS ?? null,
-    });
-    return { signer: withPolicy(signer, config), secrets: turnkey };
+    };
+    const forOrganization = (organization: string) => {
+      const api = turnkeyApiFromEnv(env, organization);
+      if (!api) throw new Error("Turnkey credentials unavailable");
+      return withPolicy(turnkeySigner(api, addresses), config);
+    };
+    const signer = forOrganization(env.TURNKEY_ORGANIZATION_ID ?? "");
+    return { signer: { ...signer, hosted: { publicKey: env.TURNKEY_API_PUBLIC_KEY.toLowerCase(), forOrganization } }, secrets: turnkey };
   }
   if (config.live) throw new Error("live mode requires Turnkey");
   let material: SignerMaterial | null;

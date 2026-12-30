@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api, describe, type Agent, type Wallet } from "../api.js";
 import { AvatarPicker } from "../components/Avatar.js";
 import { FreezeControl } from "../components/FreezeControl.js";
+import { LiveControl } from "../components/LiveControl.js";
 import { WalletOverview } from "../components/WalletOverview.js";
 import { Icon, WalletStatus } from "../components/Icon.js";
 import { NextStep } from "../components/NextStep.js";
@@ -67,7 +68,7 @@ export function WalletDetail({ walletId, chains }: { walletId: string; chains: s
         </div>
         <WalletStatus wallet={wallet} />
       </div>
-      <p className="muted">{wallet.live ? "Live wallet · Transactions can move funds." : "Preview mode · Transactions won’t move funds."}</p>
+      <LiveControl key={wallet.id} wallet={wallet} onChange={(live) => setWallets((current) => current?.map((entry) => entry.id === wallet.id ? { ...entry, live } : entry) ?? null)} />
       {error ? <p className="error">{error}</p> : null}
       <NextStep wallets={[wallet]} detail agents={agents} />
       {settingUp && <div id="setup" className="setup-grid">

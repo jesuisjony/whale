@@ -26,7 +26,7 @@ export function executorClient(target: { url: URL; token: string }, fetchImpl: t
   };
   return {
     live: async (walletId) => z.object({ live: z.literal(true) }).safeParse(await post("hosted/live", { walletId, delegatePublicKey })).success,
-    run: (request) => post("hosted/commands", request),
+    run: (request) => post("hosted/commands", "mode" in request.command && request.command.mode === "live" ? { ...request, delegatePublicKey } : request),
     report: async (request) => hostedReportSchema.parse(await post("hosted/reports", request)),
   };
 }
