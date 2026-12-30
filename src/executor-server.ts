@@ -1,3 +1,4 @@
+import { publicBalanceRpcs } from "./executor-server/balance-rpcs.js";
 import type { FastifyInstance } from "fastify";
 import { HOSTED_CHAINS } from "./gateway/policy.js";
 import { guardFor } from "./aggregators.js";
@@ -178,7 +179,7 @@ export async function createExecutorApp(
   });
   const hostedToken = hostedServiceToken(process.env, config.executorAuthTokens);
   if (hostedToken) {
-    const missing = HOSTED_CHAINS.filter((key) => !config.rpcByChainKey[key]);
+    const missing = HOSTED_CHAINS.filter((key) => !config.rpcByChainKey[key] && !publicBalanceRpcs[key]?.length);
     if (missing.length) app.log.warn({ chains: missing }, "Hosted chains lack a balance RPC");
     const organization = process.env.TURNKEY_ORGANIZATION_ID;
     const publicKey = process.env.TURNKEY_API_PUBLIC_KEY?.toLowerCase();

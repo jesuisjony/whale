@@ -1,4 +1,5 @@
-import { portfolioPrices, readAddressBalance } from "../command-callers.js";
+import { portfolioPrices } from "../command-callers.js";
+import { hostedBalance } from "./hosted-balance.js";
 import { loadEnvConfig } from "../config.js";
 import type { HostedRead } from "../hosted-commands.js";
 import { readPerpAccount } from "../perp-state.js";
@@ -18,7 +19,7 @@ export async function hostedRead(command: HostedRead, env: NodeJS.ProcessEnv = p
     return { kind: command.kind, account: await readPerpAccount(config.hyperliquidUrl, command.address) } as const;
   }
   const reads = await Promise.all(command.accounts.map(({ chainKey, address, tokens }) =>
-    readChain(chainKey, address, (key, owner) => readAddressBalance(env, key, owner, tokens)),
+    readChain(chainKey, address, (key, owner) => hostedBalance(env, key, owner, tokens)),
   ));
   return pricePortfolio(reads, (holdings) => portfolioPrices(config, holdings));
 }

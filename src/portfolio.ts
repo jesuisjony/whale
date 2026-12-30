@@ -12,7 +12,7 @@ import { rpcReason } from "./rpc-reason.js";
 export type PortfolioRow = { symbol: string; address: string; amount: number; raw?: string; decimals?: number; usd: number | null };
 
 export type PortfolioChain =
-  | { chainKey: string; status: "read"; address: string; native: PortfolioRow; tokens: PortfolioRow[]; usd: number }
+  | { chainKey: string; status: "read"; address: string; native: PortfolioRow | null; tokens: PortfolioRow[]; usd: number }
   | { chainKey: string; status: "failed"; reason: string };
 
 export type PortfolioExclusion = { chainKey: string; symbol: string; reason: "no price" } | { chainKey: string; address?: string; reason: "read failed" };
@@ -22,7 +22,7 @@ export type PortfolioResult =
   | { kind: "portfolio"; status: "skipped"; reason: string };
 
 export type ChainHoldings =
-  | { chainKey: string; status: "read"; address: string; native: Holding; tokens: Holding[]; failedTokens?: string[] }
+  | { chainKey: string; status: "read"; address: string; native: Holding | null; tokens: Holding[]; failedTokens?: string[] }
   | { chainKey: string; status: "failed"; reason: string };
 
 export type PortfolioWallet = { evm: string | null; solana: string | null };
@@ -47,9 +47,9 @@ export async function readChain(chainKey: string, address: string | null, read: 
   } catch (error) {
     return failed(chainKey, rpcReason(error));
   }
-  const [native, ...rest] = result.holdings;
-  if (!native?.native) return failed(chainKey, result.reason ?? `the ${chainKey} RPC did not return a balance`);
-  const tokens = rest.map((token) => ({ ...token, address: token.tokenAddress ?? token.symbol }));
+  const native = result.holdings.find(item => item.native) ?? null;
+  if (!result.holdings.length) return failed(chainKey, result.reason ?? `the ${chainKey} RPC did not return a balance`);
+  const tokens = result.holdings.filter(item => !item.native).map((token) => ({ ...token, address: token.tokenAddress ?? token.symbol }));
   if (tokens.some((token) => !addressFitsChain(chainKey, token.address))) return failed(chainKey, `the ${chainKey} RPC returned a token that is not a mint address`);
   return { chainKey, status: "read", address, native, tokens, failedTokens: result.failedTokens };
 }
@@ -80,7 +80,7 @@ export async function readPortfolio(chainKeys: readonly string[], wallet: Portfo
 }
 
 export async function pricePortfolio(reads: ChainHoldings[], prices: PortfolioReaders["prices"]): Promise<PortfolioResult> {
-  const held = reads.flatMap((read) => (read.status === "read" ? [read.native, ...read.tokens] : []));
+  const held = reads.flatMap((read) => (read.status === "read" ? read.native ? [read.native, ...read.tokens] : read.tokens : []));
   const priceOf = held.length > 0 ? await prices(held) : () => null;
   return portfolio(reads, priceOf);
 }
@@ -100,9 +100,10 @@ export function portfolio(reads: readonly ChainHoldings[], priceOf: PriceOf): Po
       if (usd === null) excluded.push({ chainKey: read.chainKey, symbol, reason: "no price" });
       return { symbol, address, amount, ...(raw === undefined ? {} : { raw }), ...(decimals === undefined ? {} : { decimals }), usd };
     };
-    const native = row(read.native);
+    const native = read.native && row(read.native);
+    if (!native) excluded.push({ chainKey: read.chainKey, reason: "read failed" });
     const tokens = read.tokens.map(row);
-    const usd = [native, ...tokens].reduce((sum, item) => sum + (item.usd ?? 0), 0);
+    const usd = tokens.reduce((sum, item) => sum + (item.usd ?? 0), native?.usd ?? 0);
     return { chainKey: read.chainKey, status: "read", address: read.address, native, tokens, usd };
   });
   const usd = chains.reduce((sum, chain) => sum + (chain.status === "read" ? chain.usd : 0), 0);
