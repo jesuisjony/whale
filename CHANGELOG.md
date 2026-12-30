@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.25.4](https://github.com/jesuisjony/whale/compare/v0.25.3...v0.25.4) (2026-12-30)
+
+
+### Bug Fixes
+
+* **boot:** require provider settings only for live swaps ([#535](https://github.com/jesuisjony/whale/issues/535)) ([dbd478d](https://github.com/jesuisjony/whale/commit/dbd478db3bf222accb4f2410ed5b5b09803f8c0a))
+
 ## [0.25.3](https://github.com/jesuisjony/whale/compare/v0.25.2...v0.25.3) (2026-12-30)
 
 
