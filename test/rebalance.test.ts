@@ -93,7 +93,7 @@ test("rebalance ranks only the requested delivery asset and defaults to the sold
 
 test("/rebalance uses the Turnkey signer with empty destination lists and rejects request-supplied ownership", async () => {
   const bearer = "a".repeat(16);
-  const config = loadConfig({ EXECUTOR_AUTH_TOKEN: bearer, ENABLED_CHAINS: "base,solana" });
+  const config = loadConfig({ EXECUTOR_AUTH_TOKEN: bearer, DISABLED_CHAINS: "arbitrum" });
   const signer = {
     backend: "turnkey" as const,
     evmAddress: () => evm,

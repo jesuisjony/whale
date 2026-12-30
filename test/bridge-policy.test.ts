@@ -271,7 +271,10 @@ test("Turnkey signs bridges to its own addresses without granting withdrawals", 
   const solana = { ...input, data: mayanCall(order) };
   assert.equal(await signer.signEvm(input), "0x01");
   assert.equal(await signer.signEvm(solana), "0x01");
-  await assert.rejects(withPolicy({ ...inner, solanaAddress: () => recipient.toLowerCase() }, config).signEvm(solana), /bridge recipient/);
+  const other = fixture("lifi-start-base-arbitrum-destination");
+  const wrongFamily = withPolicy({ ...inner, solanaAddress: () => other.route.recipient }, config);
+  await assert.rejects(wrongFamily.signEvm({ ...input, data: other.tx.data }), /bridge recipient/);
+  await assert.rejects(withPolicy({ ...inner, solanaAddress: () => recipient.replace("F", "f") }, config).signEvm(solana), /bridge recipient/);
   await assert.rejects(withPolicy({ ...inner, backend: "whale-signer" }, config).signEvm(solana), /bridge recipient/);
   await assert.rejects(signer.signEvm({ ...input, data: mayanCall({ ...order, output: 1n }) }), /bridge fee cap/);
   await assert.rejects(signer.signEvm({ ...input, purpose: "withdraw", to: OWN as Hex, data: "0x" }), /withdraw destination/);

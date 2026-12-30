@@ -13,7 +13,7 @@ import { HOSTED_TOOLS, hostedModes, paperSwapArgs } from "./mcp-tool-schemas.js"
 import { effectiveLimits, WIDEN_IN_DASHBOARD, type WalletPolicy } from "./policy.js";
 import { recipientDecision, remainingUsd } from "./send-ledger.js";
 import { x402Quote, type Fetch402, type X402Payment, type X402Verdict } from "./x402.js";
-import type { WalletView } from "./wallets.js";
+import { bridgeDestinations, type WalletView } from "./wallets.js";
 
 export { HOSTED_TOOLS } from "./mcp-tool-schemas.js";
 
@@ -47,9 +47,14 @@ function tokenAllowed(policy: WalletPolicy, chainKey: string, address: string): 
   return policy.tokenAllowlist === null || policy.tokenAllowlist.some((entry) => entry.chain === chainKey && sameAddress(chainKey, entry.address, address));
 }
 
-// The gateway refuses what the agent may not do before anything reaches the executor. The executor and the
-// signer check again on a live send; this check is what gives the agent a clear reason.
-export function denyReason(agent: AgentContext, command: HostedCommand): string | null {
+function ownBridgeDestinations({ wallet, agent }: ToolEnv) {
+  if (wallet.id !== agent.walletId || wallet.status !== "active" || agent.walletStatus !== "active") return [];
+  const { chains, actions } = effectiveLimits(agent.limits, agent.policy);
+  if (!actions.includes("bridge") || chains.length < 2) return [];
+  return wallet.addresses.filter((entry) => chains.some((chain) => family(chain) === entry.family));
+}
+
+export function denyReason(agent: AgentContext, command: HostedCommand, addresses: WalletView["addresses"] = []): string | null {
   const limits = effectiveLimits(agent.limits, agent.policy);
   if (command.kind === "bridge") {
     if (!limits.chains.includes(command.fromChainKey)) return `${command.fromChainKey} is outside this agent's chains (${limits.chains.join(", ") || "none"})`;
@@ -60,7 +65,8 @@ export function denyReason(agent: AgentContext, command: HostedCommand): string 
     const buy = bridgeAsset(QUOTE_ASSETS, command.toChainKey, command.toAsset ?? command.asset);
     if (!sell || !buy) return "one of the requested bridge assets is unavailable on its chain";
     if (!(tokenAllowed(agent.policy, command.fromChainKey, sell.address) && tokenAllowed(agent.policy, command.toChainKey, buy.address))) return "a token is outside the wallet's token list";
-    const listed = agent.policy.destinations.some((entry) => entry.family === family(command.toChainKey) && sameAddress(command.toChainKey, entry.address, command.to));
+    const destinations = bridgeDestinations({ policy: agent.policy, status: agent.walletStatus, addresses });
+    const listed = destinations.some((entry) => entry.family === family(command.toChainKey) && sameAddress(command.toChainKey, entry.address, command.to));
     if (!listed) return "the destination is not on the wallet's destination list. The owner adds destinations in the dashboard";
     return null;
   }
@@ -173,7 +179,8 @@ async function walletStatus(env: ToolEnv): Promise<unknown> {
     remainingTodayUsd: await remainingUsd(env.pool, agent, today()),
     approvalAboveUsd: agent.policy.approvalAboveUsd,
     maxSlippageBps: agent.policy.maxSlippageBps,
-    destinations: agent.policy.destinations.map((entry) => ({ family: entry.family, address: entry.address, label: entry.label })),
+    destinations: agent.policy.destinations,
+    ownBridgeDestinations: ownBridgeDestinations(env),
   };
 }
 
@@ -264,16 +271,9 @@ export async function callHostedTool(env: ToolEnv, name: string, args: unknown):
   if (!HOSTED_TOOLS.some((tool) => tool.name === name)) return { ok: false, error: `unknown tool ${name}. This operation is unsupported on hosted Whale` };
   const command = commandFor(name, args, env.wallet, agent);
   if (typeof command === "string") return { ok: false, error: command };
-  const denied =
-    command.kind === "bridge"
-      ? !chainByKey(command.fromChainKey)
-        ? `unknown chain ${command.fromChainKey}`
-        : !chainByKey(command.toChainKey)
-          ? `unknown chain ${command.toChainKey}`
-          : denyReason(agent, command)
-      : chainByKey(command.chainKey)
-        ? denyReason(agent, command)
-        : `unknown chain ${command.chainKey}`;
+  const chains = command.kind === "bridge" ? [command.fromChainKey, command.toChainKey] : [command.chainKey];
+  const unknown = chains.find((chain) => !chainByKey(chain));
+  const denied = unknown !== undefined ? `unknown chain ${unknown}` : denyReason(agent, command, command.kind === "bridge" ? ownBridgeDestinations(env) : []);
   const scope = { accountId: agent.accountId, walletId: agent.walletId, agentId: agent.agentId, actor: "agent" as const };
   if (denied) {
     await audit(env.pool, { ...scope, action: "mcp.denied", detail: { tool: name, reason: denied } });

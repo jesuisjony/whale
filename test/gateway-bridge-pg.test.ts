@@ -73,8 +73,8 @@ async function harness(options: {
         bridge: {
           policy: {
             enabledChainKeys: new Set(["base", "arbitrum", "solana"]),
-            allowlist: [{ chainKey: hosted.toChainKey, address: hosted.to }],
-            senders: [{ chainKey: hosted.fromChainKey, address: hosted.sender }],
+            allowlist: [],
+            senders: [],
             assets: QUOTE_ASSETS,
             prices: async () => () => 1,
             maxBridgeUsd: null,
@@ -182,6 +182,7 @@ async function harness(options: {
     user,
     walletId,
     agentId: agent.agentId,
+    executor,
     seen,
     call,
     approve,
@@ -195,16 +196,18 @@ async function harness(options: {
 }
 
 test("only the active wallet's chain-matched addresses are automatic bridge destinations", { skip: !TEST_DATABASE_URL }, async () => {
-  const { pool, walletId, user, seen, call, drop } = await harness({ destinations: [] });
+  const { pool, walletId, user, agentId, executor, seen, call, drop } = await harness({ destinations: [] });
   try {
     const bridge = (toChain: string, to: string, idempotencyKey: string, dollars = 1) =>
       call("bridge", { fromChain: "base", toChain, asset: "USDC", to, amount: usdc(dollars), idempotencyKey });
     assert.match((await bridge("arbitrum", OWN_EVM, "pending-own")).text, /destination list/);
     await pool.query("UPDATE wallets SET level = 'self_hosted', status = 'active' WHERE id = $1", [walletId]);
-    const evm = await bridge("arbitrum", OWN_EVM.replaceAll("a", "A"), "own-evm");
+    const evm = await bridge("arbitrum", OWN_EVM.replaceAll("a", "A"), "own-evm-bridge");
     assert.equal(evm.body?.broadcast, false, evm.text);
-    const sol = await bridge("solana", OWN_SOL, "own-sol");
+    assert.equal((evm.body?.plan as { kind: string }).kind, "would_send", evm.text);
+    const sol = await bridge("solana", OWN_SOL, "own-sol-bridge");
     assert.equal(sol.body?.broadcast, false, sol.text);
+    assert.equal((sol.body?.plan as { kind: string }).kind, "would_send", sol.text);
     const status = (await call("wallet_status", {})).body;
     assert.deepEqual(status?.destinations, []);
     assert.deepEqual(status?.ownBridgeDestinations, [{ family: "evm", address: OWN_EVM }, { family: "solana", address: OWN_SOL }]);
@@ -221,6 +224,16 @@ test("only the active wallet's chain-matched addresses are automatic bridge dest
     const transfer = await call("transfer", { chain: "base", token: BASE_USDC, to: OWN_EVM, amount: usdc(1), idempotencyKey: "own-transfer" });
     assert.match(transfer.text, /destination list/);
     assert.equal(seen.length, 2);
+    for (const target of [walletId, other.walletId]) {
+      const reply = await executor.run({
+        accountId: user.accountId, walletId: target, agentId, issuedAt: new Date().toISOString(),
+        command: {
+          kind: "bridge", fromChainKey: "base", toChainKey: "arbitrum", asset: "USDC", amount: usdc(1),
+          sender: target === walletId ? OWN_EVM : COLD_EVM, to: COLD_EVM, idempotencyKey: "spoof-" + target,
+        },
+      });
+      assert.partialDeepStrictEqual(reply, { plan: { kind: "skip" }, quotes: [], broadcast: false });
+    }
   } finally {
     await drop();
   }

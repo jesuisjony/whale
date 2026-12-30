@@ -6,7 +6,7 @@ import { configSecrets, type AppConfig } from "../config.js";
 import { execute, type ExecutorDeps } from "../executor.js";
 import { walletCommandOf, type Send } from "../hosted-commands.js";
 import { bridgeRunner, liveBridge } from "../local-bridge.js";
-import type { TransactionSigner } from "../managed-signer.js";
+import { ownBridgeAddresses, type TransactionSigner } from "../managed-signer.js";
 import { spendDay, spendJournal } from "../spend.js";
 import { sendBlock } from "../support.js";
 import { checkedDecimals } from "../token-decimals.js";
@@ -53,8 +53,9 @@ export function hostedLive(config: AppConfig, managed: TransactionSigner, runtim
     if (wallet.kind === "bridge") {
       if (!config.databaseUrl) return skip("bridge requires a persistent spend journal");
       const journal = spendJournal(config.databaseUrl, config, () => spendDay(new Date(), config.spendTimezone));
-      const runner = makeBridgeRunner({ config, signer, journal, secrets, recordTx: runtime.recordTx });
-      const result = await liveBridge({ config, owner, reservedUsd: usd, priceOf: runtime.priceOf ?? undefined, tierFor: runtime.supportTierFor, jobs: [], runner }, { ...wallet, mode: "live", idempotencyKey: key });
+      const bridgeConfig = { ...config, withdrawAllowlist: [...config.withdrawAllowlist, ...ownBridgeAddresses(managed)] };
+      const runner = makeBridgeRunner({ config: bridgeConfig, signer, journal, secrets, recordTx: runtime.recordTx });
+      const result = await liveBridge({ config: bridgeConfig, owner, reservedUsd: usd, priceOf: runtime.priceOf ?? undefined, tierFor: runtime.supportTierFor, jobs: [], runner }, { ...wallet, mode: "live", idempotencyKey: key });
       if (!result.broadcast) return signed ? uncertain : skip("bridge refused by route or signing policy");
       return { kind, status: "sent", broadcast: true, txs: result.txs.map((tx) => "txHash" in tx ? tx.txHash : tx.hash) };
     }

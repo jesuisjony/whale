@@ -4,11 +4,11 @@ import { outputTerms } from "./signing-policy/output-review.js";
 import { swapTerms } from "./signing-policy/swap-terms.js";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { VersionedTransaction } from "@solana/web3.js";
-import { recoverTypedDataAddress, type Hex } from "viem";
+import { isAddress, recoverTypedDataAddress, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import type { AppConfig } from "./config.js";
 import { agentTypedData, isHyperliquidMainnet, signL1Action, signWithdraw, type HyperliquidAction, type HyperliquidSignature, type WithdrawAction } from "./hyperliquid.js";
-import { loadSigner, signerSecrets, solanaSigner, type SignerMaterial } from "./signer.js";
+import { isSolanaAddress, loadSigner, signerSecrets, solanaSigner, type SignerMaterial } from "./signer.js";
 import { assertEvmFee, assertEvmSigning, assertHyperliquidSigning, assertHyperliquidWithdraw, assertSolanaSigning, routersForChain, type EvmApproval, type EvmPurpose, type SolanaMessage } from "./signing-policy.js";
 import { assertLiveEdges, drainTimeoutMs, serviceTokens } from "./config.js";
 import { chainByKey } from "./chains.js";
@@ -69,6 +69,16 @@ function policyConfig(config: AppConfig) {
   };
 }
 
+export function ownBridgeAddresses(signer: TransactionSigner): string[] {
+  if (signer.backend !== "turnkey") return [];
+  const addresses: string[] = [];
+  const evm = signer.evmAddress();
+  const solana = signer.solanaAddress();
+  if (evm && isAddress(evm, { strict: false })) addresses.push(evm);
+  if (solana && isSolanaAddress(solana)) addresses.push(solana);
+  return addresses;
+}
+
 export function withPolicy(inner: TransactionSigner, config: AppConfig): TransactionSigner {
   const policy = policyConfig(config);
   return {
@@ -81,6 +91,7 @@ export function withPolicy(inner: TransactionSigner, config: AppConfig): Transac
       assertEvmSigning({
         ...input,
         ...policy,
+        withdrawAllowlist: input.purpose === "bridge" ? [...policy.withdrawAllowlist, ...ownBridgeAddresses(inner)] : policy.withdrawAllowlist,
         routers: routersForChain(config.routerAllowlist, input.chainId),
         settlers: routersForChain(config.zeroExSettlers, input.chainId),
         owner: inner.evmAddress() ?? "",

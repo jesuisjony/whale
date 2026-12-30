@@ -20,6 +20,10 @@ export type WalletView = {
   createdAt: string;
 };
 
+export function bridgeDestinations(wallet: Pick<WalletView, "policy" | "status" | "addresses">): WalletView["addresses"] {
+  return wallet.status === "active" ? [...wallet.policy.destinations, ...wallet.addresses] : wallet.policy.destinations;
+}
+
 export async function createWallet(pool: pg.Pool, accountId: string, input: { label: string; level: Level; actions?: WalletPolicy["actions"] }): Promise<{ walletId: string } | { refused: string }> {
   if (!AVAILABLE_LEVELS.includes(input.level)) return { refused: "level_unavailable" };
   return inTransaction(pool, async (client) => {
@@ -34,7 +38,7 @@ export async function createWallet(pool: pg.Pool, accountId: string, input: { la
   });
 }
 
-export async function listWallets(pool: pg.Pool, accountId: string, walletId?: string): Promise<WalletView[]> {
+export async function listWallets(pool: pg.Pool, accountId: string, walletId?: string, agentId?: string): Promise<WalletView[]> {
   const rows = await pool.query<{
     id: string;
     avatar_id: number | null;
@@ -51,8 +55,9 @@ export async function listWallets(pool: pg.Pool, accountId: string, walletId?: s
        COALESCE((SELECT json_agg(json_build_object('family', a.family, 'address', a.address) ORDER BY a.family) FROM wallet_addresses a WHERE a.wallet_id = w.id), '[]') AS addresses
      FROM wallets w JOIN policies p ON p.wallet_id = w.id
      WHERE w.account_id = $1 AND w.status <> 'archived' AND ($2::uuid IS NULL OR w.id = $2::uuid)
+       AND ($3::uuid IS NULL OR EXISTS (SELECT 1 FROM agents a WHERE a.id = $3 AND a.wallet_id = w.id AND a.revoked_at IS NULL))
      ORDER BY w.created_at`,
-    [accountId, walletId ?? null],
+    [accountId, walletId ?? null, agentId ?? null],
   );
   return rows.rows.map((row) => ({
     id: row.id,
