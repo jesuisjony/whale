@@ -1,6 +1,7 @@
 import { AgentMark, Connectors } from "../components/Connectors.js";
 import { Icon } from "../components/Icon.js";
-import { Fragment, useEffect, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { openAgentChannel } from "../agent-channel.js";
 import { formatSignInMethod } from "../agent-signin.js";
 import { api, ApiError, describe, type Agent, type Wallet } from "../api.js";
 import { stepUp } from "../stepup.js";
@@ -62,15 +63,55 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const load = () =>
-    api<{ agents: Agent[] }>(`/api/wallets/${wallet.id}/agents`)
-      .then((reply) => setAgents(reply.agents))
-      .catch((caught: unknown) => setError(describe(caught)));
+  const [connecting, setConnecting] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const latest = useRef(0);
+  const load = useCallback(async () => {
+    const request = ++latest.current;
+    try {
+      const reply = await api<{ agents: Agent[] }>(`/api/wallets/${wallet.id}/agents`);
+      if (request !== latest.current) return;
+      setAgents(reply.agents);
+      setLoadError(null);
+    } catch (caught) {
+      if (request === latest.current) setLoadError(describe(caught));
+    }
+  }, [wallet.id]);
+
   useEffect(() => {
     setAgents(null);
     setError(null);
+    setLoadError(null);
     void load();
-  }, [wallet.id]);
+    const visible = () => {
+      if (document.visibilityState === "visible") void load();
+    };
+    const channel = openAgentChannel();
+    if (channel) channel.onmessage = ({ data }) => {
+      if (data === "connected") void load();
+    };
+    window.addEventListener("focus", load);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      latest.current++;
+      window.removeEventListener("focus", load);
+      document.removeEventListener("visibilitychange", visible);
+      channel?.close();
+    };
+  }, [load]);
+
+  useEffect(() => {
+    if (!connecting) return;
+    let polling = false;
+    const timer = window.setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      await load();
+      polling = false;
+    }, 10_000);
+    return () => window.clearInterval(timer);
+  }, [connecting, load]);
+
   useEffect(() => {
     setLimits(limitsFrom(wallet.policy));
   }, [wallet.id, wallet.policyVersion]);
@@ -89,7 +130,7 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
   return (
     <div className="card stack">
       <h2 id="connections"><Icon name="plug" /> Connected agents</h2>
-      <details id="agents" className="stack">
+      <details id="agents" className="stack" onToggle={(event) => setConnecting(event.currentTarget.open)}>
         <summary>Connect an agent</summary>
         <p className="muted">Choose your app for setup instructions in a new tab.</p>
         <Connectors />
@@ -116,7 +157,7 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
         </div>
       ) : null}
       {agents === null ? (
-        error ? null : <p className="muted">Loading…</p>
+        loadError ? null : <p className="muted">Loading…</p>
       ) : agents.length > 0 ? (
         <div className="table-wrap">
           <table className="agents">
@@ -179,6 +220,7 @@ export function Agents({ wallet, onChange }: { wallet: Wallet; onChange: (agents
           Create agent
         </button>
       </fieldset></details>
+      {loadError ? <p className="error">{loadError}</p> : null}
       {error ? <p className="error">{error}</p> : null}
     </div>
   );

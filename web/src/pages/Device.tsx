@@ -1,6 +1,7 @@
 import { AgentMark } from "../components/Connectors.js";
 import { useState, type FormEvent } from "react";
 import { api, ApiError, describe } from "../api.js";
+import { notifyAgentConnected } from "../agent-channel.js";
 import { AgentConsent, type Consent } from "../components/AgentConsent.js";
 import { Icon } from "../components/Icon.js";
 
@@ -29,6 +30,7 @@ export function Device({ initialCode }: { initialCode: string }) {
   const approve = async (consent: Consent) => {
     await api(`/api/device/${answered}/approve`, { method: "POST", body: consent });
     setStep({ kind: "connected" });
+    notifyAgentConnected();
   };
   const deny = async () => {
     await api(`/api/device/${answered}/deny`, { method: "POST", body: {} });
