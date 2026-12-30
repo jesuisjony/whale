@@ -113,6 +113,8 @@ Every limit in the policy is optional, and a missing one is unlimited: a `dailyL
 
 List each source contract under `evm.bridges` by chain ID and provider (`lifi` or `across`). Keep `evm.chains` in sync with the EVM chains enabled in the app. An EVM bridge must pay this wallet or an address in `evm.destinations` on another enabled chain. For Solana, list the receiving wallet in `solana.destinations`. Its full 32-byte key must match both `nonEVMReceiver` and the Swift order. Swift can deliver native ETH, POL, BNB, MON, or SOL from USDC or ETH, and USDC from USDC to Solana. Relay deposits omit the on-chain destination and stay quote-only.
 
+On Base, the [verified Across contract](../src/signing-policy/bridge-terms.ts) is the SpokePool. For native ETH on Linea and Robinhood, Across currently returns a `swapAndBridge` call to the [superseded Base SpokePoolPeriphery](https://github.com/across-protocol/contracts/pull/1614). Whale refuses that target. Keep it out of `evm.bridges`.
+
 The signer checks each pair against [the bridge token table](src/bridge_tokens.rs). It refuses destination calls and requires refunds to this wallet. Every LI.FI source step passes the same target and fee checks as a swap. The full token deposit counts against `<chainId>:<token>`. A native deposit requires the exact transaction value and counts against `evm.maxValueWei` and `<chainId>:native`.
 
 For cross-asset orders, set `evm.bridgePrices` to a map from asset symbol to positive decimal integer string. Use independent USD prices at the same scale for both symbols. Set `evm.bridgePricesExpireAt` to the expiry time in Unix seconds as a JSON number. The signer refuses missing or expired prices even without a fee cap.
