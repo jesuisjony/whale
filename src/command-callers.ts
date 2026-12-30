@@ -2,7 +2,7 @@ import { erc20Abi, formatUnits, type Address } from "viem";
 import { esploraIndexer } from "./bitcoin/esplora.js";
 import { bitcoinBalance, bitcoinWalletView, btcUsd } from "./bitcoin/read.js";
 import { BITCOIN_KEY, bitcoinWallet } from "./bitcoin/wallet.js";
-import { chainByKey, quoteAssetOf, QUOTE_ASSETS } from "./chains.js";
+import { chainByKey, quoteAssetOf, QUOTE_ASSETS, type ChainSpec } from "./chains.js";
 import { chooseLargestOutput, chooseSignableQuote, fetchBridgeQuotes } from "./aggregators.js";
 import { quoteHop } from "./clients.js";
 import type { Asset, BitcoinWalletView, CommandDeps, QuoteResult, WalletCommand } from "./commands.js";
@@ -67,6 +67,31 @@ async function quoteWithHop(env: NodeJS.ProcessEnv, command: Extract<WalletComma
   };
 }
 
+export async function readEvmBalances(
+  { key: chainKey, nativeSymbol }: ChainSpec,
+  address: string,
+  tokens: readonly string[],
+  balance: (token?: string) => Promise<bigint | null>,
+  tokenDecimals: (token: string) => Promise<number | null>,
+) {
+  const extra = [...new Set(tokens.map((token) => token.toLowerCase()))].filter((token) => !quoteAssetOf(QUOTE_ASSETS, chainKey, token));
+  const assets = [
+    { symbol: nativeSymbol, decimals: 18, native: true as const },
+    ...(QUOTE_ASSETS[chainKey] ?? []).map(({ symbol, decimals, address: tokenAddress }) => ({ symbol, decimals, tokenAddress, native: false as const })),
+    ...extra.map((tokenAddress) => ({ symbol: tokenAddress, tokenAddress, decimals: null, native: false as const })),
+  ];
+  const balances = await Promise.all(assets.map(async (asset) => {
+    const raw = await balance(asset.native ? undefined : asset.tokenAddress);
+    if (raw === null) return null;
+    const decimals = asset.decimals ?? await tokenDecimals(asset.tokenAddress);
+    if (decimals === null) return null;
+    return { ...asset, decimals, address, chainKey, raw: raw.toString(), amount: Number(formatUnits(raw, decimals)), usd: 0 };
+  }));
+  const holdings = balances.filter((balance) => balance !== null);
+  const failedTokens = assets.flatMap((asset, index) => !asset.native && !balances[index] ? [asset.tokenAddress] : []);
+  return holdings.length ? { holdings, ...(failedTokens.length ? { failedTokens } : {}) } : { holdings: [], reason: `the ${chainKey} RPC did not return a balance` };
+}
+
 export async function readAddressBalance(
   env: NodeJS.ProcessEnv,
   chainKey: string,
@@ -87,26 +112,14 @@ export async function readAddressBalance(
   if (spec.chain.kind === "evm") {
     const client = evmReadClient(spec.chain.chainId, urls);
     const owner = address as Address;
-    const extra = [...new Set(tokens.map((token) => token.toLowerCase()))].filter((token) => !quoteAssetOf(QUOTE_ASSETS, chainKey, token));
-    const assets = [
-      { symbol: spec.nativeSymbol, decimals: 18, native: true as const },
-      ...(QUOTE_ASSETS[chainKey] ?? []).map(({ symbol, decimals, address: tokenAddress }) => ({ symbol, decimals, tokenAddress, native: false as const })),
-      ...extra.map((tokenAddress) => ({ symbol: tokenAddress, tokenAddress, decimals: null, native: false as const })),
-    ];
     const chainId = spec.chain.chainId;
-    const balances = await Promise.all(assets.map(async (asset) => {
-      const raw = await (asset.native
+    return readEvmBalances(spec, address, tokens,
+      (token) => (token === undefined
         ? client.getBalance({ address: owner })
-        : client.readContract({ address: asset.tokenAddress as Address, abi: erc20Abi, functionName: "balanceOf", args: [owner] })
-      ).catch(() => null);
-      if (raw === null) return null;
-      const decimals = asset.decimals ?? await readErc20Decimals(chainId, url, asset.tokenAddress);
-      if (decimals === null) return null;
-      return { ...asset, decimals, address, chainKey, raw: raw.toString(), amount: Number(formatUnits(raw, decimals)), usd: 0 };
-    }));
-    const holdings = balances.filter((balance) => balance !== null);
-    const failedTokens = assets.flatMap((asset, index) => !asset.native && !balances[index] ? [asset.tokenAddress] : []);
-    return holdings.length ? { holdings, ...(failedTokens.length ? { failedTokens } : {}) } : unread;
+        : client.readContract({ address: token as Address, abi: erc20Abi, functionName: "balanceOf", args: [owner] })
+      ).catch(() => null),
+      (token) => readErc20Decimals(chainId, url, token),
+    );
   }
   if (spec.chain.kind === "solana") {
     const { PublicKey } = await import("@solana/web3.js");

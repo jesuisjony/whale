@@ -1,5 +1,6 @@
 import { liveEnabled, liveReservation, readyForWallet, type LiveExecutor } from "./hosted-reservation.js";
 import { bridgeLimits } from "../rebalance.js";
+import { hostedBalance } from "./hosted-balance.js";
 import { hostedRead } from "./hosted-reads.js";
 import { hostedBinance } from "./hosted-binance.js";
 import type { FastifyInstance } from "fastify";
@@ -24,6 +25,7 @@ export function hostedServiceToken(env: NodeJS.ProcessEnv, executorTokens: reado
 }
 
 async function defaultDeps(command: WalletCommand, hosted: HostedCommand): Promise<CommandDeps> {
+  if (command.kind === "balance") return { readBalance: (key, address) => hostedBalance(process.env, key, address) };
   if (hosted.kind === "bridge") {
     const [{ fetchBridgeQuotes }, { loadConfig }] = await Promise.all([import("../aggregators.js"), import("../config.js")]);
     const config = loadConfig(process.env);
