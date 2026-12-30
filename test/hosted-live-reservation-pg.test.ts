@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { QUOTE_ASSETS } from "../src/chains.js";
 import { loadConfig } from "../src/config.js";
+import { liveReservation } from "../src/executor-server/hosted-reservation.js";
 import { registerHostedRoutes } from "../src/executor-server/hosted.js";
 import { createAgent } from "../src/gateway/agents.js";
 import { executorClient } from "../src/gateway/executor-client.js";
@@ -100,6 +101,31 @@ test("only a matching live reservation reaches the executor once, including afte
     assert.deepEqual(sent, { ok: true, value: { kind: "swap", broadcast: true } });
     assert.deepEqual(await submit(), sent);
     assert.equal(calls, 3);
+
+    const solana = "So11111111111111111111111111111111111111112";
+    await pool.query("INSERT INTO wallet_addresses (wallet_id,family,address) VALUES ($1,'solana',$2)", [walletId, solana]);
+    const policy = { ...DEFAULT_POLICY, actions: ["bridge" as const] };
+    await pool.query("UPDATE policies SET document = $2 WHERE wallet_id = $1", [walletId, policy]);
+    const bridgeLimits = { ...limits, chains: ["arbitrum", "base", "solana"], actions: policy.actions };
+    const bridgeBot = await createAgent(pool, { accountId, walletId, limits: bridgeLimits, name: "bridge" });
+    assert.ok("agentId" in bridgeBot);
+    const bridgeAgent = { ...agent, agentId: bridgeBot.agentId, limits: bridgeLimits, policy };
+    const executor = { ...live, signer: { ...live.signer, solanaAddress: () => solana } };
+    const reserveBridge = async (toChainKey: string, to: string, usd: number) => {
+      const idempotencyKey = "bridge-" + toChainKey + "-" + usd;
+      const bridge = { kind: "bridge", mode: "live", fromChainKey: "arbitrum", toChainKey, sender: taker, asset: "USDC", amount: "1000000", to, idempotencyKey } as const;
+      const reservation = await reserveSend(pool, bridgeAgent, bridge, { day: new Date().toISOString().slice(0, 10), usd }, false, "bridge", null);
+      assert.equal(reservation.kind, "reserved");
+      return () => liveReservation(database.href, executor, { ...scope, agentId: bridgeBot.agentId, idempotencyKey }, bridge, reservation.issuedAt);
+    };
+    const evmGrant = await reserveBridge("base", taker, 1);
+    assert.deepEqual(await evmGrant(), { sender: taker, usd: 1 });
+    const solanaGrant = await reserveBridge("solana", solana, 1);
+    assert.deepEqual(await solanaGrant(), { sender: taker, usd: 1 });
+    const overCap = await reserveBridge("base", taker, limits.maxTxUsd + 1);
+    assert.equal(await overCap(), null);
+    await pool.query("DELETE FROM wallet_addresses WHERE wallet_id = $1 AND family = 'solana'", [walletId]);
+    assert.equal(await solanaGrant(), null);
   } finally {
     await app.close();
     await closeSpendPools();

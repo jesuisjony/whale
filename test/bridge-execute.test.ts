@@ -419,8 +419,8 @@ test("live bridges reject Solana in either direction before reserving or signing
   }
 });
 
-test("the hosted bridge adapter signs and submits a recorded Across route only inside the reservation", async () => {
-  const live = { ...config, live: true, databaseUrl: "postgres://unused", withdrawAllowlist: [OWN] };
+for (const withdrawAllowlist of [[OWN], []]) test(`the hosted bridge adapter signs and submits a recorded Across route only inside the reservation with ${withdrawAllowlist.length} saved destinations`, async () => {
+  const live = { ...config, live: true, databaseUrl: "postgres://unused", withdrawAllowlist };
   const run = harness({ broadcast: true, allowance: BigInt(route.amount), call: { to: across.tx.to, data: across.tx.data, value: 0n, gas: null } });
   const managed = { ...signer(run.raw, live), backend: "turnkey" as const };
   const runtime = createExecutor(live, managed, null).deps;
@@ -430,6 +430,7 @@ test("the hosted bridge adapter signs and submits a recorded Across route only i
     execute: (item) => executeBridge({ ...run.deps, evm: { ...run.deps.evm, signer } }, item),
   }));
   const command = { kind: "bridge", mode: "live", fromChainKey: "base", toChainKey: "arbitrum", asset: "USDC", sender: OWN, to: OWN, amount: route.amount, idempotencyKey: "bridge-01" } as const;
+  assert.equal((await send({ ...command, to: ATTACKER }, 2, OWN, "agent")).status, "skipped");
   assert.equal((await send(command, 1, OWN, "agent")).status, "skipped");
   assert.equal(run.raw.length, 0);
   const result = await send(command, 2, OWN, "agent");

@@ -16,7 +16,7 @@ import { migratedSchema, TEST_DATABASE_URL } from "./pg-schema.js";
 import { softAuthenticator } from "./webauthn-fixtures.js";
 
 const HOSTED_TOKEN = "b".repeat(40);
-const OWN_EVM = "0x9999999999999999999999999999999999999999";
+const OWN_EVM = "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 const COLD_EVM = "0x1111111111111111111111111111111111111111";
 const STRANGER_EVM = "0x4444444444444444444444444444444444444444";
 const BASE_USDC = "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913";
@@ -99,7 +99,9 @@ async function harness(options: {
     };
   };
   const executorApp = await buildApp({ authTokens: ["executor-token-123456"], logger: false });
-  registerHostedRoutes(executorApp, { token: HOSTED_TOKEN, depsFor, databaseUrl: TEST_DATABASE_URL });
+  const database = new URL(TEST_DATABASE_URL!);
+  database.searchParams.set("options", "-c search_path=" + (await pool.query("SELECT current_schema() AS name")).rows[0].name);
+  registerHostedRoutes(executorApp, { token: HOSTED_TOKEN, depsFor, databaseUrl: database.href });
   const fetchImpl = (async (input: string | URL | Request, init?: RequestInit) => {
     const reply = await executorApp.inject({
       method: "POST",
@@ -191,6 +193,38 @@ async function harness(options: {
     },
   };
 }
+
+test("only the active wallet's chain-matched addresses are automatic bridge destinations", { skip: !TEST_DATABASE_URL }, async () => {
+  const { pool, walletId, user, seen, call, drop } = await harness({ destinations: [] });
+  try {
+    const bridge = (toChain: string, to: string, idempotencyKey: string, dollars = 1) =>
+      call("bridge", { fromChain: "base", toChain, asset: "USDC", to, amount: usdc(dollars), idempotencyKey });
+    assert.match((await bridge("arbitrum", OWN_EVM, "pending-own")).text, /destination list/);
+    await pool.query("UPDATE wallets SET level = 'self_hosted', status = 'active' WHERE id = $1", [walletId]);
+    const evm = await bridge("arbitrum", OWN_EVM.replaceAll("a", "A"), "own-evm");
+    assert.equal(evm.body?.broadcast, false, evm.text);
+    const sol = await bridge("solana", OWN_SOL, "own-sol");
+    assert.equal(sol.body?.broadcast, false, sol.text);
+    const status = (await call("wallet_status", {})).body;
+    assert.deepEqual(status?.destinations, []);
+    assert.deepEqual(status?.ownBridgeDestinations, [{ family: "evm", address: OWN_EVM }, { family: "solana", address: OWN_SOL }]);
+    assert.match((await bridge("solana", OWN_SOL, "own-over-cap", 21)).text, /per-transaction cap/);
+    const other = await createWallet(pool, user.accountId, { level: "self_hosted", label: "other" });
+    assert.ok("walletId" in other);
+    await pool.query("UPDATE wallets SET status = 'active' WHERE id = $1", [other.walletId]);
+    await pool.query("INSERT INTO wallet_addresses (wallet_id, family, address) VALUES ($1, 'evm', $2)", [other.walletId, COLD_EVM]);
+    assert.match((await bridge("arbitrum", COLD_EVM, "other-wallet")).text, /destination list/);
+    assert.match((await bridge("arbitrum", STRANGER_EVM, "third-party")).text, /destination list/);
+    assert.match((await bridge("solana", caseVariant(OWN_SOL), "sol-case")).text, /destination list/);
+    assert.match((await bridge("solana", OWN_EVM, "wrong-family")).text, /destination list/);
+    assert.match((await bridge("arbitrum", OWN_SOL, "wrong-family-reverse")).text, /destination list/);
+    const transfer = await call("transfer", { chain: "base", token: BASE_USDC, to: OWN_EVM, amount: usdc(1), idempotencyKey: "own-transfer" });
+    assert.match(transfer.text, /destination list/);
+    assert.equal(seen.length, 2);
+  } finally {
+    await drop();
+  }
+});
 
 test("a hosted bridge call returns a ranked plan for an allowed route and broadcast: false, and releases its dry-run reservation", { skip: !TEST_DATABASE_URL }, async () => {
   const { pool, seen, call, drop } = await harness();
