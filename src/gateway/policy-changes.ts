@@ -1,4 +1,5 @@
 import type pg from "pg";
+import { KILL_SWITCH_SQL } from "../spend.js";
 import { audit, inTransaction } from "./accounts.js";
 import type { GatewayConfig } from "./config.js";
 import { verifyStepUp, type AssertionPayload } from "./passkeys.js";
@@ -138,6 +139,36 @@ export async function freezeWallets(pool: pg.Pool, accountId: string, walletId: 
     );
     for (const row of cancelled.rows) await audit(client, { accountId, walletId: row.wallet_id, actor: "user", action: "policy.widen_cancelled", detail: { changeId: row.id, reason: "frozen" } });
     return walletIds.length;
+  });
+}
+
+export async function setWalletLive(
+  pool: pg.Pool,
+  config: GatewayConfig,
+  input: { accountId: string; walletId: string; live: boolean; assertion: AssertionPayload },
+  now: number,
+): Promise<{ live: boolean } | { refused: string; detail?: string }> {
+  const { accountId, walletId, live, assertion } = input;
+  const approved = await verifyStepUp(pool, config, accountId, { kind: "wallet.live", walletId, live }, assertion, now);
+  if (approved !== true) return { refused: "step_up_failed", detail: approved };
+  return inTransaction(pool, async (client) => {
+    const found = await client.query<{ status: string; level: string; live: boolean }>(
+      "SELECT status, level, live FROM wallets WHERE id = $1 AND account_id = $2 AND status <> 'archived' FOR UPDATE",
+      [walletId, accountId],
+    );
+    const wallet = found.rows[0];
+    if (!wallet) return { refused: "not_found" };
+    if (live) {
+      if (wallet.status !== "active" || wallet.level !== "enclave") return { refused: "wallet_not_ready" };
+      if (config.killSwitch) return { refused: "kill_switch" };
+      const flags = await client.query("SELECT to_regclass('control_flags') AS table_name");
+      if (flags.rows[0].table_name && (await client.query(KILL_SWITCH_SQL)).rows[0]?.enabled) return { refused: "kill_switch" };
+    }
+    if (wallet.live !== live) {
+      await client.query("UPDATE wallets SET live = $2 WHERE id = $1", [walletId, live]);
+      await audit(client, { accountId, walletId, actor: "user", action: live ? "wallet.live" : "wallet.offline" });
+    }
+    return { live };
   });
 }
 

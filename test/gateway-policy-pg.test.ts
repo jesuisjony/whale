@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 import pg from "pg";
+import { CONTROL_SCHEMA } from "../src/spend.js";
 import { authenticateApiKey, createAgent } from "../src/gateway/agents.js";
 import { buildGateway } from "../src/gateway/app.js";
 import { applyDueChanges, unfreezeAction, widenAction } from "../src/gateway/policy-changes.js";
@@ -12,11 +13,11 @@ import { softAuthenticator } from "./webauthn-fixtures.js";
 
 const RP = { rpId: "whale.example", origin: "https://whale.example" };
 
-async function harness(setup: { processClock?: boolean } = {}) {
+async function harness(setup: { processClock?: boolean; killSwitch?: boolean } = {}) {
   const { pool, drop } = await migratedSchema();
   let clock = Date.UTC(2026, 10, 3, 12);
   const now = setup.processClock ? undefined : () => clock;
-  const app = await buildGateway({ config: gatewayConfig(), pool, logger: false, keys: { key: async () => null }, executor: null, now, turnkey: null, delegation: null });
+  const app = await buildGateway({ config: { ...gatewayConfig(), killSwitch: setup.killSwitch ?? false }, pool, logger: false, keys: { key: async () => null }, executor: null, now, turnkey: null, delegation: null });
   assert.equal((await app.inject({ method: "GET", url: "/api/meta" })).json().passkeyWalletsConfigured, false);
   const user = await signedInAccount(pool);
   const authenticator = softAuthenticator(RP);
@@ -454,6 +455,82 @@ test("agent credentials and another owner cannot edit limits through the dashboa
     const context = await authenticateApiKey(pool, agent.apiKey);
     assert.ok(context && "limits" in context);
     assert.deepEqual(context.limits, limits);
+  } finally {
+    await drop();
+  }
+});
+
+async function liveHarness(killSwitch = false) {
+  const state = await harness({ killSwitch });
+  const { app, user, wallet, approve, pool } = state;
+  const activate = () => pool.query(
+    "UPDATE wallets SET status = 'active', turnkey_sub_org_id = 'org', turnkey_wallet_id = 'managed', turnkey_delegate_user_id = 'delegate', root_credential_id = (SELECT credential_id FROM passkeys) WHERE id = $1",
+    [wallet.id],
+  );
+  const change = async (live: boolean, walletId = wallet.id, approvedLive = live, approvedId = walletId) => app.inject({
+    method: "PUT", url: `/api/wallets/${walletId}/live`, headers: user.headers,
+    payload: { live, assertion: await approve({ kind: "wallet.live", walletId: approvedId, live: approvedLive }) },
+  });
+  const current = async () => (await pool.query("SELECT live FROM wallets WHERE id = $1", [wallet.id])).rows[0].live;
+  return { ...state, activate, change, current };
+}
+
+test("only the owner can change live mode with a passkey for that wallet and state", { skip: !TEST_DATABASE_URL }, async () => {
+  const { app, user, wallet, pool, change, activate, current, drop } = await liveHarness();
+  try {
+    await activate();
+    const other = await signedInAccount(pool);
+    const foreign = (await app.inject({ method: "POST", url: "/api/wallets", headers: other.headers, payload: { label: "other", level: "enclave" } })).json();
+    const url = `/api/wallets/${wallet.id}/live`;
+    assert.equal((await app.inject({ method: "PUT", url, headers: { origin: RP.origin }, payload: { live: true } })).statusCode, 401);
+    assert.equal((await app.inject({ method: "PUT", url, headers: user.headers, payload: { live: true } })).statusCode, 400);
+    assert.equal((await app.inject({ method: "POST", url: "/api/wallets", headers: user.headers, payload: { label: "other", level: "enclave", live: true } })).statusCode, 400);
+    assert.equal((await change(true, foreign.id)).statusCode, 404);
+    assert.equal((await change(true, wallet.id, false)).statusCode, 403);
+    assert.equal((await change(true, wallet.id, true, foreign.id)).statusCode, 403);
+    assert.equal(await current(), false);
+    assert.deepEqual((await change(true)).json(), { live: true });
+    await app.inject({ method: "POST", url: `/api/wallets/${wallet.id}/freeze`, headers: user.headers, payload: {} });
+    assert.equal(await current(), true);
+    await pool.query(CONTROL_SCHEMA);
+    await pool.query("INSERT INTO control_flags VALUES ('kill_switch', true)");
+    assert.deepEqual((await change(false)).json(), { live: false });
+    assert.equal(await current(), false);
+    const events = await pool.query("SELECT action FROM audit_events WHERE wallet_id = $1 AND actor = 'user' AND action IN ('wallet.live', 'wallet.offline') ORDER BY action", [wallet.id]);
+    assert.deepEqual(events.rows, [{ action: "wallet.live" }, { action: "wallet.offline" }]);
+  } finally {
+    await drop();
+  }
+});
+
+test("go-live requires an active enclave and a clear database switch, archived wallets reject both directions", { skip: !TEST_DATABASE_URL }, async () => {
+  const { pool, change, activate, current, drop } = await liveHarness();
+  try {
+    assert.equal((await change(true)).json().error, "wallet_not_ready");
+    await pool.query("UPDATE wallets SET status = 'frozen'");
+    assert.equal((await change(true)).json().error, "wallet_not_ready");
+    await pool.query("UPDATE wallets SET status = 'active', level = 'self_hosted'");
+    assert.equal((await change(true)).json().error, "wallet_not_ready");
+    await pool.query("UPDATE wallets SET status = 'pending', level = 'enclave'");
+    await activate();
+    await pool.query(CONTROL_SCHEMA);
+    await pool.query("INSERT INTO control_flags VALUES ('kill_switch', true)");
+    assert.equal((await change(true)).json().error, "kill_switch");
+    await pool.query("UPDATE wallets SET status = 'archived'");
+    assert.equal((await change(true)).statusCode, 404);
+    assert.equal((await change(false)).statusCode, 404);
+    assert.equal(await current(), false);
+  } finally {
+    await drop();
+  }
+});
+
+test("the gateway environment switch blocks go-live without an executor table", { skip: !TEST_DATABASE_URL }, async () => {
+  const { change, activate, current, drop } = await liveHarness(true);
+  try {
+    await activate();
+    assert.equal((await change(true)).json().error, "kill_switch");
+    assert.equal(await current(), false);
   } finally {
     await drop();
   }

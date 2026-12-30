@@ -1,4 +1,4 @@
-import { liveEnabled, liveReservation, readyForWallet, type LiveExecutor } from "./hosted-reservation.js";
+import { liveEnabled, liveReservation, executorForWallet, type HostedAccess } from "./hosted-reservation.js";
 import { bridgeLimits } from "../rebalance.js";
 import { hostedBalance } from "./hosted-balance.js";
 import { hostedRead } from "./hosted-reads.js";
@@ -46,7 +46,7 @@ async function defaultDeps(command: WalletCommand, hosted: HostedCommand): Promi
 
 export function registerHostedRoutes(
   app: FastifyInstance,
-  options: { live?: LiveExecutor; token: string; databaseUrl?: string | null; now?: () => number; depsFor?: (command: WalletCommand, hosted: HostedCommand) => Promise<CommandDeps>; costReaders?: CostReaders },
+  options: { live?: HostedAccess; token: string; databaseUrl?: string | null; now?: () => number; depsFor?: (command: WalletCommand, hosted: HostedCommand) => Promise<CommandDeps>; costReaders?: CostReaders },
 ): void {
   const depsFor = options.depsFor ?? defaultDeps;
   const costReaders = options.costReaders ?? envCostReaders(process.env);
@@ -79,7 +79,7 @@ export function registerHostedRoutes(
     if (!anyTokenMatches(bearerOf(request), [options.token])) return reply.code(401).send({ error: "unauthorized" });
     const live = options.live;
     if (!options.databaseUrl || !liveEnabled(live)) return { live: false };
-    return { live: await readyForWallet(options.databaseUrl, live, request.body).catch(() => false) };
+    return { live: !!await executorForWallet(options.databaseUrl, live, request.body).catch(() => null) };
   });
   app.post("/hosted/commands", { config: { rateLimit: false } }, async (request, reply) => {
     if (!anyTokenMatches(bearerOf(request), [options.token])) return reply.code(401).send({ error: "unauthorized" });
@@ -87,7 +87,7 @@ export function registerHostedRoutes(
     if (!parsed.success) return reply.code(400).send({ error: "invalid or unsupported hosted command" });
     const limit = await perAccount(request);
     if (!limit.isAllowed && limit.isExceeded) return reply.code(429).header("retry-after", limit.ttlInSeconds).send({ error: "rate limit" });
-    const { command, issuedAt, bridgeRoute, ...scope } = parsed.data;
+    const { command, issuedAt, bridgeRoute, delegatePublicKey, ...scope } = parsed.data;
     if (command.kind === "binance_perp") return hostedBinance(command.input, scope.walletId);
     if (command.kind === "verify_tx" || command.kind === "portfolio" || command.kind === "perp_positions") return hostedRead(command);
     if (command.kind === "costs") return { kind: "costs", networks: await cachedNetworkCosts(command.chainKeys, costReaders), skipped: skippedNetworks(command.chainKeys) };
@@ -104,9 +104,11 @@ export function registerHostedRoutes(
       if (started.kind === "refused") return reply.code(403).send({ error: "the gateway already settled this request" });
       if (started.kind === "conflict") return reply.code(400).send({ error: "this idempotencyKey was used for a different command" });
       if ("mode" in command && command.mode === "live") {
-        const live = options.live;
-        const grant = liveEnabled(live) && options.databaseUrl ? await liveReservation(options.databaseUrl, live, key, command, issuedAt) : null;
-        if (!grant || !liveEnabled(live)) {
+        const live = liveEnabled(options.live) && options.databaseUrl
+          ? await executorForWallet(options.databaseUrl, options.live, { walletId: scope.walletId, delegatePublicKey })
+          : null;
+        const grant = live && options.databaseUrl ? await liveReservation(options.databaseUrl, live, key, command, issuedAt) : null;
+        if (!grant || !live) {
           await journal.abandon(key);
           return reply.code(403).send({ error: "live reservation or signer policy refused" });
         }

@@ -46,7 +46,19 @@ test("only a matching live reservation reaches the executor once, including afte
         return { kind: "swap", broadcast: true };
       },
     };
-    registerHostedRoutes(app, { databaseUrl: database.href, token, live });
+    const signedFor: string[] = [];
+    let wrongTenant = false;
+    const access = {
+      ...live,
+      forOrganization: (organization: string) => ({
+        ...live, organization: wrongTenant ? "different" : organization,
+        send: async () => {
+          signedFor.push(organization);
+          return live.send();
+        },
+      }),
+    };
+    registerHostedRoutes(app, { databaseUrl: database.href, token, live: access });
     const ready = async (delegatePublicKey: string) => (await app.inject({
       method: "POST", url: "/hosted/live", headers: { authorization: "Bearer " + token }, payload: { walletId, delegatePublicKey },
     })).json().live;
@@ -63,7 +75,7 @@ test("only a matching live reservation reaches the executor once, including afte
       const command = { kind: "swap", mode: "live", chainKey: "arbitrum", taker, sellToken: "0x" + "2".repeat(40), buyToken: "0x" + "3".repeat(40), sellAmount: "1000000", slippageBps: 50, idempotencyKey } as const;
       const reservation = await reserveSend(pool, agent, command, { day: new Date().toISOString().slice(0, 10), usd: 1 }, false, "swap", null);
       assert.equal(reservation.kind, "reserved");
-      return { ...scope, command, issuedAt: reservation.issuedAt };
+      return { ...scope, delegatePublicKey: "delegate", command, issuedAt: reservation.issuedAt };
     };
     const first = await request("first-send");
     config.live = false;
@@ -75,9 +87,21 @@ test("only a matching live reservation reaches the executor once, including afte
     config.enabledChainKeys.delete("arbitrum");
     assert.equal((await post(await request("disabled-chain"))).statusCode, 403);
     config.enabledChainKeys.add("arbitrum");
-    live.organization = "different";
+    wrongTenant = true;
     assert.equal((await post(await request("wrong-tenant"))).statusCode, 403);
-    live.organization = "org";
+    wrongTenant = false;
+    assert.equal((await post({ ...await request("bad-delegate"), delegatePublicKey: "wrong" })).statusCode, 403);
+    stopped = true;
+    assert.equal((await post(await request("kill-switch"))).statusCode, 403);
+    stopped = false;
+    await pool.query("UPDATE wallets SET live=false WHERE id=$1", [walletId]);
+    assert.equal(await ready("delegate"), false);
+    assert.equal((await post(await request("preview-wallet"))).statusCode, 403);
+    await pool.query("UPDATE wallets SET live=true,turnkey_sub_org_id='' WHERE id=$1", [walletId]);
+    assert.equal(await ready("delegate"), false);
+    assert.equal((await post(await request("missing-org"))).statusCode, 403);
+    await pool.query("UPDATE wallets SET turnkey_sub_org_id='org' WHERE id=$1", [walletId]);
+
     const altered = await request("different-payload");
     assert.equal((await post({ ...altered, command: { ...altered.command, sellAmount: "2" } })).statusCode, 403);
     assert.equal(calls, 0);
@@ -86,10 +110,14 @@ test("only a matching live reservation reaches the executor once, including afte
     assert.equal((await post({ ...first, command: { ...first.command, sellAmount: "2" } })).statusCode, 400);
     assert.equal((await post({ ...first, walletId: accountId })).statusCode, 400);
     assert.equal(calls, 1);
+    assert.deepEqual(signedFor, ["org"]);
+    await pool.query("UPDATE wallets SET turnkey_sub_org_id='second-org' WHERE id=$1", [walletId]);
     const unknown = await request("uncertain");
     assert.equal((await post(unknown)).statusCode, 500);
     assert.equal((await post(unknown)).statusCode, 409);
     assert.equal(calls, 2);
+    assert.deepEqual(signedFor, ["org", "second-org"]);
+    await pool.query("UPDATE wallets SET turnkey_sub_org_id='org' WHERE id=$1", [walletId]);
     const client = executorClient({ url: new URL("http://executor.internal"), token }, async (url, init) => {
       const reply = await app.inject({ method: "POST", url: new URL(String(url)).pathname, headers: init?.headers as Record<string, string>, payload: String(init?.body) });
       return new Response(reply.body, { status: reply.statusCode });

@@ -53,7 +53,7 @@ export type BotCommand = HostedRead | z.infer<typeof binanceCommandSchema>;
 const bridgeRoute = z.strictObject({ sender: address, destination: address });
 
 export const hostedRequestSchema = z
-  .object({ accountId: z.uuid(), walletId: z.uuid(), agentId: z.uuid(), command: z.union([hostedCommandSchema, liveSendSchema, costsCommandSchema, hostedReadSchema, binanceCommandSchema]), issuedAt: instant.optional(), bridgeRoute: bridgeRoute.optional() })
+  .object({ accountId: z.uuid(), walletId: z.uuid(), agentId: z.uuid(), command: z.union([hostedCommandSchema, liveSendSchema, costsCommandSchema, hostedReadSchema, binanceCommandSchema]), issuedAt: instant.optional(), delegatePublicKey: z.string().min(1).optional(), bridgeRoute: bridgeRoute.optional() })
   .strict();
 export type HostedRequest = z.infer<typeof hostedRequestSchema>;
 

@@ -84,6 +84,8 @@ test("gateway boot refuses signing credentials, closed flags, plain http, and sh
     GATEWAY_SECRET: Buffer.alloc(32, 1).toString("base64url"),
     GATEWAY_TRUST_PROXY_HOPS: "1",
   };
+  assert.equal(loadGatewayConfig({ ...base, KILL_SWITCH: "1" }).killSwitch, true);
+  assert.equal(loadGatewayConfig({ ...base, KILL_SWITCH: "true" }).killSwitch, true);
   assert.equal(loadGatewayConfig(base).publicUrl.origin, "https://whale.example");
   assert.equal(loadGatewayConfig({ ...base, GATEWAY_PUBLIC_URL: "http://localhost:5173" }).publicUrl.origin, "http://localhost:5173");
   assert.throws(() => loadGatewayConfig({ ...base, TURNKEY_API_PRIVATE_KEY: "k" }), /holds no signing credential/);
